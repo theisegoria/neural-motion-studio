@@ -1,0 +1,10 @@
+version = 1
+name = "Neural Motion Studio"
+
+[setup]
+script = ""
+
+[[actions]]
+name = "Run"
+icon = "run"
+command = "./script/build_and_run.sh"

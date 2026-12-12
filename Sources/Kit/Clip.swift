@@ -1,0 +1,263 @@
+import Foundation
+import simd
+
+typealias V3 = SIMD3<Float>
+typealias Q = simd_quatf
+let identityQ = Q(real: 1, imag: .zero)
+
+struct Pose: Sendable {
+    var t: [V3]
+    var q: [Q]
+
+    func world(_ parents: [Int]) -> Pose {
+        var result = self
+        for (i, p) in parents.enumerated() where p >= 0 {
+            result.t[i] = result.t[p] + result.q[p].act(t[i])
+            result.q[i] = result.q[p] * q[i]
+        }
+        return result
+    }
+
+    func mix(_ other: Pose, _ amount: Float) -> Pose {
+        Pose(t: zip(t, other.t).map { $0 + ($1 - $0) * amount },
+             q: zip(q, other.q).map { simd_slerp($0, $1, amount) })
+    }
+
+    var vector: [Float] {
+        var values: [Float] = []
+        for (p, r) in zip(t, q) {
+            let v = r.vector
+            values += [p.x, p.y, p.z, v.x, v.y, v.z, v.w]
+        }
+        return values
+    }
+
+    static func from(_ values: [Float]) -> Pose {
+        var pose = Pose(t: [], q: [])
+        for i in stride(from: 0, to: values.count, by: 7) {
+            pose.t.append(V3(values[i], values[i+1], values[i+2]))
+            let r = SIMD4<Float>(values[i+3], values[i+4], values[i+5], values[i+6])
+            pose.q.append(simd_length_squared(r) > 1e-8 ? Q(vector: simd_normalize(r)) : identityQ)
+        }
+        return pose
+    }
+}
+
+struct Clip: Sendable {
+    let names: [String]
+    let parents: [Int]
+    let poses: [Pose]
+    let feet: [Int]
+
+    init(names: [String], parents: [Int], poses: [Pose]) throws {
+        guard poses.count >= 2, poses.count <= 72_000, (3...256).contains(names.count),
+              poses.count * names.count < 2_000_000 else {
+            throw StudioError("Expected a 3–256 joint rig and at least two frames. Split very long recordings into clips.")
+        }
+        self.names = names
+        self.parents = parents
+        self.poses = poses
+        let world = poses[0].world(parents)
+        let candidates = names.indices.filter { $0 != 0 }.sorted { world.t[$0].y < world.t[$1].y }
+        func foot(_ side: String) -> Int? {
+            for term in ["foot","ankle","toe"] {
+                if let id = names.indices.first(where: {
+                    let s = names[$0].lowercased()
+                    return s.contains(term) && (s.contains(side) || s.hasPrefix(String(side.prefix(1))) || s.hasSuffix("_" + side.prefix(1)) || s.hasSuffix("." + side.prefix(1)))
+                }) { return id }
+            }
+            return nil
+        }
+        let a = foot("left") ?? candidates[0]
+        let b = foot("right") ?? candidates.first { $0 != a }!
+        feet = [a, b == a ? candidates.first { $0 != a }! : b]
+    }
+
+    static func load(_ p: Project) throws -> Clip {
+        guard let data = p.input else { return try demo() }
+        if p.inputName?.lowercased().hasSuffix(".bvh") == true || data.starts(with: "HIERARCHY".utf8) {
+            var parser = try BVH(data: data)
+            return try parser.read(scale: Float(p["scale"]))
+        }
+        return try gltf(GLTF(data))
+    }
+
+    static func demo() throws -> Clip {
+        let names = ["Hips","Spine","Chest","Neck","Head","LeftThigh","LeftShin","LeftFoot","LeftToe","RightThigh","RightShin","RightFoot","RightToe","LeftShoulder","LeftArm","LeftHand","RightShoulder","RightArm","RightHand"]
+        let parents = [-1,0,1,2,3,0,5,6,7,0,9,10,11,2,13,14,2,16,17]
+        let x = V3(1,0,0), y = V3(0,1,0), z = V3(0,0,1)
+        var frames: [Pose] = []
+        var position = V3.zero
+        var phase: Float = 0
+        for f in 0..<360 {
+            let t = Float(f) / 60
+            let yaw = 0.78 * sin(t * 1.0472)
+            let speed: Float = 1.25 + 0.56 * sin(t * 2.0944)
+            let heading = Q(angle: yaw, axis: y)
+            phase += (4.2 + speed * 1.6) / 60
+            position += heading.act(z) * (speed / 60)
+            let hip = position + V3(0.025 * cos(phase), 0.95 - 0.025 * cos(2 * phase), 0)
+            let offsets: [V3] = [hip, y*0.19, y*0.22, y*0.17, y*0.13,
+                V3(-0.095,0,0), -y*0.46, -y*0.44, V3(0,-0.045,0.16),
+                V3(0.095,0,0), -y*0.46, -y*0.44, V3(0,-0.045,0.16),
+                -x*0.21, -y*0.29, -y*0.27, x*0.21, -y*0.29, -y*0.27]
+            var q = [Q](repeating: identityQ, count: names.count)
+            q[0] = heading
+            q[1] = Q(angle: 0.09*sin(phase), axis: y)
+            for (leg, arm, sign) in [(5,13,Float(1)), (9,16,Float(-1))] {
+                let swing = (0.16 + speed * 0.16) * sin(phase) * sign
+                let knee = 0.12 + 0.77 * max(0, sign * cos(phase))
+                q[leg] = Q(angle: -swing - knee * 0.46, axis: x)
+                q[leg+1] = Q(angle: knee, axis: x)
+                q[leg+2] = Q(angle: swing - knee * 0.54, axis: x)
+                q[arm] = Q(angle: -0.13 * sign, axis: z) * Q(angle: swing + 0.17, axis: x)
+                q[arm+1] = Q(angle: -0.45, axis: x)
+            }
+            frames.append(Pose(t: offsets, q: q))
+        }
+        return try Clip(names: names, parents: parents, poses: frames)
+    }
+}
+
+private struct BVH {
+    var tokens: [Substring]
+    var i = 0
+    var names = [String](), parents = [Int](), offsets = [V3]()
+    var channels: [(Int, Int, Bool)] = []
+
+    init(data: Data) throws {
+        guard data.count < 64 * 1024 * 1024, let text = String(data: data, encoding: .utf8) else { throw StudioError("Invalid or oversized BVH text.") }
+        tokens = text.split { $0.isWhitespace || $0 == ":" }
+    }
+    mutating func next() throws -> String {
+        guard i < tokens.count else { throw StudioError("Truncated BVH file.") }
+        defer { i += 1 }
+        return String(tokens[i])
+    }
+    mutating func expect(_ value: String) throws {
+        guard try next() == value else { throw StudioError("Expected \(value) at token \(i).") }
+    }
+    mutating func number() throws -> Float {
+        guard let n = Float(try next()), n.isFinite, abs(n) <= 1_000_000 else { throw StudioError("Invalid BVH number.") }
+        return n
+    }
+    mutating func joint(_ parent: Int) throws {
+        guard names.count < 256 else { throw StudioError("Too many BVH joints.") }
+        let index = names.count
+        names.append(try next()); parents.append(parent)
+        try expect("{"); try expect("OFFSET")
+        offsets.append(try V3(number(), number(), number()))
+        try expect("CHANNELS")
+        guard let n = Int(try next()), (0...6).contains(n) else { throw StudioError("Invalid BVH channel count.") }
+        for _ in 0..<n {
+            let c = try next().lowercased()
+            guard let axis = ["x","y","z"].firstIndex(of: String(c.prefix(1))), ["position","rotation"].contains(String(c.dropFirst())) else { throw StudioError("Unknown BVH channel \(c).") }
+            channels.append((index, axis, c.hasSuffix("rotation")))
+        }
+        while true {
+            switch try next() {
+            case "JOINT": try joint(index)
+            case "End":
+                try expect("Site"); try expect("{"); try expect("OFFSET")
+                for _ in 0..<3 { _ = try number() }
+                try expect("}")
+            case "}": return
+            default: throw StudioError("Unexpected BVH hierarchy token.")
+            }
+        }
+    }
+    mutating func read(scale: Float) throws -> Clip {
+        try expect("HIERARCHY"); try expect("ROOT"); try joint(-1)
+        try expect("MOTION"); try expect("Frames")
+        guard let count = Int(try next()), (2...72_000).contains(count), count * names.count < 2_000_000 else { throw StudioError("Invalid BVH frame count.") }
+        try expect("Frame"); try expect("Time")
+        let dt = try number()
+        let duration = Float(count-1) * dt
+        guard dt > 0, duration <= 1200, duration * 60 * Float(names.count) < 1_999_000, scale > 0, scale <= 10 else { throw StudioError("Invalid BVH scale, duration or time step.") }
+        var poses = [Pose]()
+        for _ in 0..<count {
+            var t = offsets, q = [Q](repeating: identityQ, count: names.count)
+            for (j, axis, rot) in channels {
+                let v = try number()
+                if rot {
+                    var a = V3.zero; a[axis] = 1
+                    q[j] = q[j] * Q(angle: v * .pi / 180, axis: a)
+                } else { t[j][axis] += v }
+            }
+            poses.append(Pose(t: t.map { $0 * scale }, q: q))
+        }
+        var output = [Pose]()
+        for f in 0...Int((duration * 60).rounded()) {
+            let u = min(Float(count-1), Float(f) / (60 * dt)), a = min(count-2, Int(u))
+            output.append(poses[a].mix(poses[a+1], u - Float(a)))
+        }
+        return try Clip(names: names, parents: parents, poses: output)
+    }
+}
+
+extension Clip {
+    static func gltf(_ g: GLTF) throws -> Clip {
+        guard let animation = g.animation else { throw StudioError("This glTF has no animation.") }
+        var used = Set<Int>()
+        for id in (g.skins.first?.joints ?? []) + animation.channels.compactMap({$0.target.node}) {
+            guard g.nodes.indices.contains(id) else { throw StudioError("Invalid animated node.") }
+            var v = id
+            while v >= 0, used.insert(v).inserted { v = g.parents[v] }
+        }
+        let ids = g.order.filter(used.contains)
+        guard (3...256).contains(ids.count), ids.filter({g.parents[$0] < 0}).count == 1 else { throw StudioError("Select one animated rig with 3–256 bones.") }
+        let slots = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
+        let parents = ids.map { slots[g.parents[$0]] ?? -1 }
+        var rest = Pose(t: [],q: [])
+        for id in ids {
+            let node = g.nodes[id]
+            guard node.matrix == nil, (node.scale ?? [1,1,1]) == [1,1,1] else { throw StudioError("Bake scale and use TRS joints before importing.") }
+            let t = node.translation ?? [0,0,0], q = node.rotation ?? [0,0,0,1]
+            rest.t.append(V3(t[0], t[1], t[2]))
+            let r = SIMD4<Float>(q[0],q[1],q[2],q[3])
+            guard simd_length_squared(r) > 1e-8 else { throw StudioError("Invalid rest quaternion.") }
+            rest.q.append(Q(vector: simd_normalize(r)))
+        }
+        var tracks: [(Int, Bool, Bool, [Float],[Float])] = []
+        var duration: Float = 0
+        var total = 0
+        for channel in animation.channels {
+            guard let id = channel.target.node, let j = slots[id], animation.samplers.indices.contains(channel.sampler) else { throw StudioError("Invalid animation channel.") }
+            let sampler = animation.samplers[channel.sampler]
+            if channel.target.path == "weights" { continue }
+            let rotation = channel.target.path == "rotation"
+            guard rotation || channel.target.path == "translation", ["LINEAR","STEP"].contains(sampler.interpolation ?? "LINEAR") else { throw StudioError("Use linear or step translation and rotation curves.") }
+            let times = try g.read(sampler.input, "SCALAR")
+            let values = try g.read(sampler.output, rotation ? "VEC4" : "VEC3")
+            total += values.count
+            guard times[0] >= 0, times.last! <= 1200, zip(times,times.dropFirst()).allSatisfy({$0 < $1}),
+                  values.count == times.count * (rotation ? 4 : 3), total < 16_000_000,
+                  values.allSatisfy({abs($0) < 100_000}) else { throw StudioError("Invalid glTF curve data.") }
+            duration = max(duration, times.last!)
+            tracks.append((j,rotation,sampler.interpolation == "STEP",times,values))
+        }
+        let count = Int((duration*60).rounded()) + 1
+        guard count >= 2, count * ids.count < 2_000_000, tracks.count <= ids.count * 2 else { throw StudioError("Invalid or oversized animation.") }
+        var poses = Array(repeating: rest, count: count)
+        for (j, rotation, step, times, values) in tracks {
+            var a = 0
+            for f in 0..<count {
+                let time = Float(f) / 60
+                while a+1 < times.count && times[a+1] <= time { a += 1 }
+                let b = min(a+1, times.count-1)
+                let u: Float = step || a == b ? 0 : max(0, (time-times[a])/(times[b]-times[a]))
+                if rotation {
+                    func quat(_ i: Int) throws -> Q {
+                        let r = SIMD4<Float>(values[i*4],values[i*4+1],values[i*4+2],values[i*4+3])
+                        guard simd_length_squared(r) > 1e-8 else { throw StudioError("Invalid rotation key.") }
+                        return Q(vector: simd_normalize(r))
+                    }
+                    poses[f].q[j] = try simd_slerp(quat(a),quat(b),u)
+                } else {
+                    for k in 0..<3 { poses[f].t[j][k] = values[3*a+k] + u * (values[3*b+k]-values[3*a+k]) }
+                }
+            }
+        }
+        return try Clip(names: ids.map { g.nodes[$0].name ?? "Node \($0)" }, parents: parents, poses: poses)
+    }
+}

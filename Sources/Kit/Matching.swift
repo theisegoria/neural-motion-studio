@@ -1,0 +1,216 @@
+import Foundation
+import simd
+
+struct Database: Sendable {
+    let clip: Clip
+    let features: [[Float]]
+    let contacts: [[Float]]
+    let mean: [Float]
+    let invSD: [Float]
+    let standardized: [[Float]]
+    let index: SearchIndex
+
+    init(_ clip: Clip, threshold: Float, annotations: [Annotation] = []) {
+        self.clip = clip
+        let joints = clip.poses.map { $0.world(clip.parents) }
+        let ground = joints.lazy.map { min($0.t[clip.feet[0]].y, $0.t[clip.feet[1]].y) }.min()!
+        let up = V3(0,1,0), front = V3(0,0,1)
+        let headings = joints.map {
+            let v = $0.q[0].act(front)
+            return Q(angle: atan2(v.x, v.z), axis: up)
+        }
+        var raw = [[Float]](), contacts: [[Float]] = [[],[]]
+        func components(_ p: V3) -> [Float] { [p.x, p.y, p.z] }
+        for f in joints.indices {
+            let left = max(0, f-1), right = min(f+1, joints.count-1)
+            let inv = headings[f].inverse
+            let root = joints[f].t[0]
+            func velocity(_ j: Int) -> V3 {
+                inv.act(joints[right].t[j] - joints[left].t[j]) * (60 / Float(right-left))
+            }
+            var x = [Float]()
+            for (side, j) in clip.feet.enumerated() {
+                let pos = joints[f].t[j]
+                x += components(inv.act(pos-root))
+                let contact = pos.y - ground <= threshold && abs(velocity(j).y) < 0.65
+                contacts[side].append(contact ? 1 : 0)
+            }
+            for j in clip.feet { x += components(velocity(j)) }
+            x += components(velocity(0))
+            let future = [20,40,60].map { min(f+$0,joints.count-1) }
+            for i in future {
+                let p = inv.act(joints[i].t[0] - root)
+                x += [p.x,p.z]
+            }
+            for i in future {
+                let d = inv.act(headings[i].act(front))
+                x += [d.x,d.z]
+            }
+            raw.append(x)
+        }
+        var center = [Float](repeating: 0,count: 27)
+        var scale = center
+        for x in raw { for i in 0..<27 { center[i] += x[i] / Float(raw.count) } }
+        for x in raw { for i in 0..<27 { let d = x[i]-center[i]; scale[i] += d*d / Float(raw.count) } }
+        scale = scale.map { 1 / max(0.08, sqrt($0)) }
+        for mark in annotations where mark.valid && mark.first < raw.count {
+            for i in mark.first...min(mark.last,raw.count-1) {
+                if let left = mark.left { contacts[0][i] = left ? 1 : 0 }
+                if let right = mark.right { contacts[1][i] = right ? 1 : 0 }
+            }
+        }
+        features = raw
+        self.contacts = contacts
+        mean = center; invSD = scale
+        standardized = raw.map { row in (0..<27).map { (row[$0]-center[$0]) * scale[$0] } }
+        index = SearchIndex(standardized)
+    }
+
+    func query(frame: Int, project: Project) -> [Float] {
+        var x = features[frame]
+        let angle = Float(project["turn"]) * .pi / 180
+        for t in 0..<3 {
+            let fraction = Float(t+1)/3, yaw = angle * fraction, distance = Float(project["speed"]) * fraction
+            x[15+2*t] = distance * sin(yaw*0.5)
+            x[16+2*t] = distance * cos(yaw*0.5)
+            x[21+2*t] = sin(yaw)
+            x[22+2*t] = cos(yaw)
+        }
+        return (0..<27).map { (x[$0]-mean[$0]) * invSD[$0] }
+    }
+
+    func nearest(_ query: [Float], emphasis: Float) -> Int {
+        index.search(standardized,query,emphasis)
+    }
+
+    func vector(_ frame: Int) -> [Float] {
+        var p = clip.poses[frame]
+        p.t[0].x = 0; p.t[0].z = 0
+        let forward = p.q[0].act(V3(0,0,1))
+        p.q[0] = Q(angle: -atan2(forward.x,forward.z), axis: V3(0,1,0)) * p.q[0]
+        for j in p.q.indices where simd_dot(p.q[j].vector, clip.poses[0].q[j].vector) < 0 {
+            p.q[j] = Q(vector: -p.q[j].vector)
+        }
+        return p.vector
+    }
+
+    /// Evaluate either path from the same timed query. Predict through the previous
+    /// search boundary, then decay the difference in joint-local space.
+    func sample(frame: Int, project: Project, model: MotionModel?) -> (pose:Pose, source:Int, features:[Float]) {
+        let interval = max(1,Int(project["interval"]))
+        let age = frame % interval
+        let f = frame-age
+        let emphasis = Float(project["trajectory"])
+        let x = query(frame:f,project:project)
+        let previous = query(frame:max(f-interval,0),project:project)
+        let original, current, step0: Pose
+        let advance: Int
+        let state: [Float]
+        if let model {
+            let start = model.projector(x)
+            step0 = Pose.from(model.decompressor(start))
+            var now = start
+            for _ in 0..<age { now = model.stepper(now) }
+            state = Array(now.prefix(27))
+            current = Pose.from(model.decompressor(now))
+            original = f == 0 ? step0 : model.predict(previous,steps:interval)
+            advance = frame
+        } else {
+            let id = nearest(x,emphasis:emphasis)
+            advance = min(id+age,features.count-1)
+            state = standardized[advance]
+            current = Pose.from(vector(advance))
+            step0 = Pose.from(vector(id))
+            let old = f == 0 ? id : min(features.count-1,nearest(previous,emphasis:emphasis)+interval)
+            original = Pose.from(vector(old))
+        }
+        let halfLife = max(0.1, Float(project["blend"]))
+        let end = exp2(-Float(interval)/halfLife)
+        let decay = (exp2(-Float(age)/halfLife) - end)/(1-end)
+        var result = current
+        for j in current.t.indices {
+            result.t[j] += (original.t[j]-step0.t[j])*decay
+            let delta = original.q[j] * step0.q[j].inverse
+            result.q[j] = simd_slerp(identityQ,delta,decay) * current.q[j]
+        }
+        return (result,advance,state)
+    }
+
+    func match(frame: Int, project: Project, model: MotionModel?) -> (Pose,Int) {
+        let sample = sample(frame:frame,project:project,model:model)
+        return (sample.pose,sample.source)
+    }
+
+    func pack(model: MotionModel?) -> Data {
+        var data = Data("NMOT".utf8)
+        for n in [1, model == nil ? 0:1, clip.names.count,features.count,60,27,32] { data.integer(n) }
+        for parent in clip.parents { data.integer(parent+1) }
+        for name in clip.names { data.integer(name.utf8.count); data.append(contentsOf: name.utf8) }
+        data.floats(mean); data.floats(invSD)
+        if let model {
+            data.network(model.projector)
+            data.network(model.stepper)
+            data.network(model.decompressor)
+        } else {
+            for f in features.indices {
+                data.floats(standardized[f])
+                data.floats([contacts[0][f], contacts[1][f]])
+                data.floats(vector(f))
+            }
+        }
+        return data
+    }
+}
+
+struct MotionModel: Sendable {
+    let projector, stepper, decompressor: Regressor
+
+    init(_ db: Database) throws {
+        let n = db.features.count
+        let step = max(1,(n+2047)/2048)
+        let ids = Array(stride(from: 0,to: n-1,by: step)).filter { $0 % 7 != 6 }
+        guard !ids.isEmpty else { throw StudioError("No training samples.") }
+        let poses = ids.map(db.vector)
+        let width = poses[0].count
+        // A fixed orthogonal cosine sketch keeps the latent bottleneck independent of rig size.
+        let projection: [Float] = (0..<(width*32)).map { i in
+            let angle = Float(i % 32 + 1) * (Float(i/32) + 0.5) * Float.pi / Float(width)
+            return cos(angle) * sqrt(2 / Float(width))
+        }
+        func latent(_ pose: [Float]) -> [Float] {
+            multiply(pose,projection,rows: 1,inner: width,columns: 32)
+        }
+        var states = [[Float]](), next = [[Float]]()
+        for (i,f) in ids.enumerated() {
+            states.append(db.standardized[f] + latent(poses[i]))
+            next.append(db.standardized[f+1] + latent(db.vector(f+1)))
+        }
+        try Task.checkCancellation()
+        // Fit the projector to actual nearest rows for counterfactual steering queries too.
+        var inputs = ids.map {db.standardized[$0]}
+        var targets = states
+        let count = min(ids.count, max(16, min(768, 2_000_000/n)))
+        for i in 0..<count {
+            if i.isMultiple(of:16) { try Task.checkCancellation() }
+            let f = ids[i*ids.count/count]
+            var request = Project()
+            request["speed"] = 0.4 + 1.8 * Double((i*17)%31) / 30
+            request["turn"] = Double((i*29)%121)-60
+            let q = db.query(frame:f,project:request)
+            let selected = db.nearest(q,emphasis:0.9)
+            inputs.append(q)
+            targets.append(db.standardized[selected] + latent(db.vector(selected)))
+        }
+        projector = Regressor(x: inputs, y: targets, hidden: [96],seed: 441, ridge: 0.02)
+        try Task.checkCancellation()
+        stepper = Regressor(x: states, y: next, hidden: [96],seed: 442, ridge: 0.02)
+        try Task.checkCancellation()
+        decompressor = Regressor(x: states, y: poses, hidden: [96],seed: 443, ridge: 0.02)
+    }
+
+    func predict(_ query: [Float], steps: Int) -> Pose {
+        var state = projector(query)
+        for _ in 0..<steps { state = stepper(state) }
+        return Pose.from(decompressor(state))
+    }
+}
