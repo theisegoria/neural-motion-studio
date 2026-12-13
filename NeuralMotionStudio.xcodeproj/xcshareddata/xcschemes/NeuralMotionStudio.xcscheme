@@ -16,7 +16,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "D3DA68E7D02D3F3FB19097C7"
-               BuildableName = "NeuralMotionStudio.app"
+               BuildableName = "Neural Motion Studio.app"
                BlueprintName = "NeuralMotionStudio"
                ReferencedContainer = "container:NeuralMotionStudio.xcodeproj">
             </BuildableReference>
@@ -28,20 +28,41 @@
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
       shouldUseLaunchSchemeArgsEnv = "YES"
-      onlyGenerateCoverageForSpecifiedTargets = "NO">
+      codeCoverageEnabled = "YES"
+      onlyGenerateCoverageForSpecifiedTargets = "YES">
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "D3DA68E7D02D3F3FB19097C7"
-            BuildableName = "NeuralMotionStudio.app"
+            BuildableName = "Neural Motion Studio.app"
             BlueprintName = "NeuralMotionStudio"
             ReferencedContainer = "container:NeuralMotionStudio.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "A63D609521E6E47AFA7741FA"
+               BuildableName = "NeuralMotionStudioTests.xctest"
+               BlueprintName = "NeuralMotionStudioTests"
+               ReferencedContainer = "container:NeuralMotionStudio.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
       <CommandLineArguments>
       </CommandLineArguments>
+      <CodeCoverageTargets>
+         <BuildableReference
+            BuildableIdentifier = "primary"
+            BlueprintIdentifier = "322DAF374D2AB3BBA31A6A7E"
+            BuildableName = "libNeuralMotionStudioKit.a"
+            BlueprintName = "NeuralMotionStudioKit"
+            ReferencedContainer = "container:NeuralMotionStudio.xcodeproj">
+         </BuildableReference>
+      </CodeCoverageTargets>
    </TestAction>
    <LaunchAction
       buildConfiguration = "Debug"
@@ -58,7 +79,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "D3DA68E7D02D3F3FB19097C7"
-            BuildableName = "NeuralMotionStudio.app"
+            BuildableName = "Neural Motion Studio.app"
             BlueprintName = "NeuralMotionStudio"
             ReferencedContainer = "container:NeuralMotionStudio.xcodeproj">
          </BuildableReference>
@@ -77,7 +98,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "D3DA68E7D02D3F3FB19097C7"
-            BuildableName = "NeuralMotionStudio.app"
+            BuildableName = "Neural Motion Studio.app"
             BlueprintName = "NeuralMotionStudio"
             ReferencedContainer = "container:NeuralMotionStudio.xcodeproj">
          </BuildableReference>
