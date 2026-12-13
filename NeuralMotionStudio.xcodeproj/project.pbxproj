@@ -8,20 +8,26 @@
 
 /* Begin PBXBuildFile section */
 		0A0783C53F1F4B87B192E384 /* StudioApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46A0A00C6CE0F67CB0ADE915 /* StudioApp.swift */; };
+		1210BB28BE728229F5BE950C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 39367B50C0832DE8AEFB0B29 /* Assets.xcassets */; };
 		3CDDFFEA86FE17DB3C7A1A71 /* StudioKit in Frameworks */ = {isa = PBXBuildFile; productRef = 2ECA2C1937D664045F8FEA6C /* StudioKit */; };
 		3D404BCFB840C67243632EE3 /* Controls.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8D130321F0221A324AE6D85 /* Controls.swift */; };
+		5ABF0DE2D298A4EE0EE6A8C6 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DE838DB225ADB0E9D3EBE75 /* Theme.swift */; };
 		A9650AE0FD9C41C266F6B8EF /* Viewport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CABF0D33A990B9FC267BF09 /* Viewport.swift */; };
 		BA227A352D8DE2F12DAEA9C4 /* Scene.metal in Sources */ = {isa = PBXBuildFile; fileRef = EF34066C6228D6B95D3B3AE6 /* Scene.metal */; };
 		BF5B08E15BC5667FCE1D7105 /* NeuralMotionStudio.icon in Resources */ = {isa = PBXBuildFile; fileRef = DE8F9FD9344DF8C8FE5BE41A /* NeuralMotionStudio.icon */; };
+		E53AF03F1098A7761FC2A794 /* Runtime in Resources */ = {isa = PBXBuildFile; fileRef = 2C86C9F8B8F5EBF70F5F2743 /* Runtime */; };
 		E69AAB1CD713A08D2943B71C /* Editor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AF98E529F0731E44B625724 /* Editor.swift */; };
 		F97902C724D791195EE7B7D6 /* Workspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34F8CA29204EAD43C0E04102 /* Workspace.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		0DE838DB225ADB0E9D3EBE75 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		1517E9F10BD99E0BE012E3B2 /* NeuralMotionStudio.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NeuralMotionStudio.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1AF98E529F0731E44B625724 /* Editor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Editor.swift; sourceTree = "<group>"; };
 		1CABF0D33A990B9FC267BF09 /* Viewport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Viewport.swift; sourceTree = "<group>"; };
+		2C86C9F8B8F5EBF70F5F2743 /* Runtime */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Runtime; sourceTree = SOURCE_ROOT; };
 		34F8CA29204EAD43C0E04102 /* Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
+		39367B50C0832DE8AEFB0B29 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		46A0A00C6CE0F67CB0ADE915 /* StudioApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioApp.swift; sourceTree = "<group>"; };
 		6F9F16ED4C6EA54318956378 /* Neural Motion Studio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "Neural Motion Studio"; path = .; sourceTree = SOURCE_ROOT; };
 		A8D130321F0221A324AE6D85 /* Controls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Controls.swift; sourceTree = "<group>"; };
@@ -68,6 +74,7 @@
 		9FEF1F69935D929733C316C7 = {
 			isa = PBXGroup;
 			children = (
+				2C86C9F8B8F5EBF70F5F2743 /* Runtime */,
 				E2C30075722912714E9329C2 /* App */,
 				6C9474CD2B837C71C419565A /* Packages */,
 				8F9A2BB1618C098C2E6391C1 /* Resources */,
@@ -78,10 +85,12 @@
 		E2C30075722912714E9329C2 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				39367B50C0832DE8AEFB0B29 /* Assets.xcassets */,
 				A8D130321F0221A324AE6D85 /* Controls.swift */,
 				1AF98E529F0731E44B625724 /* Editor.swift */,
 				EF34066C6228D6B95D3B3AE6 /* Scene.metal */,
 				46A0A00C6CE0F67CB0ADE915 /* StudioApp.swift */,
+				0DE838DB225ADB0E9D3EBE75 /* Theme.swift */,
 				1CABF0D33A990B9FC267BF09 /* Viewport.swift */,
 				34F8CA29204EAD43C0E04102 /* Workspace.swift */,
 			);
@@ -152,7 +161,9 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1210BB28BE728229F5BE950C /* Assets.xcassets in Resources */,
 				BF5B08E15BC5667FCE1D7105 /* NeuralMotionStudio.icon in Resources */,
+				E53AF03F1098A7761FC2A794 /* Runtime in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -167,6 +178,7 @@
 				E69AAB1CD713A08D2943B71C /* Editor.swift in Sources */,
 				BA227A352D8DE2F12DAEA9C4 /* Scene.metal in Sources */,
 				0A0783C53F1F4B87B192E384 /* StudioApp.swift in Sources */,
+				5ABF0DE2D298A4EE0EE6A8C6 /* Theme.swift in Sources */,
 				A9650AE0FD9C41C266F6B8EF /* Viewport.swift in Sources */,
 				F97902C724D791195EE7B7D6 /* Workspace.swift in Sources */,
 			);
@@ -179,6 +191,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = NeuralMotionStudio;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				COMBINE_HIDPI_IMAGES = YES;
 				INFOPLIST_FILE = App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -195,6 +208,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = NeuralMotionStudio;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				COMBINE_HIDPI_IMAGES = YES;
 				INFOPLIST_FILE = App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

@@ -12,7 +12,8 @@
 #define NMOTION_MAX_JOINTS 256
 
 typedef struct nmotion {
-    uint32_t joints, frames, learned;
+    uint32_t joints, frames, learned, segments;
+    const unsigned char *ends;
     const unsigned char *parents, *names, *center, *scale, *records;
     const unsigned char *projector, *stepper, *decoder;
 } nmotion;
@@ -34,7 +35,7 @@ static inline int nmotion_read_mlp(const unsigned char **cursor, size_t *remaini
 static inline int nmotion_open(nmotion *out, const void *data, size_t length) {
     const unsigned char *p = (const unsigned char *)data;
     nmotion m; memset(&m,0,sizeof m);
-    if (!out || !data || length<32 || memcmp(p,"NMOT",4) || nmotion_u32(p+4)!=1 ||
+    if (!out || !data || length<32 || memcmp(p,"NMOT",4) || (nmotion_u32(p+4)!=1 && nmotion_u32(p+4)!=2) ||
         nmotion_u32(p+20)!=60 || nmotion_u32(p+24)!=27 || nmotion_u32(p+28)!=32) return 0;
     m.learned=nmotion_u32(p+8); m.joints=nmotion_u32(p+12); m.frames=nmotion_u32(p+16);
     if (m.learned>1 || m.joints<3 || m.joints>256 || m.frames<2 || m.frames>72000 ||
@@ -47,6 +48,20 @@ static inline int nmotion_open(nmotion *out, const void *data, size_t length) {
         size_t n=nmotion_u32(p);
         if (n>length-4) return 0;
         length-=4+n; p+=4+n;
+    }
+    m.segments=1;
+    if (nmotion_u32((const unsigned char *)data+4)==2) {
+        if (length<4) return 0;
+        m.segments=nmotion_u32(p); m.ends=p+4;
+        if (m.segments<2 || m.segments>64 || length<4+4*m.segments) return 0;
+        uint32_t previous=0;
+        for (unsigned i=0;i<m.segments;i++) {
+            uint32_t end=nmotion_u32(m.ends+4*i);
+            if (end>m.frames || end<previous+2) return 0;
+            previous=end;
+        }
+        if (previous!=m.frames) return 0;
+        p+=4+4*m.segments; length-=4+4*m.segments;
     }
     if (length<216) return 0;
     m.center=p; m.scale=p+108; p+=216; length-=216;

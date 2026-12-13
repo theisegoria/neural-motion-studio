@@ -1,0 +1,39 @@
+import Foundation
+import CMotion
+
+/// A Swift interface to the allocation-free C pose sampler. Add Runtime to the
+/// Swift import search paths, then include this source alongside your game.
+public struct MotionRuntime: Sendable {
+    public enum Error: Swift.Error { case invalidModel, invalidRequest }
+    public let jointCount: Int
+    public let learned: Bool
+    private let bytes: Data
+
+    public init(data: Data) throws {
+        var model = nmotion()
+        guard data.withUnsafeBytes({ nmotion_open(&model,$0.baseAddress,$0.count) }) != 0 else { throw Error.invalidModel }
+        bytes = data
+        jointCount = Int(model.joints)
+        learned = model.learned != 0
+    }
+
+    /// Input features use metres, seconds, and XZ trajectory directions.
+    /// The output stores joint-local XYZ and unit quaternion XYZW in parent-first order.
+    public func pose(query: [Float], trajectoryWeight: Float = 1, steps: Int = 0) throws -> [Float] {
+        guard query.count == 27, query.allSatisfy({$0.isFinite}), (0...120).contains(steps),
+              learned || steps == 0 else { throw Error.invalidRequest }
+        return try bytes.withUnsafeBytes { raw -> [Float] in
+            var m = nmotion()
+            guard nmotion_open(&m,raw.baseAddress,raw.count) != 0 else { throw Error.invalidModel }
+            var x = [Float](repeating:0,count:27)
+            var out = [Float](repeating:0,count:jointCount*7)
+            nmotion_normalize(&m,query,&x)
+            if learned {
+                guard nmotion_predict(&m,x,UInt32(steps),&out) == 1 else { throw Error.invalidRequest }
+            } else {
+                guard nmotion_nearest(&m,x,trajectoryWeight,&out,nil) >= 0 else { throw Error.invalidRequest }
+            }
+            return out
+        }
+    }
+}

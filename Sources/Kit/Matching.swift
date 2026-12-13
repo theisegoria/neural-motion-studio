@@ -22,7 +22,7 @@ struct Database: Sendable {
         var raw = [[Float]](), contacts: [[Float]] = [[],[]]
         func components(_ p: V3) -> [Float] { [p.x, p.y, p.z] }
         for f in joints.indices {
-            let left = max(0, f-1), right = min(f+1, joints.count-1)
+            let left = max(clip.starts[f], f-1), right = min(f+1, clip.ends[f])
             let inv = headings[f].inverse
             let root = joints[f].t[0]
             func velocity(_ j: Int) -> V3 {
@@ -37,7 +37,7 @@ struct Database: Sendable {
             }
             for j in clip.feet { x += components(velocity(j)) }
             x += components(velocity(0))
-            let future = [20,40,60].map { min(f+$0,joints.count-1) }
+            let future = [20,40,60].map { min(f+$0,clip.ends[f]) }
             for i in future {
                 let p = inv.act(joints[i].t[0] - root)
                 x += [p.x,p.z]
@@ -80,7 +80,7 @@ struct Database: Sendable {
     }
 
     func nearest(_ query: [Float], emphasis: Float) -> Int {
-        index.search(standardized,query,emphasis)
+        index.search(standardized,query,Array(repeating:1,count:15) + Array(repeating:emphasis,count:12))
     }
 
     func vector(_ frame: Int) -> [Float] {
@@ -98,11 +98,11 @@ struct Database: Sendable {
     /// search boundary, then decay the difference in joint-local space.
     func sample(frame: Int, project: Project, model: MotionModel?) -> (pose:Pose, source:Int, features:[Float]) {
         let interval = max(1,Int(project["interval"]))
-        let age = frame % interval
+        let age = (frame-clip.starts[frame]) % interval
         let f = frame-age
-        let emphasis = Float(project["trajectory"])
+        let weights = Engine.weights(project)
         let x = query(frame:f,project:project)
-        let previous = query(frame:max(f-interval,0),project:project)
+        let previous = query(frame:max(f-interval,clip.starts[f]),project:project)
         let original, current, step0: Pose
         let advance: Int
         let state: [Float]
@@ -113,15 +113,16 @@ struct Database: Sendable {
             for _ in 0..<age { now = model.stepper(now) }
             state = Array(now.prefix(27))
             current = Pose.from(model.decompressor(now))
-            original = f == 0 ? step0 : model.predict(previous,steps:interval)
+            original = f == clip.starts[f] ? step0 : model.predict(previous,steps:interval)
             advance = frame
         } else {
-            let id = nearest(x,emphasis:emphasis)
-            advance = min(id+age,features.count-1)
+            let id = index.search(standardized,x,weights)
+            advance = min(id+age,clip.ends[id])
             state = standardized[advance]
             current = Pose.from(vector(advance))
             step0 = Pose.from(vector(id))
-            let old = f == 0 ? id : min(features.count-1,nearest(previous,emphasis:emphasis)+interval)
+            let prior = index.search(standardized,previous,weights)
+            let old = f == clip.starts[f] ? id : min(clip.ends[prior],prior+interval)
             original = Pose.from(vector(old))
         }
         let halfLife = max(0.1, Float(project["blend"]))
@@ -143,9 +144,13 @@ struct Database: Sendable {
 
     func pack(model: MotionModel?) -> Data {
         var data = Data("NMOT".utf8)
-        for n in [1, model == nil ? 0:1, clip.names.count,features.count,60,27,32] { data.integer(n) }
+        for n in [clip.segments.count > 1 ? 2 : 1, model == nil ? 0:1, clip.names.count,features.count,60,27,32] { data.integer(n) }
         for parent in clip.parents { data.integer(parent+1) }
         for name in clip.names { data.integer(name.utf8.count); data.append(contentsOf: name.utf8) }
+        if clip.segments.count > 1 {
+            data.integer(clip.segments.count)
+            for end in clip.segments { data.integer(end) }
+        }
         data.floats(mean); data.floats(invSD)
         if let model {
             data.network(model.projector)
@@ -165,10 +170,11 @@ struct Database: Sendable {
 struct MotionModel: Sendable {
     let projector, stepper, decompressor: Regressor
 
-    init(_ db: Database) throws {
+    init(_ db: Database, progress: TrainingProgress? = nil) throws {
+        try progress?(0.03,"Building training samples",nil)
         let n = db.features.count
         let step = max(1,(n+2047)/2048)
-        let ids = Array(stride(from: 0,to: n-1,by: step)).filter { $0 % 7 != 6 }
+        let ids = Array(stride(from: 0,to: n-1,by: step)).filter { $0 % 7 != 6 && $0 < db.clip.ends[$0] }
         guard !ids.isEmpty else { throw StudioError("No training samples.") }
         let poses = ids.map(db.vector)
         let width = poses[0].count
@@ -187,11 +193,15 @@ struct MotionModel: Sendable {
         }
         try Task.checkCancellation()
         // Fit the projector to actual nearest rows for counterfactual steering queries too.
+        try progress?(0.11,"Augmenting steering queries",nil)
         var inputs = ids.map {db.standardized[$0]}
         var targets = states
         let count = min(ids.count, max(16, min(768, 2_000_000/n)))
         for i in 0..<count {
-            if i.isMultiple(of:16) { try Task.checkCancellation() }
+            if i.isMultiple(of:16) {
+                try Task.checkCancellation()
+                try progress?(0.11+0.23*Double(i)/Double(count),"Augmenting steering queries",nil)
+            }
             let f = ids[i*ids.count/count]
             var request = Project()
             request["speed"] = 0.4 + 1.8 * Double((i*17)%31) / 30
@@ -201,11 +211,27 @@ struct MotionModel: Sendable {
             inputs.append(q)
             targets.append(db.standardized[selected] + latent(db.vector(selected)))
         }
+        func measure(_ net: Regressor,_ name: String,_ inputs: [[Float]],_ expected: [[Float]],_ start: Double) throws {
+            guard let progress else { return }
+            let n = min(inputs.count,48)
+            for index in 0..<n {
+                let i = index * inputs.count/n
+                let predicted = net(inputs[i])
+                let loss = zip(predicted,expected[i]).reduce(0.0) { $0 + Double(($1.0-$1.1)*($1.0-$1.1)) } / Double(predicted.count)
+                try progress(start + 0.13*Double(index)/Double(n),"Checking " + name,Measurement(name:name,step:index+1,value:loss))
+            }
+        }
+        try progress?(0.35,"Fitting projector",nil)
         projector = Regressor(x: inputs, y: targets, hidden: [96],seed: 441, ridge: 0.02)
         try Task.checkCancellation()
+        try measure(projector,"Projector",inputs,targets,0.37)
+        try progress?(0.51,"Fitting stepper",nil)
         stepper = Regressor(x: states, y: next, hidden: [96],seed: 442, ridge: 0.02)
         try Task.checkCancellation()
+        try measure(stepper,"Stepper",states,next,0.53)
+        try progress?(0.67,"Fitting decompressor",nil)
         decompressor = Regressor(x: states, y: poses, hidden: [96],seed: 443, ridge: 0.02)
+        try measure(decompressor,"Decompressor",states,poses,0.69)
     }
 
     func predict(_ query: [Float], steps: Int) -> Pose {

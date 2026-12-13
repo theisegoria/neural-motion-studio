@@ -1,0 +1,4 @@
+module CMotion {
+    header "nmotion_runtime.h"
+    export *
+}

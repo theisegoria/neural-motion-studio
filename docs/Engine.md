@@ -4,14 +4,14 @@ The generated Switchback scene has a 19-joint rig and 360 frames of changing str
 
 ## Inputs
 
-Import one BVH, embedded glTF 2.0 or GLB file. The project embeds its source. BVH defaults to centimetres and supports channel-ordered Euler rotations, positions and end sites. Set the scale to 1 for metre units. The glTF reader selects the first animation, handles STEP and LINEAR translation and rotation, and includes rig ancestors. Bake scale into joint offsets before export. Multiple disconnected skeletons, sparse accessors, network buffers and cubic curves are unsupported. Keep each clip below 72,000 frames and two million joint samples. The first joint defines the root and positive Z faces forward.
+Import up to 64 BVH, embedded glTF 2.0 or GLB clips together. All clips must share joint names, parent order and units. The project embeds its source. BVH defaults to centimetres and supports channel-ordered Euler rotations, positions and end sites. Set the scale to 1 for metre units. The glTF reader selects the first animation, handles STEP and LINEAR translation and rotation, and includes rig ancestors. Bake scale into joint offsets before export. Multiple disconnected skeletons, sparse accessors, network buffers and cubic curves are unsupported. Keep each clip below 72,000 frames and two million joint samples. The first joint defines the root and positive Z faces forward.
 
 The importer recognizes foot, ankle and toe names. For unusual naming it uses the two lowest non-root joints. Foot clearance and vertical speed determine initial contact flags.
 
 ## Pipeline
 
 1. Resample translation and unit quaternions at 60 Hz. Run forward kinematics and remove root yaw for the search feature frame.
-2. Concatenate left and right foot positions (6), velocities (6), hip velocity (3), projected future positions (6) and facing directions (6). Clamp future samples at the clip end. Standardize each dimension with a minimum standard deviation of 0.08.
+2. Concatenate left and right foot positions (6), velocities (6), hip velocity (3), projected future positions (6) and facing directions (6). Clamp future samples and finite-difference stencils at each clip end. No velocity or stepper transition is formed across a cut. Standardize each dimension with a minimum standard deviation of 0.08.
 3. Replace the last twelve dimensions with the requested forward speed and turn. Search by weighted squared distance with early rejection. Apply a decaying joint-local translation and quaternion offset at a transition.
 4. Train three deterministic random-feature networks locally using Accelerate. The 32-dimensional latent is a cosine projection of the root-relative pose. The projector maps a query to a 59-dimensional state, the stepper advances that state and the decompressor returns joint transforms. Each has a frozen 96-unit tanh hidden layer and a fitted linear readout. This is a small experimental approximation, without an end-to-end learned encoder.
 5. Export a database by default, or enable **Export learned** to export the compact networks. Both use the same parent order and coordinate conventions. A trained model can be larger on tiny input clips.
@@ -33,12 +33,51 @@ clang -std=c99 -O2 Runtime/example.c -o /tmp/nmotion-example
 /tmp/nmotion-example learned.nmotion
 ```
 
-Use `neural-motion import path/to/recording.bvh --out captured.nmotionproject` for a recorded clip. The evaluation command measures held-out reconstruction using every seventh frame. Do not treat reconstruction accuracy on the synthetic demo as evidence for general motion-capture quality.
+Use `neural-motion import walk.bvh turn.bvh --out captured.nmotionproject` for recorded clips on the same rig. The evaluation command measures held-out reconstruction using every seventh frame. Do not treat reconstruction accuracy on the synthetic demo as evidence for general motion-capture quality.
 
 ## Runtime format
 
-NMOT version 1 is little-endian. The 32-byte header contains ASCII NMOT followed by seven UInt32 values for version, mode (0 database, 1 networks), joint count, source frame count, sample rate, feature width and latent width. Next are the parent indices plus one (zero denotes root), then each joint's UInt32 UTF-8 byte count and name. Two arrays of 27 Float32 values hold feature means and inverse standard deviations.
+NMOT is little-endian. A single clip uses version 1. Multiple clips use version 2. The 32-byte header contains ASCII NMOT followed by seven UInt32 values for version, mode (0 database, 1 networks), joint count, source frame count, sample rate, feature width and latent width. Next are the parent indices plus one (zero denotes root), then each joint's UInt32 UTF-8 byte count and name. For version 2 only, the names are followed by a UInt32 segment count and each segment’s exclusive end frame as a UInt32. Two arrays of 27 Float32 values hold feature means and inverse standard deviations.
 
 Database rows store 27 standardized features, two contact flags and seven Float32 values per joint in translation XYZ and quaternion XYZW order. The horizontal root translation and yaw are removed. The host controls world motion. The learned payload instead stores three networks in projector, stepper and decompressor order. Each begins with a UInt32 layer count and widths including the input. Each dense matrix is row-major Float32 with the bias in the final input row.
 
-Include `Runtime/nmotion_runtime.h` in a C99 or C++ application. Preserve the loaded bytes while using the model. Normalize the query first. Use `nmotion_nearest` for database poses and `nmotion_predict` for network state projection and stepping. The caller owns output buffers. The C sample demonstrates both paths.
+Include `Runtime/nmotion_runtime.h` in a C99 or C++ application. Preserve the loaded bytes while using the model. Normalize the query first. Use `nmotion_nearest` for database poses and `nmotion_predict` for network state projection and stepping. The caller owns output buffers. The C sample demonstrates both paths. For continuous playback, include `Runtime/nmotion_controller.h`, reset a controller per animated character, then call `nmotion_tick` with raw features every 1/60 second. The controller handles search cadence, segment boundaries, advancement and a half-life transition. The host remains responsible for the world root and contact constraints.
+
+## Editing and interchange
+
+Select **Clips**, click **Set start** at the first pose and scrub to the last pose. Choose Plant or Lift independently for either foot and add an optional label. **Add range** saves inclusive overrides in the project. Later explicit overrides take priority on overlapping frames. Auto leaves earlier values alone. Click a range to return to its start or delete it to restore the underlying contact estimates. Replacing the source clears the old ranges.
+
+The AABB search rejects whole 256-frame blocks, then 16-frame pages, using the same weighted distance as the exhaustive C implementation. Search ties go to the earliest frame. The projector trains on recorded features and augmented steering queries paired with nearest records. The previous segment is advanced through a search boundary before the local transform offset decays.
+
+```sh
+neural-motion networks walk.nmotionproject --out walk-networks
+neural-motion cloth walk.nmotionproject --out walk-poses
+./script/check_runtime.sh
+```
+
+Both directory exports require a fresh destination. **networks** exports the three dense networks as Core ML and ONNX files with a shared skeleton manifest, means, inverse standard deviations and per-network test vectors. Each accepts input `x` and produces output `y`. Use a single Float32 vector in Core ML or a batch of one row in ONNX. Standardize the 27-feature query with `(x - mean) * inverseSD`. Project once, step zero or more times and decompress the 59-value state. Normalize each output quaternion before animation. The Swift adapter in `Runtime/MotionRuntime.swift` wraps the C reader for both database and learned files.
+
+**cloth** writes three pose arrays in [Neural Cloth Studio's documented order](https://github.com/theisegoria/neural-cloth-studio#file-formats) plus a skeleton manifest. These are source motion channels for a matching rig. They do not constitute a complete garment project or retarget an incompatible skeleton.
+
+### Reproduced demo comparison
+
+One Release run on an Apple M5 used 360 frames, the same steering controls and 140 adjacent source-contact pairs. The common contact mask prevents either path from reducing its apparent drift by lifting a foot. Compute displacement after adding the requested root advance and yaw, and measure the horizontal distance per second. Trajectory and facing compare the three output feature horizons against the requested values. Timing includes an independent query and transition reconstruction at every sampled frame.
+
+| Measurement | Database | Learned |
+| --- | ---: | ---: |
+| File bytes | 233,827 | 154,815 |
+| Future trajectory RMSE | 0.299 m | 0.200 m |
+| Mean facing error | 7.30° | 4.06° |
+| Foot drift under the source contact mask | 0.484 m/s | 1.083 m/s |
+| Largest joint movement on a search boundary | 0.045 m | 0.071 m |
+| Query and pose time | 14.7 µs | 99.2 µs |
+
+The compact model reduced storage and trajectory error but had greater drift and larger transitions. Detector errors and the generated source stride affect these numbers. The demonstration is a controlled comparison, with no claim of production-quality contact locking. The separate reconstruction score excludes every seventh frame from decoder fitting. Adjacent samples share motion and the normalization uses the entire clip. For independent generalization tests, use separate motion recordings.
+
+The C and Swift adapters read the generated files. All three Core ML and ONNX models matched their Swift test vectors within 0.000001 absolute error on one local run. The runtime script exercises C, Swift and Core ML. Independent ONNX checks use the exported JSON test vectors with a standard ONNX Runtime CPU session.
+
+### References
+
+- [glTF 2.0 animation and skin semantics](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html)
+- [Core ML model format](https://github.com/apple/coremltools/tree/main/mlmodel/format)
+- [ONNX graph format](https://github.com/onnx/onnx/blob/main/onnx/onnx.proto)

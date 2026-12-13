@@ -43,13 +43,34 @@ struct Pose: Sendable {
     }
 }
 
+public struct ClipInput: Codable, Equatable, Sendable, Identifiable {
+    public let id: UUID
+    public let name: String
+    public let bytes: Data
+    public init(name: String, bytes: Data) {
+        id = UUID(); self.name = name; self.bytes = bytes
+    }
+}
+
 struct Clip: Sendable {
     let names: [String]
     let parents: [Int]
     let poses: [Pose]
-    let feet: [Int]
+    private(set) var feet: [Int]
+    let starts, ends: [Int]
+    let segments: [Int]
 
-    init(names: [String], parents: [Int], poses: [Pose]) throws {
+    init(names: [String], parents: [Int], poses: [Pose], segments: [Int]? = nil) throws {
+        let cuts = segments ?? [poses.count]
+        var begins = [Int](), stops = [Int](), previous = 0
+        for end in cuts {
+            guard end > previous, end <= poses.count else { throw StudioError("Invalid clip boundary.") }
+            begins += repeatElement(previous,count:end-previous)
+            stops += repeatElement(end-1,count:end-previous)
+            previous = end
+        }
+        guard previous == poses.count else { throw StudioError("Truncated clip sequence.") }
+        self.starts = begins; self.ends = stops; self.segments = cuts
         guard poses.count >= 2, poses.count <= 72_000, (3...256).contains(names.count),
               poses.count * names.count < 2_000_000 else {
             throw StudioError("Expected a 3–256 joint rig and at least two frames. Split very long recordings into clips.")
@@ -74,12 +95,59 @@ struct Clip: Sendable {
     }
 
     static func load(_ p: Project) throws -> Clip {
-        guard let data = p.input else { return try demo() }
-        if p.inputName?.lowercased().hasSuffix(".bvh") == true || data.starts(with: "HIERARCHY".utf8) {
-            var parser = try BVH(data: data)
-            return try parser.read(scale: Float(p["scale"]))
+        var clip = try concatenate(p)
+        if p["up"] > 0.5 || p.values["trimStart"] != nil || p.values["trimEnd"] != nil {
+            let start = Int(max(0,min(Double(clip.poses.count-1),p["trimStart"])))
+            let end = Int(min(Double(clip.poses.count-1),max(0,p.values["trimEnd"] ?? Double(clip.poses.count-1))))
+            guard end > start else { throw StudioError("Trim requires at least two frames.") }
+            var poses = Array(clip.poses[start...end])
+            var cuts = clip.segments.filter { $0 > start && $0 <= end }.map { $0-start }
+            cuts.append(poses.count)
+            guard zip([0]+cuts,cuts).allSatisfy({$1-$0 >= 2}) else { throw StudioError("Trim leaves a one-frame clip. Move the trim boundary.") }
+            if p["up"] > 0.5 {
+                let change = Q(angle:-Float.pi/2,axis:V3(1,0,0))
+                for i in poses.indices {
+                    poses[i].t[0] = change.act(poses[i].t[0])
+                    poses[i].q[0] = change*poses[i].q[0]
+                }
+            }
+            clip = try Clip(names:clip.names,parents:clip.parents,poses:poses,segments:cuts)
         }
-        return try gltf(GLTF(data))
+        for (i,key) in ["leftFoot","rightFoot"].enumerated() {
+            if let value = p.values[key] {
+                guard (0..<Double(clip.names.count)).contains(value) else { throw StudioError("Invalid foot assignment.") }
+                clip.feet[i] = Int(value)
+            }
+        }
+        guard clip.feet[0] != clip.feet[1] else { throw StudioError("Assign a different joint to each foot.") }
+        return clip
+    }
+
+    private static func concatenate(_ p: Project) throws -> Clip {
+        guard let data = p.input else { return try demo() }
+        func parse(_ data: Data,_ name: String) throws -> Clip {
+            if name.lowercased().hasSuffix(".bvh") || data.starts(with: "HIERARCHY".utf8) {
+                var parser = try BVH(data: data)
+                return try parser.read(scale: Float(p["scale"]))
+            }
+            return try gltf(GLTF(data))
+        }
+        let primary = try parse(data,p.inputName ?? "")
+        guard let extras = p.additionalClips, !extras.isEmpty else { return primary }
+        var frames = primary.poses, cuts = [frames.count]
+        for input in extras {
+            try Task.checkCancellation()
+            let next = try parse(input.bytes,input.name)
+            guard next.names == primary.names, next.parents == primary.parents else {
+                throw StudioError("\(input.name) does not match the first clip’s joint names and parent order.")
+            }
+            guard frames.count + next.poses.count <= 72_000, (frames.count+next.poses.count)*primary.names.count < 2_000_000 else {
+                throw StudioError("Clip collection exceeds the project frame limit.")
+            }
+            frames += next.poses
+            cuts.append(frames.count)
+        }
+        return try Clip(names:primary.names,parents:primary.parents,poses:frames,segments:cuts)
     }
 
     static func demo() throws -> Clip {
@@ -127,7 +195,9 @@ private struct BVH {
 
     init(data: Data) throws {
         guard data.count < 64 * 1024 * 1024, let text = String(data: data, encoding: .utf8) else { throw StudioError("Invalid or oversized BVH text.") }
-        tokens = text.split { $0.isWhitespace || $0 == ":" }
+        tokens = text.split { $0.isWhitespace }.map { token in
+            token == "Frames:" || token == "Time:" ? token.dropLast() : token
+        }
     }
     mutating func next() throws -> String {
         guard i < tokens.count else { throw StudioError("Truncated BVH file.") }

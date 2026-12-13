@@ -19,11 +19,11 @@ struct SearchIndex: Sendable {
             lo = a; hi = b
         }
 
-        func relevant(_ q: [Float], _ weight: Float, _ best: Float) -> Bool {
+        func relevant(_ q: [Float], _ weight: [Float], _ best: Float) -> Bool {
             var score: Float = 0
             for j in 0..<27 {
                 let d = max(0, max(lo[j]-q[j], q[j]-hi[j]))
-                score += d*d*(j < 15 ? 1 : weight)
+                score += d*d*weight[j]
                 if score >= best { return false }
             }
             return true
@@ -37,7 +37,7 @@ struct SearchIndex: Sendable {
         small = stride(from:0,to:rows.count,by:16).map { Bounds(rows,$0,min($0+16,rows.count)) }
     }
 
-    func search(_ rows: [[Float]], _ query: [Float], _ weight: Float) -> Int {
+    func search(_ rows: [[Float]], _ query: [Float], _ weight: [Float]) -> Int {
         var best = Float.infinity, id = 0
         for node in large where node.relevant(query,weight,best) {
             for j in node.start/16..<(node.end+15)/16 {
@@ -48,7 +48,7 @@ struct SearchIndex: Sendable {
                     var d: Float = 0
                     for i in 0..<27 {
                         let v = query[i]-row[i]
-                        d += v*v*(i<15 ? 1 : weight)
+                        d += v*v*weight[i]
                         if d >= best { break }
                     }
                     if d < best { best = d; id = index }

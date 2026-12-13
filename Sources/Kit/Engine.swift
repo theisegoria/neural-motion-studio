@@ -1,17 +1,17 @@
 import Foundation
 import simd
 
-private final class MotionCache: @unchecked Sendable {
+final class MotionCache: @unchecked Sendable {
     private let lock = NSLock()
     private var saved: (Project,Database,MotionModel?)?
-    func read(_ project: Project, train: Bool) throws -> (Database,MotionModel?) {
+    func read(_ project: Project, train: Bool, progress: TrainingProgress? = nil) throws -> (Database,MotionModel?) {
         try lock.withLock {
             var key = project
-            for option in ["speed","turn","interval","trajectory","blend","learned"] { key[option] = 0 }
+            for option in ["speed","turn","interval","trajectory","blend","learned","footPosition","footVelocity","hipVelocity","facing"] { key[option] = 0 }
             let hit = saved?.0 == key
             let db = try hit ? saved!.1 : Database(Clip.load(project), threshold: Float(project["contact"]),annotations:project.marks)
             var model = hit ? saved!.2 : nil
-            if train && model == nil { model = try MotionModel(db) }
+            if train && (model == nil || progress != nil) { model = try MotionModel(db,progress:progress) }
             saved = (key,db,model)
             return (db,train ? model : nil)
         }
@@ -33,13 +33,15 @@ public enum Engine {
     public static let inputExtensions = ["bvh","glb","gltf"]
     public static let outputExtension = "nmotion"
     public static let help = """
-    import clip.bvh|clip.glb|clip.gltf --out scene.nmotionproject
+    import clip.bvh|clip.glb|clip.gltf [additional-clips ...] --out scene.nmotionproject
     features project --out clip.nmotiondb
     match project [--frame N]
     train project --out clip.nmotion
     evaluate project
+    networks project --out new-directory
+    cloth project --out new-directory
     """
-    private static let cache = MotionCache()
+    static let cache = MotionCache()
 
     public static func preview(_ project: Project, mode: Int, time: Double) throws -> Preview {
         let (db,model) = try cache.read(project,train: mode != 0)
@@ -75,7 +77,7 @@ public enum Engine {
             mesh.sphere(point,radius: 0.025,color: orange)
             prev = point
         }
-        return Preview(mesh: mesh,metrics: [("Source","\(db.features.count) frames"),("Skeleton","\(db.clip.names.count) joints"),("Match","Frame \(id)"),("Features","27 · 60 Hz")], curves: db.contacts, labels: ["Left foot","Right foot"],duration:Double(db.features.count) / 60)
+        return Preview(mesh: mesh,metrics: [("Source","\(db.features.count) frames · \(db.clip.segments.count) clips"),("Skeleton","\(db.clip.names.count) joints"),("Match","Frame \(id)"),("Features","27 · 60 Hz")], curves: db.contacts, labels: ["Left foot","Right foot"],duration:Double(db.features.count) / 60)
     }
 
     public static func export(_ project: Project, to url: URL) throws {
@@ -91,14 +93,28 @@ public enum Engine {
             return URL(fileURLWithPath: arguments[3])
         }
         if arguments[0] == "import" {
+            guard (4...67).contains(arguments.count), arguments[arguments.count-2] == "--out" else { throw StudioError(help) }
             var p = Project(); p.input = try Data(contentsOf: source); p.inputName = source.lastPathComponent
+            if arguments.count > 4 {
+                p.additionalClips = try arguments[2..<(arguments.count-2)].map {
+                    let url = URL(fileURLWithPath:$0)
+                    return ClipInput(name:url.lastPathComponent,bytes:try Data(contentsOf:url))
+                }
+            }
             let clip = try Clip.load(p)
-            try p.encoded().write(to: out(), options: .atomic)
+            try p.encoded().write(to: URL(fileURLWithPath:arguments.last!), options: .atomic)
             return "Imported \(clip.poses.count) frames at 60 Hz."
         }
         let p = try Project.read(Data(contentsOf: source))
-        let (db,model) = try cache.read(p,train: ["train","evaluate"].contains(arguments[0]))
+        let (db,model) = try cache.read(p,train: ["train","evaluate","networks"].contains(arguments[0]))
         switch arguments[0] {
+        case "networks":
+            guard let model else { throw StudioError("No trained model.") }
+            try db.exportNetworks(model,directory:out())
+            return "Exported Core ML and ONNX projector, stepper and decompressor."
+        case "cloth":
+            try db.cloth(out())
+            return "Exported local rotations, local translations and root track."
         case "features","train":
             let packed = db.pack(model: model)
             try packed.write(to: out(),options: .atomic)
@@ -109,19 +125,8 @@ public enum Engine {
             let (pose,id) = db.match(frame: f,project: p,model: nil)
             return String(decoding: try JSONEncoder().encode(["match":[Float(id)],"pose":pose.vector]),as: UTF8.self)
         case "evaluate":
-            let ids = Array(stride(from: 6,to: db.features.count,by: 7))
-            guard !ids.isEmpty, let model else { throw StudioError("Evaluation requires at least seven frames.") }
-            var error: Float = 0
-            let start = Date()
-            for f in ids {
-                let pose = model.predict(db.standardized[f],steps: 0).world(db.clip.parents)
-                let target = Pose.from(db.vector(f)).world(db.clip.parents)
-                for j in pose.t.indices { error += simd_distance(pose.t[j],target.t[j]) }
-            }
-            let elapsed = -start.timeIntervalSinceNow * 1e6 / Double(ids.count)
-            let mean = error / Float(ids.count * db.clip.names.count)
-            let result: [String:Double] = ["heldOutPoseMeanMeters":Double(mean),"evaluationMicrosecondsPerFrame":elapsed,"databaseBytes":Double(db.pack(model:nil).count),"learnedBytes":Double(db.pack(model:model).count),"frames":Double(ids.count)]
-            return String(decoding: try JSONEncoder().encode(result),as: UTF8.self)
+            guard let model else { throw StudioError("No trained model.") }
+            return try db.compare(p,model)
         default: throw StudioError(help)
         }
     }

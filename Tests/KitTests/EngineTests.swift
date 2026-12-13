@@ -64,3 +64,98 @@ import simd
     #expect(clip.poses.count == 61)
     #expect(clip.poses[30].t[0].z == 1)
 }
+
+@Test func annotationAndClipDuration() throws {
+    var p = Project()
+    p.marks = [Annotation(first:10,last:24,tag:"Pivot",left:true,right:false)]
+    let loaded = try Project.read(p.encoded())
+    let result = try Engine.preview(loaded,mode:0,time:0.25)
+    #expect(result.duration == 6)
+    #expect(result.curves[0][10...24].allSatisfy { $0 == 1 })
+    #expect(result.curves[1][10...24].allSatisfy { $0 == 0 })
+    p.marks = [Annotation(first:10,last:3,tag:"Bad range",left:nil,right:nil)]
+    #expect(throws: StudioError.self) { try Project.read(p.encoded()) }
+}
+
+@Test func boundedSearchMatchesFullSearch() throws {
+    let db = try Database(Clip.demo(),threshold:0.05)
+    for f in [0,42,119,220,355] {
+        let q = db.query(frame:f,project:Project())
+        var best = Float.infinity, id = 0
+        for (i,x) in db.standardized.enumerated() {
+            var cost: Float = 0
+            for j in 0..<27 { cost += (x[j]-q[j])*(x[j]-q[j])*(j<15 ? 1:0.9) }
+            if cost < best { best = cost; id = i }
+        }
+        #expect(db.nearest(q,emphasis:0.9) == id)
+    }
+}
+
+@Test func networkAndPoseInterchange() throws {
+    let db = try Database(Clip.demo(),threshold:0.055)
+    let mlp = try MotionModel(db)
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let poses = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try db.exportNetworks(mlp,directory:directory)
+    try db.cloth(poses)
+    for name in ["projector","stepper","decompressor"] {
+        for ext in ["json","onnx","mlmodel"] {
+            let data = try Data(contentsOf:directory.appendingPathComponent(name+"."+ext))
+            #expect(!data.isEmpty)
+        }
+    }
+    let rotations = try Data(contentsOf:poses.appendingPathComponent("pose.0.rotations.f32"))
+    #expect(rotations.count == 360*19*4*4)
+    #expect(throws: (any Error).self) { try db.cloth(poses) }
+    try FileManager.default.removeItem(at:directory)
+    try FileManager.default.removeItem(at:poses)
+}
+
+@Test func clipsKeepTheirOwnDerivatives() throws {
+    let input = """
+    HIERARCHY
+    ROOT rig:Hips { OFFSET 0 100 0 CHANNELS 3 Xposition Yposition Zposition
+    JOINT rig:LeftFoot { OFFSET -10 -100 0 CHANNELS 0 }
+    JOINT rig:RightFoot { OFFSET 10 -100 0 CHANNELS 0 }
+    }
+    MOTION
+    Frames: 2
+    Frame Time: 0.016666667
+    0 0 0
+    0 0 100
+    """
+    var p = Project()
+    p.inputName = "walk.bvh"; p.input = Data(input.utf8)
+    p.additionalClips = [ClipInput(name:"turn.bvh",bytes:Data(input.utf8))]
+    let clip = try Clip.load(Project.read(p.encoded()))
+    #expect(clip.segments == [2,4])
+    let db = Database(clip,threshold:0.05)
+    #expect(abs(db.features[1][14]-60) < 0.001)
+    #expect(db.features[1][16] == 0)
+    #expect(db.pack(model:nil)[4] == 2)
+    p.additionalClips = [ClipInput(name:"bad.bvh",bytes:Data(input.replacingOccurrences(of:"rig:Hips",with:"Pelvis").utf8))]
+    #expect(throws: StudioError.self) { try Clip.load(p) }
+}
+
+@Test func workspaceStagesAndExports() throws {
+    var p = Project()
+    p["trimStart"] = 10; p["trimEnd"] = 109
+    p["leftFoot"] = 8; p["rightFoot"] = 12
+    let source = try Engine.stage(p,page:0,mode:0,time:0)
+    #expect(source.count == 100)
+    #expect(source.feet == [8,12])
+    let timeline = try Engine.stage(p,page:1,mode:0,time:0.5)
+    #expect(timeline.current == 50)
+    #expect(timeline.curves.count == 2)
+    p["facing"] = 3
+    let match = try Engine.stage(p,page:2,mode:2,time:0.4)
+    #expect(match.panes.count == 2)
+    #expect(match.panes.allSatisfy { !$0.vertices.isEmpty })
+    let result = try Engine.train(p) {_,_,_ in try Task.checkCancellation() }
+    #expect(result["comparisonFrames"] == 100)
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try Engine.exportChoice(p,name:"Database",to:dir)
+    let data = try Data(contentsOf:dir)
+    #expect(data.starts(with:"NMOT".utf8))
+    try FileManager.default.removeItem(at:dir)
+}

@@ -18,7 +18,12 @@ import StudioKit
         }
     }
     @MainActor func snapshot(contentType: UTType) async throws -> sending Project { project }
-    @MainActor func apply(snapshot: sending Project, previous: sending Project?) async throws { project = snapshot }
+    @MainActor func apply(snapshot: sending Project, previous: sending Project?) async throws {
+        project = snapshot
+        #if DEBUG
+        Renderer.verifySample(snapshot)
+        #endif
+    }
 
     @MainActor func change(_ next: Project, undo: UndoManager?, name: String) {
         let previous = project
@@ -35,10 +40,10 @@ import StudioKit
     var body: some Scene {
         DocumentGroup { (document: StudioDocument) in
             Editor(document: document)
-                .frame(minWidth: 880, minHeight: 580)
+                .frame(minWidth: 900, minHeight: 580)
         } makeDocument: { _, _ in StudioDocument() }
-        .defaultSize(width: 1180, height: 780)
-        .commands { InspectorCommands() }
+        .defaultSize(width: 1000, height: 640)
+        .commands { InspectorCommands(); StudioCommands() }
         Settings {
             Form {
                 Toggle("Show viewport metrics", isOn: $showMetrics)

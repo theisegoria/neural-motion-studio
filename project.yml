@@ -25,12 +25,16 @@ targets:
       - path: Resources/NeuralMotionStudio.icon
         type: file
         buildPhase: resources
+      - path: Runtime
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: NeuralMotionStudio
         product: StudioKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neuralmotionstudio
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_APPICON_NAME: NeuralMotionStudio
         PRODUCT_NAME: "Neural Motion Studio"
         INFOPLIST_FILE: App/Info.plist

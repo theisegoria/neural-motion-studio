@@ -1,136 +1,161 @@
 import SwiftUI
+import Charts
 import StudioKit
+import GameController
 
 struct Controls: View {
     let document: StudioDocument
+    let page: Int
+    let frame: StageFrame?
+    @Binding var mode: Int
     @Binding var time: Double
-    let frames: Int
-    @State private var tab = "Match"
+    let run: TrainingRun
+    @Binding var controller: Bool
+    @Binding var connected: Bool
+    let choice: String
     @Environment(\.undoManager) private var undo
+
+    func set(_ key:String,_ value:Double) {
+        var next = document.project
+        next[key] = value
+        document.change(next,undo:undo,name:"Change " + key)
+    }
+
+    func index(_ key:String, initial:Int = 0) -> Binding<Int> {
+        Binding(get:{ Int(document.project.values[key] ?? Double(initial)) },set:{ set(key,Double($0)) })
+    }
+    @ViewBuilder func rows(_ keys:[String]) -> some View {
+        ForEach(Engine.controls.filter { keys.contains($0.key) }) { control in
+            ParameterRow(control:control,document:document)
+        }
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing:0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Picker("Workspace",selection:$tab) {
-                        ForEach(["Clips","Match","Train"],id: \.self) { Text($0) }
-                    }.pickerStyle(.segmented).labelsHidden()
-                    switch tab {
-                    case "Clips":
-                        ContactEditor(document:document,time:$time,frames:frames)
-                        ForEach(Engine.controls.filter { ["contact","scale"].contains($0.key) }) { control in
-                            ParameterRow(control:control,document:document)
+                VStack(alignment:.leading,spacing:12) {
+                    if page == Workspace.names.count-1 {
+                        InspectorHeader("Output")
+                        if let item = Workspace.exports.first(where:{$0.id == choice}) {
+                            Text(LocalizedStringKey(item.title)).font(.headline)
+                            Text(LocalizedStringKey(item.detail)).font(.callout).foregroundStyle(.secondary)
                         }
-                    case "Train":
-                        Text("Learned matching").font(.headline)
-                        Text("Choose Learned or Both in the viewer to fit the three networks locally. The first preview trains on this clip.").font(.callout).foregroundStyle(.secondary)
-                        ForEach(Engine.controls.filter { $0.key == "learned" }) { control in
-                            ParameterRow(control:control,document:document)
-                        }
-                        Text("Export").font(.headline)
-                        Text(document.project["learned"] > 0.5 ? "Save the projector, stepper and decompressor without the source frames." : Workspace.details).font(.callout).foregroundStyle(.secondary)
-                        Label(".nmotion",systemImage:"doc").font(.system(.caption, design:.monospaced))
-                    default:
-                        Text(Workspace.section).font(.headline)
-                        ForEach(Engine.controls.prefix(5)) { control in
-                            ParameterRow(control:control,document:document)
-                        }
-                        Divider()
-                        Label("Orange shows the database pose. Blue shows the learned pose.",systemImage:"person.2")
-                            .font(.callout).foregroundStyle(.secondary)
+                        outputControls
+                    } else {
+                        settings
                     }
-                }.padding(18)
+                }.frame(maxWidth:.infinity,alignment:.leading)
+                    .padding(Theme.Spacing.inspector)
             }
             Divider()
             HStack {
-                Button("Reset Controls") {
-                    var updated = document.project
-                    updated.values = Project().values
-                    document.change(updated, undo: undo, name: "Reset Controls")
+                Button("Reset") {
+                    var p = document.project
+                    p.values = Project().values
+                    document.change(p,undo:undo,name:"Reset Controls")
                 }
                 Spacer()
                 if document.project.input != nil {
-                    Button("Use Sample") { document.change(Project(), undo: undo, name: "Use Sample") }
+                    Button("Use Sample") { document.change(Project(),undo:undo,name:"Use Sample") }
                 }
-            }.controlSize(.small).padding(14)
+            }.controlSize(.small).padding(Theme.Spacing.inspector)
         }
     }
-}
 
-private struct ParameterRow: View {
-    let control: Control
-    let document: StudioDocument
-    @Environment(\.undoManager) private var undo
-    @State private var draft: Double?
-    private var value: Double { draft ?? document.project[control.key] }
-    private func update(_ newValue: Double) {
+    private func trim(_ start:Int?,_ end:Int?) {
         var next = document.project
-        next[control.key] = newValue
-        document.change(next, undo: undo, name: control.title)
+        let oldStart = Int(next["trimStart"])
+        let shift = oldStart - (start ?? 0)
+        next.values["trimStart"] = start.map(Double.init)
+        next.values["trimEnd"] = end.map(Double.init)
+        next.marks = next.marks.compactMap { mark in
+            let a = max(0,mark.first+shift)
+            let b = min((end ?? 71999)-(start ?? 0),mark.last+shift)
+            return b >= a ? Annotation(first:a,last:b,tag:mark.tag,left:mark.left,right:mark.right):nil
+        }
+        time = 0
+        document.change(next,undo:undo,name:"Trim Clip")
     }
-    var body: some View {
-        if control.step == 1 && control.range == 0...1 {
-            Toggle(control.title, isOn: Binding(get: { value > 0.5 }, set: { update($0 ? 1 : 0) }))
-        } else {
-            VStack(spacing: 5) {
-                HStack {
-                    Text(control.title).font(.callout)
-                    Spacer()
-                    Text(value, format: .number.precision(.fractionLength(0...3))).monospacedDigit().foregroundStyle(.secondary)
+
+    @ViewBuilder var outputControls: some View {
+        if choice == "Model" { rows(["learned"]) }
+        InspectorHeader("Interchange")
+        Text("Use the same joint order in the destination rig. Export includes the parent hierarchy.").font(.caption).foregroundStyle(.secondary)
+    }
+    @ViewBuilder var settings: some View {
+        switch page {
+        case 0:
+            InspectorHeader("Skeleton")
+            rows(["scale"])
+            Picker("Up axis",selection:index("up")) { Text("Y").tag(0); Text("Z").tag(1) }.pickerStyle(.segmented)
+            if let frame, frame.feet.count == 2 {
+                InspectorHeader("Mirror map")
+                ForEach(0..<2,id:\.self) { i in
+                    Picker(i == 0 ? "Left foot":"Right foot",selection:index(i == 0 ? "leftFoot":"rightFoot",initial:frame.feet[i])) {
+                        ForEach(Array(frame.joints.enumerated()),id:\.offset) { j,name in Text(name).tag(j) }
+                    }
                 }
-                Slider(value: Binding(get: { value }, set: { newValue in
-                    if draft == nil { update(newValue) } else { draft = newValue }
-                }), in: control.range, step: control.step) {
-                    Text(control.title)
-                } onEditingChanged: { editing in
-                    if editing { draft = value }
-                    else if let current = draft { draft = nil; update(current) }
-                }.labelsHidden().controlSize(.small)
+                InspectorHeader("Validation")
+                Label("\(frame.joints.count) joints",systemImage:"checkmark.circle")
+                Label("\(frame.count) frames",systemImage:"checkmark.circle")
             }
+        case 1:
+            InspectorHeader("Clip")
+            if let frame {
+                let names = [document.project.inputName ?? document.project.name] + (document.project.additionalClips ?? []).map(\.name)
+                ForEach(Array(names.enumerated()),id:\.offset) { i,name in
+                    Button(name) { time = i > 0 && frame.cuts.indices.contains(i-1) ? Double(frame.cuts[i-1])/Double(frame.count) : 0 }
+                        .buttonStyle(.link).lineLimit(1)
+                }
+                Text("\(frame.count) frames · 60 Hz").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                InspectorHeader("Trim")
+                let first = Int(document.project["trimStart"])
+                let current = min(frame.count-1,Int(Double(frame.count)*time))
+                HStack {
+                    Button("Set In") { trim(first+current,first+frame.count-1) }.disabled(current >= frame.count-1)
+                    Button("Set Out") { trim(first,first+current) }.disabled(current <= 0)
+                    Button("Clear") { trim(nil,nil) }
+                }.controlSize(.small)
+                InspectorHeader("Contacts")
+                rows(["contact"])
+                ContactEditor(document:document,time:$time,frames:frame.count)
+            }
+        case 2:
+            InspectorHeader("Controller")
+            Picker("Controller",selection:Binding(get:{ min(mode,1) },set:{mode = $0})) {
+                Text("Classical").tag(0); Text("Learned").tag(1)
+            }.pickerStyle(.segmented).labelsHidden()
+            Toggle("Side by side",isOn:Binding(get:{mode == 2},set:{mode = $0 ? 2:0})).toggleStyle(.switch)
+            InspectorHeader("Feature weights")
+            ForEach(Engine.weighting) { control in ParameterRow(control:control,document:document) }
+            InspectorHeader("Search")
+            rows(["interval"])
+            LabeledContent("Accelerated",value:"AABB tree").font(.callout)
+            Picker("Input",selection:$controller) {
+                Text("Keyboard").tag(false)
+                Text("Controller").tag(true).disabled(!connected)
+            }.task {
+                while !Task.isCancelled {
+                    connected = GCController.controllers().contains { $0.extendedGamepad != nil }
+                    if !connected { controller = false }
+                    do { try await Task.sleep(for:.seconds(1)) } catch { return }
+                }
+            }
+            Text(connected ? "Use the left stick during playback.":"No controller connected. Use WASD in the viewport.").font(.caption).foregroundStyle(.secondary)
+            InspectorHeader("Steering")
+            rows(["speed","turn","blend"])
+        default:
+            InspectorHeader("Training")
+            Text("Three fitting stages").font(.headline)
+            LabeledContent("Hidden units",value:"96")
+            LabeledContent("Latent size",value:"32")
+            LabeledContent("Training cap",value:"2,048 poses")
+            LabeledContent("Seeds",value:"441–443")
+            Text("Each curve shows the squared prediction error per diagnostic sample.").font(.caption).foregroundStyle(.secondary)
+            if !run.report.isEmpty { Label("Model ready",systemImage:"checkmark.circle") }
         }
     }
 }
-
-struct Signals: View {
-    let data: [[Float]]
-    let labels: [String]
-    @Binding var time: Double
-    private let colors: [Color] = [.studio, .teal, .indigo, .orange, .pink, .green]
-    var body: some View {
-        let series = Array(data.enumerated())
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 16) {
-                ForEach(labels, id: \.self) { name in
-                    let i = labels.firstIndex(of: name) ?? 0
-                    Label { Text(name).lineLimit(1) } icon: {
-                        Circle().fill(colors[i % colors.count]).frame(width: 7, height: 7)
-                    }
-                }
-            }.font(.caption)
-            GeometryReader { geometry in
-                Canvas { context, size in
-                    for i in 0...8 {
-                        let x = CGFloat(i) * size.width / 8
-                        context.fill(Path(CGRect(x: x, y: 0, width: 1, height: size.height)), with: .color(.secondary.opacity(0.16)))
-                    }
-                    for (index, values) in series where values.count > 1 {
-                        let minY = min(0, values.min() ?? 0), maxY = max(0.001, values.max() ?? 1)
-                        var line = Path()
-                        for (i,v) in values.enumerated() {
-                            let p = CGPoint(x: Double(i) * size.width / Double(values.count-1),
-                                y: 2 + Double((maxY - v)/(maxY - minY)) * (size.height - 4))
-                            if i == 0 { line.move(to: p) } else { line.addLine(to: p) }
-                        }
-                        context.stroke(line, with: .color(colors[index % colors.count]), lineWidth: 1.5)
-                    }
-                    context.fill(Path(CGRect(x: time * size.width, y: 0, width: 1.5, height: size.height)), with: .color(.primary))
-                }.contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 0).onChanged { event in
-                    time = min(1, max(0, event.location.x / max(1, geometry.size.width)))
-                })
-            }
-        }.accessibilityElement(children: .combine)
-    }
-}
-
 private struct ContactEditor: View {
     let document: StudioDocument
     @Binding var time: Double
@@ -183,5 +208,86 @@ private struct ContactEditor: View {
             Text("Plant").tag(1)
             Text("Lift").tag(2)
         }.pickerStyle(.segmented)
+    }
+}
+
+struct ContactTimeline: View {
+    let document: StudioDocument
+    let frame: StageFrame
+    @Binding var time: Double
+    let editable: Bool
+    @Environment(\.undoManager) private var undo
+    @Environment(\.colorScheme) private var scheme
+    @State private var drag: CGPoint?
+    private var cursor: Int { editable ? min(frame.count-1,Int(time*Double(frame.count))) : frame.current }
+    private var rowHeight: CGFloat { editable ? 27:20 }
+    var body: some View {
+        VStack(alignment:.leading,spacing:6) {
+            HStack {
+                Text(frame.clip).font(.callout.weight(.semibold)).lineLimit(1)
+                Text("clip timeline").foregroundStyle(.secondary)
+                Spacer()
+                Text("Frame \(cursor)").monospacedDigit()
+            }
+            HStack(spacing:9) {
+                VStack(alignment:.leading,spacing:0) {
+                    Text("L contact").frame(height:rowHeight)
+                    Text("R contact").frame(height:rowHeight)
+                    Text("Tags").frame(height:rowHeight)
+                }
+                GeometryReader { geo in
+                    let width = geo.size.width
+                    let unit = width/CGFloat(max(frame.count,1))
+                    ZStack(alignment:.topLeading) {
+                        Canvas { context,size in
+                            for side in 0..<min(2,frame.curves.count) {
+                                let y = CGFloat(side)*rowHeight + 4
+                                let height = rowHeight - 8
+                                let values = frame.curves[side]
+                                let back = CGRect(x:0,y:y,width:size.width,height:height)
+                                context.fill(Path(roundedRect:back,cornerRadius:4),with:.color(.secondary.opacity(0.11)))
+                                var start: Int?
+                                for i in 0...values.count {
+                                    if i < values.count && values[i] > 0.5 {
+                                        if start == nil { start = i }
+                                    } else if let a = start {
+                                        let rect = CGRect(x:CGFloat(a)*unit,y:y,width:max(1,CGFloat(i-a)*unit),height:height)
+                                        context.fill(Path(roundedRect:rect,cornerRadius:3),with:.color(Theme.accent))
+                                        start = nil
+                                    }
+                                }
+                            }
+                            for cut in frame.cuts.dropLast() {
+                                context.fill(Path(CGRect(x:CGFloat(cut)*unit,y:0,width:1,height:size.height)),with:.color(.secondary))
+                            }
+                        }
+                        ForEach(document.project.marks.filter { !$0.tag.isEmpty }) { item in
+                            Text(item.tag).lineLimit(1).font(.caption2)
+                                .foregroundStyle(Theme.accentDark)
+                                .frame(width:max(20,CGFloat(item.last-item.first+1)*unit),height:rowHeight-4)
+                                .background(Theme.accentTint,in:Capsule())
+                                .offset(x:CGFloat(item.first)*unit,y:rowHeight*2+2)
+                        }
+                        Rectangle().fill(scheme == .dark ? Theme.accentLight : Theme.accentDark)
+                            .frame(width:1.5).offset(x:CGFloat(cursor)*unit)
+                    }.clipped().contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance:0).onChanged { value in
+                        time = min(1,max(0,value.location.x/max(1,width)))
+                    }.onEnded { value in
+                        guard editable, abs(value.translation.width) < 2 else { return }
+                        let row = Int(value.location.y/rowHeight)
+                        let f = min(frame.count-1,max(0,Int(value.location.x/max(unit,0.001))))
+                        guard frame.curves.indices.contains(row),document.project.marks.count < 2000 else { return }
+                        let plant = frame.curves[row][f] < 0.5
+                        var p = document.project
+                        p.marks.append(Annotation(first:f,last:f,tag:"",left:row == 0 ? plant:nil,right:row == 1 ? plant:nil))
+                        document.change(p,undo:undo,name:"Toggle Foot Contact")
+                    })
+                }.frame(height:rowHeight*3)
+            }
+        }.font(.caption).focusable()
+            .onKeyPress(.leftArrow) { time = max(0,time-1/Double(frame.count)); return .handled }
+            .onKeyPress(.rightArrow) { time = min(1,time+1/Double(frame.count)); return .handled }
+            .accessibilityLabel("Clip timeline at frame \(cursor)")
     }
 }

@@ -31,6 +31,7 @@ public struct Project: Codable, Sendable, Equatable {
     public var input: Data?
     public var inputName: String?
     public var annotations: [Annotation]?
+    public var additionalClips: [ClipInput]?
     public init() {
         format = Studio.identifier
         version = 1
@@ -47,6 +48,9 @@ public struct Project: Codable, Sendable, Equatable {
         let project = try JSONDecoder().decode(Self.self, from: data)
         guard project.format == Studio.identifier, project.version == 1 else {
             throw StudioError("This file is for another tool or project version.")
+        }
+        guard (project.additionalClips?.count ?? 0) < 64, project.additionalClips == nil || project.input != nil else {
+            throw StudioError("A project accepts at most 64 clips.")
         }
         guard project.marks.count <= 2000, project.marks.allSatisfy({ $0.valid }) else {
             throw StudioError("Invalid frame annotations.")

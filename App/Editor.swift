@@ -1,209 +1,400 @@
 import SwiftUI
 import StudioKit
 import UniformTypeIdentifiers
+import Charts
+import GameController
 
 private struct Request: Equatable {
     var project: Project
-    var mode: Int
+    var page,mode,revision: Int
     var time: Double
 }
 
 struct Editor: View {
     let document: StudioDocument
     @Environment(\.undoManager) private var undo
+    @Environment(\.appearsActive) private var active
+    @SceneStorage("workspace") private var page = 2
+    @SceneStorage("inspector") private var inspector = true
+    @State private var frame: StageFrame?
     @State private var mode = 0
-    @State private var preview: StudioKit.Preview?
+    @State private var refreshID = 0
     @State private var revision = 0
     @State private var time = 0.25
     @State private var playing = false
     @State private var camera = Camera()
     @State private var dragStart: Camera?
-    @State private var inspector = true
     @State private var importing = false
     @State private var failure: String?
     @State private var rendererFailure: String?
     @State private var output: URL?
+    @State private var exportChoice = "Model"
     @State private var exporting = false
     @State private var busy = false
+    @State private var run = TrainingRun()
+    @State private var status: String?
+    @State private var controller = false
+    @State private var connected = false
+    @State private var stick: CGPoint?
+    @State private var exportJob: Task<Void,Never>?
+    @State private var stageJob: Task<StageFrame,Error>?
     @AppStorage("metrics") private var showMetrics = true
     @AppStorage("hints") private var hints = true
-
-    private var request: Request { Request(project: document.project, mode: mode, time: time) }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: Studio.symbol).foregroundStyle(Color.studio).font(.title2)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(document.project.name).font(.headline).lineLimit(1)
-                    Text(document.project.inputName ?? Workspace.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer()
-                Picker("Display", selection: $mode) {
-                    ForEach(Engine.modes, id: \.self) { title in
-                        Text(title).tag(Engine.modes.firstIndex(of: title) ?? 0)
-                    }
-                }.pickerStyle(.segmented).labelsHidden().fixedSize()
-            }.padding(.horizontal, 18).padding(.vertical, 12)
-            Divider()
-            stage
-            if let preview, !preview.curves.isEmpty {
-                Signals(data: preview.curves, labels: preview.labels, time: $time)
-                    .frame(height: 106).padding(.horizontal, 16).padding(.vertical, 10)
-                Divider()
-            }
-            statusBar
+    private var exportingPage: Bool { page == Workspace.names.count-1 }
+    private var request: Request {
+        var p = document.project
+        if let stick, isMotion, page == 2 {
+            p["turn"] = min(100,max(-100,stick.x*100))
+            p["speed"] = min(3,max(0,stick.y*3))
         }
-        .inspector(isPresented: $inspector) {
-            Controls(document: document, time: $time, frames: preview?.curves.first?.count ?? 0)
-                .inspectorColumnWidth(min: 245, ideal: 285, max: 380)
-        }
-        .toolbar {
-            if !Engine.inputExtensions.isEmpty {
-                Button("Import", systemImage: "square.and.arrow.down") { importing = true }
-                    .help("Import " + Engine.inputExtensions.joined(separator: ", "))
-                    .keyboardShortcut("i", modifiers: [.command, .shift])
-            }
-            Button("Reset Camera", systemImage: "viewfinder") { camera = Camera() }
-                .keyboardShortcut("0", modifiers: .command)
-            Button("Export", systemImage: "square.and.arrow.up", action: save)
-                .keyboardShortcut("e", modifiers: [.command, .shift])
-                .disabled(exporting || failure != nil || preview == nil)
-            Button("Inspector", systemImage: "sidebar.right") { inspector.toggle() }
-        }
-        .fileImporter(isPresented: $importing, allowedContentTypes: Engine.inputExtensions.map { UTType(filenameExtension: $0) ?? .data }) { result in
-            do {
-                let url = try result.get()
-                Task { await load(url) }
-            } catch { failure = error.localizedDescription }
-        }
-        .task(id: request) { await refresh(request) }
-        .task(id: playing) {
-            guard playing else { return }
-            var lastUpdate = ProcessInfo.processInfo.systemUptime
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
-                guard !busy, let duration = preview?.duration, duration > 0 else { continue }
-                let now = ProcessInfo.processInfo.systemUptime
-                time = (time + (now - lastUpdate) / duration).truncatingRemainder(dividingBy: 1)
-                lastUpdate = now
-            }
-        }
-        .tint(Color.studio)
+        return Request(project:p,page:page,mode:mode,revision:refreshID,time:time)
     }
 
-    private var stage: some View {
-        ZStack {
-            Color(white: 0.10)
-            if let preview {
-                Viewport(mesh: preview.mesh, revision: revision, camera: camera) { rendererFailure = $0 }
-                    .accessibilityLabel("\(document.project.name), \(Engine.modes[mode])")
-                    .gesture(DragGesture().onChanged { value in
-                        let start = dragStart ?? camera
-                        dragStart = start
-                        camera.yaw = start.yaw + value.translation.width * 0.008
-                        camera.pitch = max(-1.55, min(1.55, start.pitch + value.translation.height * 0.008))
-                    }.onEnded { _ in dragStart = nil })
-                    .onTapGesture(count: 2) { camera = Camera() }
-            }
-            if let issue = rendererFailure ?? failure {
-                ContentUnavailableView("Preview unavailable", systemImage: "exclamationmark.triangle", description: Text(issue))
-                    .preferredColorScheme(.dark)
-            } else if preview == nil { ProgressView().controlSize(.large) }
-        }
-        .overlay(alignment: .topLeading) {
-            if showMetrics, let preview, failure == nil {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(preview.metrics, id: \.0) { pair in
-                        HStack(spacing: 12) {
-                            Text(pair.0).foregroundStyle(.white.opacity(0.68))
-                            Text(pair.1).monospacedDigit().foregroundStyle(.white)
+    private var split: some View {
+        NavigationSplitView {
+            Sidebar(page:$page)
+        } detail: {
+            content
+                .navigationTitle(Studio.name)
+                .navigationSubtitle(document.project.name + "." + Studio.projectExtension)
+                .inspector(isPresented:$inspector) {
+                    Controls(document:document,page:page,frame:frame,mode:$mode,time:$time,run:run,
+                             controller:$controller,connected:$connected,choice:exportChoice)
+                        .inspectorColumnWidth(min:207,ideal:Theme.Size.inspector,max:350)
+                }
+                .toolbar {
+                    ToolbarItemGroup(placement:.primaryAction) {
+                        if page == 3 && run.running {
+                            Button(run.paused ? "Resume":"Pause",systemImage:run.paused ? "play.fill":"pause.fill") { run.toggle() }
                         }
+                        secondaryActions
+                        Button(primaryTitle,systemImage:primarySymbol,action:performPrimary)
+                            .primaryStudioAction().keyboardShortcut(.return,modifiers:.command)
+                            .disabled(exporting || (page == 3 && run.running))
+                        Button("Inspector",systemImage:"sidebar.right") { inspector.toggle() }
+                            .keyboardShortcut("i",modifiers:[.command,.option])
                     }
                 }
-                .font(.caption).padding(12)
-                .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 10)).padding(14).allowsHitTesting(false)
+        }
+    }
+
+    var body: some View {
+        split
+        .onReceive(NotificationCenter.default.publisher(for:.studioWorkspace)) { event in
+            if active, let i = event.object as? Int, Workspace.names.indices.contains(i) { page = i }
+        }
+        .onChange(of:page) { _,_ in
+            playing = false; mode = 0; status = nil; failure = nil; stick = nil
+        }
+        .onChange(of:document.project.inputName) { _,_ in run.cancel(); frame = nil }
+        .onDisappear { run.cancel(); exportJob?.cancel(); stageJob?.cancel() }
+        .task(id:request) { await refresh(request) }
+        .task(id:playing) { await playback() }
+        .fileImporter(isPresented:$importing,allowedContentTypes:Engine.inputExtensions.map { UTType(filenameExtension:$0) ?? .data },allowsMultipleSelection:isMotion) { result in
+            switch result {
+            case .success(let urls): Task { await load(urls) }
+            case .failure(let error): failure = error.localizedDescription
             }
         }
-        .overlay(alignment: .bottomLeading) {
-            if hints, preview != nil, failure == nil {
-                Text("Drag to orbit  ·  Double-click to reset").font(.caption)
-                    .foregroundStyle(.white.opacity(0.65)).padding(14).allowsHitTesting(false)
-            }
+        .background {
+            Button("Export…") { page = Workspace.names.count-1; save() }
+                .keyboardShortcut("e",modifiers:.command).hidden()
         }
+        .tint(Theme.accent)
+    }
+
+    private var content: some View {
+        VStack(spacing:0) {
+            if let issue = failure ?? rendererFailure {
+                HStack {
+                    Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    VStack(alignment:.leading,spacing:2) {
+                        Text(issue).lineLimit(2).font(.callout)
+                        Text("Check the source and settings, or use the sample.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Use Sample") { document.change(Project(),undo:undo,name:"Use Sample"); failure = nil; refreshID += 1 }
+                }.padding(10)
+            }
+            if page == 3 {
+                TrainingBoard(run:run)
+            } else if exportingPage {
+                ExportList(selection:$exportChoice)
+            } else {
+                scene
+                    .padding(Theme.Spacing.content)
+                    .dropDestination(for:URL.self) { urls,_ in
+                        Task { await load(urls) }
+                        return true
+                    }
+                footer
+            }
+            Divider()
+            statusBar
+        }
+    }
+
+    private func viewport(_ frame: StageFrame, index: Int) -> some View {
+        ZStack {
+            Theme.viewportBackground
+            Viewport(mesh:frame.panes[index],revision:revision,camera:camera) { rendererFailure = $0 }
+                .accessibilityLabel(Text(LocalizedStringKey(frame.titles[index])))
+                .accessibilityValue(accessibleDescription(frame,index))
+                .gesture(DragGesture().onChanged { value in
+                    let start = dragStart ?? camera
+                    dragStart = start
+                    camera.yaw = start.yaw + value.translation.width*0.008
+                    camera.pitch = max(-1.55,min(1.55,start.pitch+value.translation.height*0.008))
+                }.onEnded { _ in dragStart = nil })
+                .onTapGesture(count:2) { resetCamera() }
+                .focusable()
+                .onKeyPress(.space) { guard canPlay else { return .ignored }; playing.toggle(); return .handled }
+                .onKeyPress(characters:.init(charactersIn:"wasd")) { press in
+                    guard isMotion && page == 2 else { return .ignored }
+                    var s = stick ?? CGPoint(x:document.project["turn"]/100,y:document.project["speed"]/3)
+                    if press.characters == "w" { s.y = min(1,s.y+0.09) }
+                    if press.characters == "s" { s.y = max(0,s.y-0.09) }
+                    if press.characters == "a" { s.x = max(-1,s.x-0.12) }
+                    if press.characters == "d" { s.x = min(1,s.x+0.12) }
+                    stick = s
+                    return .handled
+                }
+            panelOverlay(frame,index)
+        }
+        .clipShape(RoundedRectangle(cornerRadius:Theme.Radius.viewportPanel))
+    }
+
+    @ViewBuilder private var scene: some View {
+        if let frame, !frame.panes.isEmpty {
+            HStack(spacing:Theme.Spacing.content) {
+                ForEach(frame.titles,id:\.self) { title in
+                    let i = frame.titles.firstIndex(of:title) ?? 0
+                    viewport(frame,index:i)
+                }
+            }
+        } else if failure != nil {
+            ContentUnavailableView("Preview unavailable",systemImage:Workspace.icons[page])
+        } else { ProgressView("Preparing preview…").frame(maxWidth:.infinity,maxHeight:.infinity) }
     }
 
     private var statusBar: some View {
-        HStack(spacing: 12) {
-            if Workspace.animated {
-                Button(playing ? "Pause" : "Play", systemImage: playing ? "pause.fill" : "play.fill") { playing.toggle() }
-                    .labelStyle(.iconOnly).keyboardShortcut(.space, modifiers: [])
-                Slider(value: $time, in: 0...1) { Text("Playback") }.frame(maxWidth: 220)
-                if let preview {
-                    Text(String(format: "%.2f / %.2f s", time * preview.duration, preview.duration))
-                        .monospacedDigit().accessibilityLabel("Playhead in seconds")
-                }
+        HStack(spacing:10) {
+            if canPlay,let frame {
+                Button(playing ? "Pause":"Play",systemImage:playing ? "pause.fill":"play.fill") { playing.toggle() }
+                    .labelStyle(.iconOnly).keyboardShortcut(.space,modifiers:[])
+                Slider(value:$time,in:0...1) { Text("Playback") }.frame(minWidth:44,maxWidth:145)
+                Text(String(format:"%.2f / %.2f s",time*frame.duration,frame.duration)).monospacedDigit()
             }
-            if busy || exporting { ProgressView().controlSize(.small) }
-            if exporting { Text("Exporting…") }
-            else if let output {
+            if run.running || exporting || (busy && !playing) {
+                ProgressView().controlSize(.small)
+                if run.running { Text(LocalizedStringKey(run.status)).lineLimit(1) }
+                Button("Cancel") { cancel() }.keyboardShortcut(".",modifiers:.command)
+            } else if let output {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([output]) }
+            } else if let status {
+                Text(LocalizedStringKey(status)).font(.caption).lineLimit(1)
+            } else if hints && !canPlay && page != 3 && !exportingPage {
+                Text("Drag to orbit · Double-click to reset").font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
-            Spacer()
-            Image(systemName: "magnifyingglass")
-            Slider(value: $camera.zoom, in: 0.35...3) { Text("Zoom") }.frame(width: 110)
-            Text(camera.zoom, format: .percent.precision(.fractionLength(0))).monospacedDigit().frame(width: 42)
-        }.font(.callout).controlSize(.small).padding(.horizontal, 16).frame(height: 42)
+            Spacer(minLength:2)
+            if page != 3 && !exportingPage {
+                Button("Reset Camera",systemImage:"viewfinder") { resetCamera() }
+                    .labelStyle(.iconOnly).keyboardShortcut("0",modifiers:.command)
+                Slider(value:$camera.zoom,in:0.35...3) { Text("Zoom") }.frame(width:76)
+                Text(camera.zoom,format:.percent.precision(.fractionLength(0))).monospacedDigit().frame(width:40)
+            }
+        }.padding(.horizontal,12).frame(height:36).font(.caption).controlSize(.small)
+    }
+
+    private func resetCamera() {
+        camera = Camera()
+        if isMotion { camera.yaw = -0.47; camera.pitch = 0.20 }
+    }
+    private func cancel() {
+        run.cancel(); stageJob?.cancel(); exportJob?.cancel(); busy = false; playing = false
+        status = "Cancelled"
+    }
+
+    private func playback() async {
+        guard playing else { return }
+        var last = ProcessInfo.processInfo.systemUptime
+        while !Task.isCancelled {
+            do { try await Task.sleep(for:.milliseconds(16)) } catch { return }
+            guard !busy,let frame,frame.duration > 0 else { continue }
+            if isMotion && controller && active, let pad = GCController.controllers().first?.extendedGamepad {
+                let axis = pad.leftThumbstick
+                stick = CGPoint(x:Double(axis.xAxis.value),y:max(0,Double(axis.yAxis.value)))
+            }
+            let now = ProcessInfo.processInfo.systemUptime
+            time = (time+(now-last)/frame.duration).truncatingRemainder(dividingBy:1)
+            last = now
+        }
     }
 
     private func refresh(_ input: Request) async {
+        guard input.page != 3 && input.page != Workspace.names.count-1 else { busy = false; return }
         busy = true
         do {
-            if !playing { try await Task.sleep(for: .milliseconds(65)) }
-            let job = Task.detached(priority: .userInitiated) { try Engine.preview(input.project, mode: input.mode, time: input.time) }
-            let result = try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
+            if !playing { try await Task.sleep(for:.milliseconds(55)) }
+            let task = Task.detached(priority:.userInitiated) {
+                try Engine.stage(input.project,page:input.page,mode:input.mode,time:input.time)
+            }
+            stageJob = task
+            let result = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
             try Task.checkCancellation()
-            preview = result
-            revision += 1
-            failure = nil
+            frame = result; revision += 1; failure = nil
         } catch {
             guard !Task.isCancelled else { return }
-            failure = error.localizedDescription
-            preview = nil
-            playing = false
+            if !(error is CancellationError) { failure = error.localizedDescription; frame = nil; playing = false }
         }
         busy = false
     }
 
-    private func load(_ url: URL) async {
-        do {
-            let data = try await Task.detached {
-                let scope = url.startAccessingSecurityScopedResource()
-                defer { if scope { url.stopAccessingSecurityScopedResource() } }
-                return try Data(contentsOf: url)
-            }.value
-            var next = document.project
-            next.marks = []
-            next.input = data
-            next.inputName = url.lastPathComponent
-            next.name = url.deletingPathExtension().lastPathComponent
-            document.change(next, undo: undo, name: "Import")
-        } catch { NSAlert(error: error).runModal() }
-    }
-
     private func save() {
+        let source = document.project
+        let choice = exportChoice
+        guard let item = Workspace.exports.first(where:{ $0.id == choice }) else { return }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = document.project.name + "." + Engine.outputExtension
+        panel.nameFieldStringValue = source.name + (item.destination.hasPrefix(".") ? item.destination : " " + item.destination)
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let source = document.project
-        exporting = true
-        Task {
+        let runtime = Bundle.main.resourceURL?.appendingPathComponent("Runtime")
+        exporting = true; failure = nil; output = nil
+        exportJob = Task {
             defer { exporting = false }
             do {
-                try await Task.detached(priority: .userInitiated) { try Engine.export(source, to: url) }.value
+                let worker = Task.detached(priority:.userInitiated) {
+                    if choice == "Runtime" {
+                        guard let runtime else { throw StudioError("Runtime files are missing from this build.") }
+                        try FileManager.default.copyItem(at:runtime,to:url)
+                    } else {
+                        try Engine.exportChoice(source,name:choice,to:url)
+                    }
+                }
+                try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
+                try Task.checkCancellation()
                 output = url
-            } catch { NSAlert(error: error).runModal() }
+            } catch is CancellationError { status = "Cancelled" }
+            catch { failure = error.localizedDescription }
         }
+    }
+
+    private let isMotion = true
+    private var canPlay: Bool { page == 1 || page == 2 }
+    private var primaryTitle: String {
+        switch page {
+        case 0: "Import…"
+        case 3: "Start Run"
+        case 4: "Export…"
+        default: playing ? "Pause":"Play"
+        }
+    }
+    private var primarySymbol: String { canPlay ? (playing ? "pause.fill":"play.fill") : Workspace.icons[page] }
+    private func performPrimary() {
+        switch page {
+        case 0: importing = true
+        case 3: run.train(document.project)
+        case 4: save()
+        default: playing.toggle()
+        }
+    }
+    @ViewBuilder private var secondaryActions: some View {
+        if page == 1 {
+            Button("Build Features",systemImage:"square.stack.3d.up") { page = 2; refreshID += 1 }
+        }
+        if page == 2 {
+            Picker("Controller",selection:$mode) {
+                Text("Classical").tag(0)
+                Text("Learned").tag(1)
+                Text("Both").tag(2)
+            }.pickerStyle(.segmented).labelsHidden().frame(idealWidth:222)
+        }
+    }
+
+    private func accessibleDescription(_ frame: StageFrame,_ i: Int) -> String {
+        "\(frame.titles[i]), matching \(frame.clip), frame \(frame.current), heading \(Int(document.project["turn"])) degrees"
+    }
+
+    @ViewBuilder private func panelOverlay(_ frame: StageFrame,_ i: Int) -> some View {
+        VStack(alignment:.leading) {
+            if showMetrics {
+                HStack(spacing:5) {
+                    StudioHUD(text:frame.titles[i])
+                    if page == 2 && mode != 2 {
+                        ViewThatFits(in:.horizontal) {
+                            HStack(spacing:5) {
+                                StudioHUD(text:"Search every \(Int(document.project["interval"])) frames")
+                                StudioHUD(text:"Inertialized transitions")
+                            }
+                            StudioHUD(text:"Every \(Int(document.project["interval"])) frames")
+                            EmptyView()
+                        }
+                    }
+                    Spacer(minLength:0)
+                    StudioHUD(text:"60 Hz")
+                }
+            }
+            Spacer()
+            if page == 2 {
+                HStack(alignment:.bottom) {
+                    let input = stick ?? CGPoint(x:document.project["turn"]/100,y:document.project["speed"]/3)
+                    VStack(spacing:3) {
+                        ZStack {
+                            Circle().fill(Theme.hudFill)
+                            Circle().stroke(Theme.hudSecondary.opacity(0.6))
+                            Circle().fill(Theme.accent).frame(width:11,height:11)
+                                .offset(x:input.x*18,y:-input.y*18)
+                        }.frame(width:50,height:50)
+                        Text("Stick input").font(.caption2)
+                    }
+                    Spacer()
+                    if mode != 2 {
+                        VStack(alignment:.leading,spacing:5) {
+                            Label("Predicted trajectory",systemImage:"circle.fill").foregroundStyle(Theme.accent)
+                            Label("Matched database frame",systemImage:"figure.walk")
+                        }.font(.caption).padding(8).background(Theme.hudFill,in:RoundedRectangle(cornerRadius:7))
+                    }
+                }
+            } else {
+                StudioHUD(text:"\(frame.joints.count) joints · \(frame.count) frames")
+            }
+        }.foregroundStyle(Theme.hudText).padding(12).allowsHitTesting(false)
+    }
+
+    @ViewBuilder private var footer: some View {
+        if let frame {
+            if page == 0 {
+                HStack {
+                    Label(frame.clip,systemImage:"checkmark.circle")
+                    Spacer()
+                    Text("Drop BVH or glTF clips here").foregroundStyle(.secondary)
+                }.padding(12)
+            } else {
+                ContactTimeline(document:document,frame:frame,time:$time,editable:page == 1)
+                    .padding(.horizontal,14).padding(.vertical,8)
+            }
+        }
+    }
+
+    private func load(_ urls: [URL]) async {
+        do {
+            guard let url = urls.first, urls.count <= 64 else { throw StudioError("Select 1 to 64 clips.") }
+            let source = document.project
+            let imported = try await Task.detached {
+                try urls.map { url in
+                    let scope = url.startAccessingSecurityScopedResource()
+                    defer { if scope { url.stopAccessingSecurityScopedResource() } }
+                    return ClipInput(name:url.lastPathComponent,bytes:try Data(contentsOf:url))
+                }
+            }.value
+            var next = source
+            next.marks = []; next.input = imported[0].bytes; next.inputName = url.lastPathComponent
+            next.additionalClips = imported.count == 1 ? nil : Array(imported.dropFirst())
+            next.name = url.deletingPathExtension().lastPathComponent
+            for k in ["trimStart","trimEnd","leftFoot","rightFoot"] { next.values[k] = nil }
+            guard source == document.project else { throw StudioError("Project changed during import. Please retry.") }
+            playing = false; time = 0
+            document.change(next,undo:undo,name:"Import Clips")
+        } catch { failure = error.localizedDescription }
     }
 }

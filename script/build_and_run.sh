@@ -13,13 +13,7 @@ app="$PWD/build/Build/Products/Debug/$name.app"
 case "$mode" in
   --build) echo "$app" ;;
   --debug) exec lldb "$app/Contents/MacOS/$name" ;;
-  --verify)
-    open -n -g "$app" "$PWD/Examples/Sample.nmotionproject"
-    for ((i=0;i<20;i++)); do
-      if pgrep -f -q "$app/Contents/MacOS/$name"; then echo "$name is running"; exit 0; fi
-      sleep 0.5
-    done
-    echo "Could not confirm launch" >&2; exit 1 ;;
+  --verify) exec ./script/test.sh ;;
   --logs|--telemetry)
     open "$app"
     exec /usr/bin/log stream --level info --predicate "process == '$name'" ;;
