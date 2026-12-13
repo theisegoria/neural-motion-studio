@@ -43,7 +43,7 @@ extension Engine {
         let n = db.features.count
         let f = min(n-1,max(0,Int(time * Double(n))))
         let source = db.clip
-        let classical = isMatch ? db.match(frame:f,project:p,model:nil) : (Pose.from(db.vector(f)),f)
+        let classical = isMatch ? try db.match(frame:f,project:p,model:nil) : (Pose.from(db.vector(f)),f)
         let id = classical.1
         let current = isMatch ? id : f
         let names = [p.inputName ?? p.name] + (p.additionalClips ?? []).map(\.name)
@@ -84,7 +84,8 @@ extension Engine {
                 bones(reference.t,V3(0,0,-0.14),V3(0.38,0.21,0.075),ghost:true)
             }
             bones(world,.zero,color,ghost:false)
-            for (j,foot) in source.feet.enumerated() where db.contacts[j][current] > 0 {
+            let contactFrame = isMatch && p.lockControllerFeet ? f : current
+            for (j,foot) in source.feet.enumerated() where db.contacts[j][contactFrame] > 0 {
                 let q = world[foot]*scale+origin
                 mesh.box(V3(q.x,floor+0.018,q.z),size:V3(0.14,0.018,0.21),color:amber)
             }
@@ -125,7 +126,7 @@ extension Engine {
             titles.append(isMatch ? "Classical controller" : (page == 0 ? "Skeleton" : clipTitle))
         }
         if let model {
-            meshes.append(geometry(db.match(frame:f,project:p,model:model).0))
+            meshes.append(geometry(try db.match(frame:f,project:p,model:model).0))
             titles.append("Learned controller")
         }
         return StageFrame(panes:meshes,titles:titles,curves:db.contacts,labels:["L contact","R contact"],

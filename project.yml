@@ -21,6 +21,7 @@ fileGroups:
 settings:
   base:
     SWIFT_VERSION: "6.0"
+    SWIFT_INCLUDE_PATHS: '"$(SRCROOT)/Runtime"'
     ARCHS: arm64
     MACOSX_DEPLOYMENT_TARGET: "27.0"
     CODE_SIGN_IDENTITY: "-"

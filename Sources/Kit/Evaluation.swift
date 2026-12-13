@@ -74,6 +74,9 @@ extension Database {
             result[path+"TrajectoryRMSEMeters"] = sqrt(position/Double(3*count))
             result[path+"FacingMeanDegrees"] = heading * 180 / (Double.pi * Double(3*count))
             result[path+"MaxSearchBoundaryDisplacementMeters"] = jump
+            if p.lockControllerFeet {
+                try comparePlants(p,path == "learned" ? model:nil,key:path,count:count,into:&result)
+            }
             result["contactPairs"] = Double(windows)
             if windows > 0 { result[path+"PlantSlipMetersPerSecond"] = slip / Double(windows) }
         }

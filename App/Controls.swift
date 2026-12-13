@@ -168,6 +168,18 @@ struct Controls: View {
                 Text("Classical").tag(0); Text("Learned").tag(1)
             }.pickerStyle(.segmented).labelsHidden()
             Toggle("Side by side",isOn:Binding(get:{mode == 2},set:{mode = $0 ? 2:0})).toggleStyle(.switch)
+            Toggle("Lock controller feet",isOn:Binding(
+                get:{ document.project.lockControllerFeet },
+                set:{ enabled in
+                    var next = document.project
+                    next.lockControllerFeet = enabled
+                    document.change(next,undo:undo,name:studioString("Lock controller feet"))
+                }
+            )).toggleStyle(.switch)
+            if document.project.lockControllerFeet {
+                Text("Uses contact ranges from Clips. Train to compare drift. Runtime hosts supply the contacts.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             InspectorHeader("Feature weights")
             ForEach(Engine.weighting) { control in ParameterRow(control:control,document:document) }
             InspectorHeader("Search")

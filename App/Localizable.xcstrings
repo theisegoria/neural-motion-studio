@@ -528,6 +528,23 @@
         }
       }
     },
+    "Check the controller leg chains and bone lengths.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the controller leg chains and bone lengths."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "コントローラの脚の構造とボーンの長さを確認してください。"
+          }
+        }
+      }
+    },
     "Check the source and settings, or use the sample.": {
       "extractionState": "manual",
       "localizations": {
@@ -626,6 +643,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "出力を選択"
+          }
+        }
+      }
+    },
+    "Choose separate hip, knee and ankle chains for controller plants.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose separate hip, knee and ankle chains for controller plants."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "足の固定には左右別々の股関節、膝、足首のボーンを指定してください。"
           }
         }
       }
@@ -1871,6 +1905,23 @@
         }
       }
     },
+    "Invalid runtime model.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid runtime model."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "実行用モデルが無効です。"
+          }
+        }
+      }
+    },
     "Invalid target rig name, size or SHA-256.": {
       "extractionState": "manual",
       "localizations": {
@@ -2156,6 +2207,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "リグを読み込む…"
+          }
+        }
+      }
+    },
+    "Lock controller feet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock controller feet"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "コントローラの足を固定"
           }
         }
       }
@@ -3142,6 +3210,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "実行履歴"
+          }
+        }
+      }
+    },
+    "Runtime controller failed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime controller failed."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "実行時コントローラの処理に失敗しました。"
           }
         }
       }
@@ -4200,6 +4285,23 @@
         }
       }
     },
+    "Uses contact ranges from Clips. Train to compare drift. Runtime hosts supply the contacts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses contact ranges from Clips. Train to compare drift. Runtime hosts supply the contacts."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "クリップの接地区間を使用します。学習すると滑りを比較できます。実行時はホストが接地状態を提供します。"
+          }
+        }
+      }
+    },
     "Validation": {
       "extractionState": "manual",
       "localizations": {
@@ -4387,6 +4489,74 @@
         }
       }
     },
+    "metric.databaseLimitedFootFrames": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Database · limited foot frames"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "データベース・到達制限の足フレーム数"
+          }
+        }
+      }
+    },
+    "metric.databaseLockedMaxStepMeters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Database · locked peak step · m"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "データベース・固定後の最大変位（m）"
+          }
+        }
+      }
+    },
+    "metric.databaseLockedSlipMetersPerSecond": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Database · locked slip · m/s"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "データベース・固定後の滑り（m/s）"
+          }
+        }
+      }
+    },
+    "metric.databaseMaxCorrectionMeters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Database · peak pose change · m"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "データベース・最大姿勢変化（m）"
+          }
+        }
+      }
+    },
     "metric.databaseMaxSearchBoundaryDisplacementMeters": {
       "extractionState": "manual",
       "localizations": {
@@ -4400,6 +4570,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "従来方式・最大遷移距離（m）"
+          }
+        }
+      }
+    },
+    "metric.databaseMaxStepMeters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Database · raw peak step · m"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "データベース・固定前の最大変位（m）"
           }
         }
       }
@@ -4523,6 +4710,74 @@
         }
       }
     },
+    "metric.learnedLimitedFootFrames": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learned · limited foot frames"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "学習済み・到達制限の足フレーム数"
+          }
+        }
+      }
+    },
+    "metric.learnedLockedMaxStepMeters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learned · locked peak step · m"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "学習済み・固定後の最大変位（m）"
+          }
+        }
+      }
+    },
+    "metric.learnedLockedSlipMetersPerSecond": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learned · locked slip · m/s"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "学習済み・固定後の滑り（m/s）"
+          }
+        }
+      }
+    },
+    "metric.learnedMaxCorrectionMeters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learned · peak pose change · m"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "学習済み・最大姿勢変化（m）"
+          }
+        }
+      }
+    },
     "metric.learnedMaxSearchBoundaryDisplacementMeters": {
       "extractionState": "manual",
       "localizations": {
@@ -4536,6 +4791,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "学習済み・最大遷移距離（m）"
+          }
+        }
+      }
+    },
+    "metric.learnedMaxStepMeters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learned · raw peak step · m"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "学習済み・固定前の最大変位（m）"
           }
         }
       }
@@ -4587,6 +4859,210 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "学習済み・軌道の RMSE（m）"
+          }
+        }
+      }
+    },
+    "metric.runtimeDatabaseLimitedFootFrames": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C database · limited foot frames"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "C データベース・到達制限の足フレーム数"
+          }
+        }
+      }
+    },
+    "metric.runtimeDatabaseLockedMaxStepMeters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C database · locked peak step · m"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "C データベース・固定後の最大変位（m）"
+          }
+        }
+      }
+    },
+    "metric.runtimeDatabaseLockedSlipMetersPerSecond": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C database · locked slip · m/s"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "C データベース・固定後の滑り（m/s）"
+          }
+        }
+      }
+    },
+    "metric.runtimeDatabaseMaxCorrectionMeters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C database · peak pose change · m"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "C データベース・最大姿勢変化（m）"
+          }
+        }
+      }
+    },
+    "metric.runtimeDatabaseMaxStepMeters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C database · raw peak step · m"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "C データベース・固定前の最大変位（m）"
+          }
+        }
+      }
+    },
+    "metric.runtimeDatabasePlantSlipMetersPerSecond": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C database · raw slip · m/s"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "C データベース・固定前の滑り（m/s）"
+          }
+        }
+      }
+    },
+    "metric.runtimeLearnedLimitedFootFrames": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C learned · limited foot frames"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "C 学習済み・到達制限の足フレーム数"
+          }
+        }
+      }
+    },
+    "metric.runtimeLearnedLockedMaxStepMeters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C learned · locked peak step · m"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "C 学習済み・固定後の最大変位（m）"
+          }
+        }
+      }
+    },
+    "metric.runtimeLearnedLockedSlipMetersPerSecond": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C learned · locked slip · m/s"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "C 学習済み・固定後の滑り（m/s）"
+          }
+        }
+      }
+    },
+    "metric.runtimeLearnedMaxCorrectionMeters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C learned · peak pose change · m"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "C 学習済み・最大姿勢変化（m）"
+          }
+        }
+      }
+    },
+    "metric.runtimeLearnedMaxStepMeters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C learned · raw peak step · m"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "C 学習済み・固定前の最大変位（m）"
+          }
+        }
+      }
+    },
+    "metric.runtimeLearnedPlantSlipMetersPerSecond": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C learned · raw slip · m/s"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "C 学習済み・固定前の滑り（m/s）"
           }
         }
       }

@@ -5,6 +5,8 @@ struct Database: Sendable {
     let clip: Clip
     let features: [[Float]]
     let contacts: [[Float]]
+    let contactStarts: [[Int]]
+    let parentWords: [UInt32]
     let cleanup: FootCleanupReport?
     let retarget: RetargetReport?
     let mean: [Float]
@@ -62,6 +64,8 @@ struct Database: Sendable {
         self.retarget = retarget
         let joints = clip.poses.map { $0.world(clip.parents) }
         contacts = mask ?? Self.contactMask(clip,joints,threshold,annotations)
+        contactStarts = Self.contactStarts(contacts,clip)
+        parentWords = clip.parents.map { UInt32($0+1) }
         let up = V3(0,1,0), front = V3(0,0,1)
         let headings = joints.map {
             let v = $0.q[0].act(front)
@@ -173,8 +177,12 @@ struct Database: Sendable {
         return (result,advance,state)
     }
 
-    func match(frame: Int, project: Project, model: MotionModel?) -> (Pose,Int) {
+    func match(frame: Int, project: Project, model: MotionModel?) throws -> (Pose,Int) {
         let sample = sample(frame:frame,project:project,model:model)
+        if project.lockControllerFeet {
+            let result = try plantPose(sample.pose,frame:frame,project:project,model:model)
+            return (result.pose,sample.source)
+        }
         return (sample.pose,sample.source)
     }
 

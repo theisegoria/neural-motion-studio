@@ -4,7 +4,7 @@
 
 ## Clean, retarget and recover motion
 
-The [current pipeline](Engine.md) combines up to 64 BVH or glTF clips with matching hierarchies. `Clip.swift` computes poses at 60 Hz, `Annotation.swift` records contact edits and `Mirror.swift` handles paired joints. The host controls world motion and contact constraints. A database built from drifting clips can reproduce that drift. Fix source motion first, then evaluate both controller paths against the same contacts.
+The [current pipeline](Engine.md) combines up to 64 BVH or glTF clips with matching hierarchies. `Clip.swift` computes poses at 60 Hz, `Annotation.swift` records contact edits and `Mirror.swift` handles paired joints. The host controls world motion and contact timing. The [optional runtime plant solver](Engine.md#controller-foot-locks) acts after matching and reports its pose and continuity tradeoffs. A database built from drifting clips can reproduce that drift. Fix source motion first, then evaluate both controller paths against the same contacts.
 
 ### 0.2-P0-1 · Footskate cleanup
 

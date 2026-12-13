@@ -115,7 +115,7 @@ private func referenceStride(spine: Int, legs: Float, arms: Float, fingers: Bool
         let flipped = try output.mirrored(MirrorPair.discover(output.names))
         #expect(flipped.poses.count == output.poses.count)
         let db = Database(output,threshold:0.055,mask:mask)
-        #expect(db.match(frame:64,project:Project(),model:nil).0.vector.allSatisfy { $0.isFinite })
+        #expect(try db.match(frame:64,project:Project(),model:nil).0.vector.allSatisfy { $0.isFinite })
     }
 }
 

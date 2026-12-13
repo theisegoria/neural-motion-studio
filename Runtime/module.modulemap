@@ -1,4 +1,6 @@
 module CMotion {
     header "nmotion_runtime.h"
+    header "nmotion_plants.h"
+    header "nmotion_controller.h"
     export *
 }

@@ -10,6 +10,7 @@ Runtime/check_coreml.swift
 Runtime/example.c
 Runtime/module.modulemap
 Runtime/nmotion_controller.h
+Runtime/nmotion_plants.h
 Runtime/nmotion_runtime.h
 THIRD_PARTY_NOTICES.md
 docs/Benchmarks.md

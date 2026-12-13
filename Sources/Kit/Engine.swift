@@ -8,6 +8,7 @@ final class MotionCache: @unchecked Sendable {
         try lock.withLock {
             var key = project
             for option in ["speed","turn","interval","trajectory","blend","learned","footPosition","footVelocity","hipVelocity","facing"] { key[option] = 0 }
+            key.lockControllerFeet = false
             let hit = saved?.0 == key
             let db = try hit ? saved!.1 : Database(project:project)
             var model = hit ? saved!.2 : nil
@@ -39,9 +40,10 @@ public enum Engine {
     rig project --out rig.json
     retarget project rig.json --out adapted.nmotionproject [--no-plants] [--pin-hands]
     features project --out clip.nmotiondb
-    match project [--frame N]
+    match project [--frame N] [--lock-feet]
+    lock-feet project --out locked.nmotionproject
     train project --out clip.nmotion
-    evaluate project
+    evaluate project [--lock-feet]
     networks project --out new-directory
     cloth project --out new-directory
     """
@@ -50,7 +52,7 @@ public enum Engine {
     public static func preview(_ project: Project, mode: Int, time: Double) throws -> Preview {
         let (db,model) = try cache.read(project,train: mode != 0)
         let f = min(db.features.count-1, max(0,Int(time * Double(db.features.count))))
-        let (pose,id) = db.match(frame: f,project: project,model: nil)
+        let (pose,id) = try db.match(frame: f,project: project,model: nil)
         let orange = V3(1,0.48,0.045), blue = V3(0.18,0.74,0.98)
         var mesh = Mesh()
         let original = pose.world(db.clip.parents).t
@@ -71,7 +73,7 @@ public enum Engine {
             }
         }
         if mode != 1 { draw(pose,mode == 2 ? -0.53 : 0,orange) }
-        if let model { draw(db.match(frame: f,project: project,model: model).0,mode == 2 ? 0.53:0,blue) }
+        if let model { draw(try db.match(frame: f,project: project,model: model).0,mode == 2 ? 0.53:0,blue) }
         let q = db.query(frame: f,project: project)
         var prev = V3(0,-0.86,0)
         for j in [15,17,19] {
@@ -89,7 +91,8 @@ public enum Engine {
         try db.pack(model: model).write(to: url,options: .atomic)
     }
 
-    public static func run(_ arguments: [String]) throws -> String {
+    public static func run(_ args: [String]) throws -> String {
+        var arguments = args
         guard arguments.count >= 2 else { throw StudioError(help) }
         let source = URL(fileURLWithPath: arguments[1])
         func out() throws -> URL {
@@ -109,7 +112,20 @@ public enum Engine {
             try p.encoded().write(to: URL(fileURLWithPath:arguments.last!), options: .atomic)
             return "Imported \(clip.poses.count) frames at 60 Hz."
         }
-        let p = try Project.read(Data(contentsOf: source))
+        var p = try Project.read(Data(contentsOf: source))
+        if ["match","evaluate"].contains(arguments[0]), arguments.last == "--lock-feet" {
+            p.lockControllerFeet = true
+            arguments.removeLast()
+        }
+        if arguments[0] == "evaluate" && arguments.count != 2 { throw StudioError(help) }
+        if arguments[0] == "lock-feet" {
+            let destination = try out()
+            guard destination.standardizedFileURL != source.standardizedFileURL else { throw StudioError(help) }
+            p.lockControllerFeet = true
+            try Database(project:p).validatePlantChains()
+            try p.encoded().write(to:destination,options:.atomic)
+            return "Enabled controller plants. NMOT model bytes are unchanged."
+        }
         if arguments[0] == "rig" {
             let rig = try RetargetRig(Clip.load(p))
             _ = try rig.resolved()
@@ -182,7 +198,7 @@ public enum Engine {
         case "match":
             let f = arguments.count == 2 ? 0 : (arguments.count == 4 && arguments[2] == "--frame" ? Int(arguments[3]) : nil)
             guard let f, db.features.indices.contains(f) else { throw StudioError("Frame out of range.") }
-            let (pose,id) = db.match(frame: f,project: p,model: nil)
+            let (pose,id) = try db.match(frame: f,project: p,model: nil)
             return String(decoding: try JSONEncoder().encode(["match":[Float(id)],"pose":pose.vector]),as: UTF8.self)
         case "evaluate":
             guard let model else { throw StudioError("No trained model.") }

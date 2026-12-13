@@ -9,8 +9,9 @@ let package = Package(
         .executable(name: "neural-motion", targets: ["CommandLineTool"])
     ],
     targets: [
-        .target(name: "StudioKit", dependencies: [], path: "Sources/Kit"),
+        .systemLibrary(name: "CMotion", path: "Runtime"),
+        .target(name: "StudioKit", dependencies: ["CMotion"], path: "Sources/Kit"),
         .executableTarget(name: "CommandLineTool", dependencies: ["StudioKit"], path: "Sources/CLI"),
-        .testTarget(name: "KitTests", dependencies: ["StudioKit"], path: "Tests/KitTests")
+        .testTarget(name: "KitTests", dependencies: ["StudioKit", "CMotion"], path: "Tests/KitTests")
     ]
 )

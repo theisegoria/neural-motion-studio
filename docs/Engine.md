@@ -41,7 +41,7 @@ NMOT is little-endian. A single clip uses version 1. Multiple clips use version 
 
 Database rows store 27 standardized features, two contact flags and seven Float32 values per joint in translation XYZ and quaternion XYZW order. The horizontal root translation and yaw are removed. The host controls world motion. The learned payload instead stores three networks in projector, stepper and decompressor order. Each begins with a UInt32 layer count and widths including the input. Each dense matrix is row-major Float32 with the bias in the final input row.
 
-Include `Runtime/nmotion_runtime.h` in a C99 or C++ application. Preserve the loaded bytes while using the model. Normalize the query first. Use `nmotion_nearest` for database poses and `nmotion_predict` for network state projection and stepping. The caller owns output buffers. The C sample demonstrates both paths. For continuous playback, include `Runtime/nmotion_controller.h`, reset a controller per animated character, then call `nmotion_tick` with raw features every 1/60 second. The controller handles search cadence, segment boundaries, advancement and a half-life transition. The host remains responsible for the world root and contact constraints.
+Include `Runtime/nmotion_runtime.h` in a C99 or C++ application. Preserve the loaded bytes while using the model. Normalize the query first. Use `nmotion_nearest` for database poses and `nmotion_predict` for network state projection and stepping. The caller owns output buffers. The C sample demonstrates both paths. For continuous playback, include `Runtime/nmotion_controller.h`, reset a controller per animated character, then call `nmotion_tick` with raw features every 1/60 second. The controller handles search cadence, segment boundaries, advancement and a half-life transition. The host supplies root motion and contact timing for the optional [controller foot locks](#controller-foot-locks).
 
 ## Editing and interchange
 
@@ -168,3 +168,73 @@ The analytic test synthesises a source and each comparison rig independently usi
 | 5 | 1.0 | 0.8 | 5.62e−7 | 4.40e−6 | 0 |
 
 On the turning sample, the supplied target reduced drift from 68.05 to 1.10 cm/s across 140 pairs. The 3 cm descent cap left 25 unreachable frames. This exceeds the proposed 0.5 cm/s threshold. Inspect those frames before using the result. The test suite also checks identity transfer without IK, three-to-five arc interpolation, missing fingers, mirroring, unreachable wrists, malformed maps, integrity checks and motion matching. Capture data with different bind orientations and complex branching needs separate validation.
+
+## Controller foot locks
+
+In **Match**, enable **Lock controller feet**. **Train** records the raw and locked measurements in the same run. This setting affects matched poses after search and blending. It works independently of **Clips → Clean planted feet** and **Import → Preserve plants**, which change the motion used to build the database. Disabling the switch removes the optional `values.lockControllerFeet` key. Old projects default to off and NMOT v1/v2 files stay byte-compatible.
+
+To reproduce the comparison and create a separately editable project, run these commands from the repository root.
+
+```sh
+swift build -c release -j 3
+cli=.build/release/neural-motion
+demo=Examples/Sample.nmotionproject
+mkdir -p build
+"$cli" evaluate "$demo" --lock-feet
+"$cli" clean "$demo" --out build/Clean.nmotionproject
+"$cli" retarget build/Clean.nmotionproject Examples/LongLegs.json --out build/Long.nmotionproject
+"$cli" evaluate build/Long.nmotionproject --lock-feet
+"$cli" lock-feet build/Long.nmotionproject --out build/Locked.nmotionproject
+"$cli" match build/Locked.nmotionproject --frame 89
+```
+
+For temporary comparison, append `--lock-feet` to a `match` or `evaluate` command. Existing search scores and the timing fields in the report describe the uncorrected matcher. The optional measurements use the same raw poses, match IDs, root request and contact schedule.
+
+### Host integration
+
+Include [nmotion_plants.h](../Runtime/nmotion_plants.h) alongside [nmotion_controller.h](../Runtime/nmotion_controller.h). Pass two disjoint hip–knee–ankle chains by their ankle indices in the exported rig. The host supplies the current left and right contact flags, actual movement since the previous tick in the previous facing frame (metres along X and Z), and yaw change (radians about +Y). Use one zero-initialized pair of states per character and reset both on cuts, teleports, rig changes or disabling the correction.
+
+```c
+#include "nmotion_controller.h"
+#include "nmotion_plants.h"
+
+/* Call after a successful nmotion_tick. The destination holds 7 * model->joints floats. */
+int apply_plants(const nmotion *model, const nmotion_controller *actor,
+                 nmotion_plant feet[2], const int ankle[2], const int contact[2],
+                 float dx, float dz, float yaw, float *draw_pose) {
+    memcpy(draw_pose, actor->pose, 7 * model->joints * sizeof(float));
+    int limited = 0;
+    for (int i = 0; i < 2; ++i) {
+        int status = nmotion_plant_step(model, &feet[i], draw_pose, ankle[i],
+                                        contact[i], dx, dz, yaw, 1);
+        if (!status) return 0;
+        limited |= status == 2;
+    }
+    return limited ? 2 : 1;
+}
+```
+
+Keep the controller's own pose untouched to avoid feeding the correction back into transitions. On invalid input (0), discard the output and reset both states. A limited solve (2) still produces a pose. Normal success returns 1. The app and CLI compile this same C99 solver. Random seeking reconstructs the onset and final held poses under the current constant steering request. A game with changing steering should advance one tick at a time.
+
+At touchdown the post-process records the ankle position and knee bend direction. Each held tick transforms that anchor into the current root frame, limits the requested pull to a quarter of the leg length and clamps to two-bone reach. It rotates the thigh and shin, then compensates at the ankle to retain its original orientation. Bone translations and the root stay unchanged. Near full extension the knee prefers forward (+Z). The last hip and knee rotation offsets ease to identity over eight ticks after lift. A fresh contact restarts immediately.
+
+### Release measurements
+
+These generated clips each cover 360 frames at 60 Hz with 1.2 m/s forward travel and 28°/s turning. Both paths use the 140 consecutive ankle contact pairs from the source timeline as an explicit host gait schedule, including any hand-edited ranges. This tests how well the solver follows known events. It does not measure contact prediction. An NMOT learned model has no contact events of its own.
+
+Slip is mean horizontal speed after applying the host displacement and yaw. Peak step is the largest root-relative joint displacement across **all** adjacent frames in one clip. Peak change compares corresponding joints before and after the post-process on the same frame. Limited counts individual held ankle frames that hit the pull cap or exceeded reach by more than 0.1 mm.
+
+| Fixture and controller | Slip before → after (m/s) | Peak step before → after (m) | Peak change (m) | Limited |
+| --- | ---: | ---: | ---: | ---: |
+| Switchback · Swift database | 0.48391 → 0.00231 | 0.06839 → 0.07518 | 0.15095 | 10 |
+| Switchback · Swift learned | 1.08267 → 0.02420 | 0.12010 → 0.11803 | 0.19957 | 32 |
+| Switchback · C database | 0.55322 → 0.00073 | 0.05450 → 0.06191 | 0.16024 | 3 |
+| Switchback · C learned | 1.09133 → 0.01707 | 0.08890 → 0.08890 | 0.19723 | 25 |
+| LongLegs · Swift database | 0.40135 → 0.00665 | 0.10938 → 0.10879 | 0.27364 | 29 |
+| LongLegs · Swift learned | 1.77829 → 0.15970 | 0.23169 → 0.23169 | 0.38583 | 84 |
+| LongLegs · C database | 0.40074 → 0.00126 | 0.08166 → 0.08808 | 0.25230 | 2 |
+| LongLegs · C learned | 1.54746 → 0.07353 | 0.19752 → 0.19752 | 0.37267 | 74 |
+
+The C rows run `nmotion_tick` on the packed database and networks. Its streaming blend retains a previous pose and uses one trajectory weight. Swift advances the previous selection and supports separate feature weights. The two raw controllers therefore produce different motion. Feeding the same poses to the streaming and seek versions of the plant solver gave a maximum joint difference below 0.001 mm on the 120-frame negative-turn test.
+
+The larger learned corrections can visibly alter knee motion, particularly through release. The maximum step grew by up to 7.41 mm on the database paths. LongLegs learned playback still drifts, and the ankle may start above or below the floor. There is no terrain query, physical support or velocity-continuity guarantee. Review the edited contact schedule and pose changes on each production rig.
