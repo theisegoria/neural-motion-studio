@@ -4,14 +4,21 @@ import simd
 final class MotionCache: @unchecked Sendable {
     private let lock = NSLock()
     private var saved: (Project,Database,MotionModel?)?
-    func read(_ project: Project, train: Bool, progress: TrainingProgress? = nil, derived: URL? = nil) throws -> (Database,MotionModel?) {
+    /// The store directory the saved database was restored from or written to.
+    private var directory: String?
+    /// `derived` names a store directory. With `refresh` it is the store beside an open
+    /// project file: it is written after a computation and followed when the file moves.
+    func read(_ project: Project, train: Bool, progress: TrainingProgress? = nil, derived: URL? = nil,
+              refresh: Bool = false) throws -> (Database,MotionModel?) {
         try lock.withLock {
             var key = project
             for option in ["speed","turn","interval","trajectory","blend","learned","footPosition","footVelocity","hipVelocity","facing"] { key[option] = 0 }
             key.lockControllerFeet = false
             key.values["recoveryPreview"] = nil
-            let hit = saved?.0 == key
-            let db = try hit ? saved!.1 : Database(project:project,derived:derived)
+            let store = refresh && (project.cleanFeet || project.retarget != nil) ? derived?.standardizedFileURL.path : nil
+            let hit = saved?.0 == key && (store == nil || store == directory)
+            let db = try hit ? saved!.1 : Database(project:project,derived:derived,refresh:refresh)
+            if !hit { directory = store }
             var model = hit ? saved!.2 : nil
             if train && (model == nil || progress != nil) {
                 model = try MotionModel(db,conditioned:project.conditionedFit,progress:progress)
@@ -40,8 +47,8 @@ public enum Engine {
     import clip.bvh|clip.glb|clip.gltf [additional-clips ...] --out scene.nmotionproject
     mirror project --out reflected.nmotionproject
     clean project --out cleaned.nmotionproject
-    rig project --out rig.json
-    retarget project rig.json --out adapted.nmotionproject [--no-plants] [--pin-hands]
+    rig project|skeleton.glb|skeleton.gltf --out rig.json
+    retarget project rig.json|skeleton.glb|skeleton.gltf --out adapted.nmotionproject [--no-plants] [--pin-hands]
     derive project --out directory
     derive project --check [directory]
     features project --out clip.nmotiondb
@@ -127,6 +134,15 @@ public enum Engine {
             let clip = try Clip.load(p)
             try p.encoded().write(to: URL(fileURLWithPath:arguments.last!), options: .atomic)
             return "Imported \(clip.poses.count) frames at 60 Hz."
+        }
+        if arguments[0] == "rig", ["glb","gltf"].contains(source.pathExtension.lowercased()) {
+            let destination = try out()
+            guard destination.standardizedFileURL != source.standardizedFileURL else { throw StudioError(help) }
+            let rig = try RetargetRig(gltf:GLTF(Data(contentsOf:source,options:.mappedIfSafe)))
+            _ = try rig.resolved()
+            try rig.encoded().write(to:destination,options:.atomic)
+            let rotated = rig.joints.filter { $0.rotation != nil }.count
+            return "Wrote a version 2 rig with \(rig.joints.count) joints and \(rotated) rest rotations."
         }
         var p = try Project.read(Data(contentsOf: source))
         if arguments[0] == "derive" { return try DerivedStore.command(p,source:source,Array(arguments.dropFirst(2))) }

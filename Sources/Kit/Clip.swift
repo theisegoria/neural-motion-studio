@@ -283,26 +283,9 @@ private struct BVH {
 extension Clip {
     static func gltf(_ g: GLTF) throws -> Clip {
         guard let animation = g.animation else { throw StudioError("This glTF has no animation.") }
-        var used = Set<Int>()
-        for id in (g.skins.first?.joints ?? []) + animation.channels.compactMap({$0.target.node}) {
-            guard g.nodes.indices.contains(id) else { throw StudioError("Invalid animated node.") }
-            var v = id
-            while v >= 0, used.insert(v).inserted { v = g.parents[v] }
-        }
-        let ids = g.order.filter(used.contains)
-        guard (3...256).contains(ids.count), ids.filter({g.parents[$0] < 0}).count == 1 else { throw StudioError("Select one animated rig with 3–256 bones.") }
+        let skeleton = try g.skeleton()
+        let ids = skeleton.ids, rest = skeleton.rest
         let slots = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
-        let parents = ids.map { slots[g.parents[$0]] ?? -1 }
-        var rest = Pose(t: [],q: [])
-        for id in ids {
-            let node = g.nodes[id]
-            guard node.matrix == nil, (node.scale ?? [1,1,1]) == [1,1,1] else { throw StudioError("Bake scale and use TRS joints before importing.") }
-            let t = node.translation ?? [0,0,0], q = node.rotation ?? [0,0,0,1]
-            rest.t.append(V3(t[0], t[1], t[2]))
-            let r = SIMD4<Float>(q[0],q[1],q[2],q[3])
-            guard simd_length_squared(r) > 1e-8 else { throw StudioError("Invalid rest quaternion.") }
-            rest.q.append(Q(vector: simd_normalize(r)))
-        }
         var tracks: [(Int, Bool, Bool, [Float],[Float])] = []
         var duration: Float = 0
         var total = 0
@@ -343,6 +326,6 @@ extension Clip {
                 }
             }
         }
-        return try Clip(names: ids.map { g.nodes[$0].name ?? "Node \($0)" }, parents: parents, poses: poses)
+        return try Clip(names: skeleton.names, parents: skeleton.parents, poses: poses)
     }
 }

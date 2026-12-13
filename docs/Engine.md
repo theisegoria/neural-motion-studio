@@ -137,7 +137,7 @@ Across these fixtures the largest bone-length error was below 0.000001 m. Applyi
 
 ## Retarget a clip
 
-Open the sample, choose **Import → Load Rig** and select [LongLegs.json](../Examples/LongLegs.json). The 19-joint source drives a 21-joint rig with 20% longer legs, 20% shorter arm segments, three spine joints and an unmapped pack. **Edit Rig** lets you revise the target JSON or start from the current source skeleton. **Apply Rig** validates the change before replacing the preview. **Remove target** and Undo both preserve the original clips. The foot and mirror pickers refer to source joints.
+Open the sample, choose **Import → Load Rig** and select [LongLegs.json](../Examples/LongLegs.json). **Load Rig** also accepts a `.glb` or `.gltf` skeleton and reads it as a [version 2 rig](#rest-rotations-from-gltf). The 19-joint source drives a 21-joint rig with 20% longer legs, 20% shorter arm segments, three spine joints and an unmapped pack. **Edit Rig** lets you revise the target JSON or start from the current source skeleton. **Apply Rig** validates the change before replacing the preview. **Remove target** and Undo both preserve the original clips. The foot and mirror pickers refer to source joints.
 
 ```sh
 swift build -j 3
@@ -170,12 +170,31 @@ Set `version` to 2 when the joint axes of the two rigs differ. The reference pos
 { "name": "LeftShin", "parent": 5, "offset": [0.5, 0, 0], "rotation": [0, 0, 0, 1] }
 ```
 
-- A joint's optional `rotation` is its local XYZW unit quaternion in the reference pose. Absent means identity. For a glTF character use the rest rotation of each node. A rig whose bones run along local +X, or whose rest stance is an A-pose, states the rotations that bring it into the reference pose.
+- A joint's optional `rotation` is its local XYZW unit quaternion in the reference pose. Absent means identity. For a glTF character this is the rest rotation of each node, which the tool [reads for you](#rest-rotations-from-gltf). A rig whose bones run along local +X, or whose rest stance is an A-pose, states the rotations that bring it into the reference pose.
 - The optional `sourceRotations` dictionary maps source joint names to their local rotations in the same pose. Use it when the source clip has its own joint axes. Joints left out use identity.
 - Joint zero keeps the world axes on both rigs, +Y up and +Z forward, because the heading comes from the root rotation. A rotated root is rejected. Rotations must be finite with a length within 0.001 of one.
 - The transfer converts source rotations into world-aligned frames, maps chains as before and writes each target rotation in the target's own frame. Target joints without a source rest at their reference rotation. Limb directions are compared in the reference pose. Plants, pinned hands and the procedural get-ups work on world positions and need no further setting.
 - **Mirror** conjugates stored rotations. With `sourceRotations` it is accepted only when paired source joints have reflected frames and unpaired joints have symmetric ones. Otherwise turn Mirror off or bake the source axes first.
 - A version 1 reader rejects a version 2 rig instead of reading its offsets in the wrong basis. Version 1 files and projects are read and written unchanged.
+
+### Rest rotations from glTF
+
+Both fields can be read from glTF rest poses, so nothing is typed.
+
+```sh
+"$cli" rig Character.glb --out build/Character.json
+"$cli" retarget build/Walk.nmotionproject build/Character.json --out build/Adapted.nmotionproject
+"$cli" retarget build/Walk.nmotionproject Character.glb --out build/Adapted.nmotionproject
+```
+
+- **Target.** `rig` with a `.glb` or `.gltf` file writes a version 2 rig. The joints are those of the first skin and of every animated node, with their ancestors, in the order the importer uses for clips. Node translations become the offsets and each node's rest rotation becomes its `rotation`. Identity rotations are left out. Chains are detected from the joint names as for a project. An animation is not needed. `retarget` and **Load Rig** accept the same file directly and embed the rig as `<name>.rig.json`. A skeleton file may be up to 64 MiB. The rig JSON stays within 256 KiB.
+- **Source.** When a version 2 rig without a `sourceRotations` field is applied to a project whose clips are glTF, the rest rotations of the source joints are written into the embedded rig as `sourceRotations`. **Edit Rig** then shows them. BVH clips and the built-in sample rest at identity and add nothing.
+- A version 1 rig is never changed, and neither is a version 2 rig that states `sourceRotations`. Write `"sourceRotations": {}` to keep a glTF source on the shared axes. The embedded rig is filled once when it is applied. Apply the rig again after replacing the source clips.
+- The rest pose of the file is taken as the reference pose. The two characters must stand in corresponding poses there, and the limb direction check still applies.
+- The root joint must rest at identity. A rotated root, for example an armature node turned to change the up axis, is rejected with the joint's name for either rig. Apply that rotation in the authoring tool, or state the rotations in the rig JSON.
+- All clips of a project must share one rest pose. A clip that rests differently from the first is named in the error.
+- Mirroring keeps its rule. Asymmetric rest frames are rejected when the motion is prepared, with the message to turn Mirror off or bake the source axes.
+- Node scale and matrix transforms are rejected, as in clip import. Joint names of a target must be unique.
 
 ### Retargeting checks
 
@@ -201,7 +220,20 @@ The [reference-axis tests](../Tests/KitTests/ReferenceFrameTests.swift) give eve
 | Rotated LongLegs, planted ankles | 1.07e−6 m |
 | Rotated LongLegs, four procedural get-ups, 384 frames | 6.69e−7 m |
 
-With plants on, the rotated LongLegs differed by up to 0.42 mm at knees and by 0.000036 in the largest matching feature. A pinned wrist at full reach moved an elbow by 0.086 mm while the wrist and ankles stayed within 6.8e−7 m. A limb at full reach places its middle joint through the square root of the remaining slack, which magnifies rounding. A hand-calculated leg with bones along local +X, validation of versions, unit length and the root, and the mirror symmetry rule are covered too. The fixtures are procedural. Recorded motion with other bind orientations, automatic extraction of glTF rest rotations and complex branching need separate validation.
+With plants on, the rotated LongLegs differed by up to 0.42 mm at knees and by 0.000036 in the largest matching feature. A pinned wrist at full reach moved an elbow by 0.086 mm while the wrist and ankles stayed within 6.8e−7 m. A limb at full reach places its middle joint through the square root of the remaining slack, which magnifies rounding. A hand-calculated leg with bones along local +X, validation of versions, unit length and the root, and the mirror symmetry rule are covered too.
+
+The [glTF rig tests](../Tests/KitTests/GLTFRigTests.swift) write binary glTF files of the generated walk and of the three-spine target, with a seeded rest rotation of up to about 120° on every non-root joint. They import the clip, apply the skeleton file as the target and compare the prepared motion with the same files at identity rest rotations and a version 1 rig. The rig rotations read back match the seeds for all 16 rotated target and 19 rotated source joints.
+
+| Case, Debug build | Largest joint difference |
+| --- | ---: |
+| Rest rotations on both rigs, direct transfer | 7.75e−7 m |
+| Source only | 6.82e−7 m |
+| Target only | 5.46e−7 m |
+| Both rigs, plants on: planted ankles | 7.38e−7 m |
+| Both rigs, plants on: every joint | 7.75e−7 m |
+| Mirror with symmetric rest frames | 7.75e−7 m |
+
+The tests use the bounds of the reference-axis tests: 1e−5 m without constraints, 2e−5 m at planted feet and 1e−3 m at interior joints with plants. They also check that a version 1 rig and a rig with stated `sourceRotations` keep their bytes, that a rotated root on either rig, clips with different rest poses and asymmetric frames under Mirror fail with the messages above, and the `rig` and `retarget` commands on skeleton files. The fixtures are procedural and written by this tool's own glTF writer. Files from authoring tools, recorded motion with other bind orientations and complex branching need separate validation.
 
 ## Derived store
 
@@ -223,9 +255,49 @@ With plants on, the rotated LongLegs differed by up to 0.42 mm at knees and by 0
 
 Arrays are little-endian Float32 in the layout of the `cloth` pose interchange: XYZW per joint per frame, and the root XYZ in metres per frame. Clips are numbered from zero in timeline order after trimming. Every operation is deterministic and records seed 0. Writing twice produces identical bytes. `--out` accepts a new directory, an empty one or an existing store. It replaces only the files listed above and refuses any other directory.
 
-A directory named after the project file with `.derived` appended is picked up by `features`, `train`, `match`, `evaluate`, `networks`, `cloth` and `export`. It is used only while it is current. The key is a SHA-256 over the store revision and the project with its name, training history and controller settings removed. Any other edit, including contact ranges, trim, mirror, feet, cleanup and the target, makes the store stale. A stale store, a missing index, a wrong size or a changed byte is ignored and the motion is recomputed. `--check` prints `current`, `stale`, `missing` or `damaged`. Only `derive` writes. The app recalculates and does not read the store.
+A directory named after the project file with `.derived` appended is picked up by `features`, `train`, `match`, `evaluate`, `networks`, `cloth` and `export`. It is used only while it is current. The key is a SHA-256 over the store revision and the project with its name, training history, controller settings and get-up tags removed. Any other edit, including contact ranges, trim, mirror, feet, cleanup and the target, makes the store stale. A stale store, a missing index, a wrong size or a changed byte is ignored and the motion is recomputed. `--check` prints `current`, `stale`, `missing` or `damaged`. On the command line only `derive` writes. A directory that holds nothing but store files counts as a store, so a write that was interrupted before its index can be repeated.
 
-The [tests](../Tests/KitTests/DerivedStoreTests.swift) restore the sample with cleanup, with LongLegs, with both and a pinned hand, and a two-clip import. Poses, reports and the exported database were byte-identical to recomputing in each case. On the 360-frame sample in a Debug build, preparing motion took 6–13 ms fresh and 5–14 ms from the store while other builds were running, so the store saved no measurable time there. Longer takes have not been timed. Arrays written by one build configuration are returned as stored. Another configuration may round a few components differently when it recomputes.
+### In the app
+
+A saved document uses the same directory beside its file. The window passes the file location to the kit with every preview, training run and export, and [the kit](../Sources/Kit/WorkspaceEngine.swift) does the rest.
+
+- With **Clean planted feet** or a target rig, the first preview after opening restores the poses when the store is current. Otherwise it computes them and writes the store. The inspector shows **Prepared motion** as *Restored from store*, *Computed and stored* or *Computed, not stored*.
+- An edit that changes the prepared motion computes again and replaces the store. Controller and training settings reuse the poses in memory. Clips and Match share one store, also when get-up tags are present.
+- The store follows the edits in the window, not the last save. Reopening a document that was closed without saving finds a stale store, computes once and rewrites it.
+- An untitled document has no store. After the first save, or a save under a new name, the next preview computes once and writes the store beside the new file. Moving or renaming the project in the Finder leaves the old directory behind. It can be deleted.
+- A location that cannot be written, or an unrelated folder that already has the store's name, never blocks the document. The motion is computed and the folder is left alone.
+- Send to Game does not read or write the store.
+- Stores written before this change for projects with get-up tags have another key. They read as stale and are replaced.
+
+The [session tests](../Tests/KitTests/DerivedSessionTests.swift) drive these entry points with a project file in a temporary directory: write on first use, restore after the cache is emptied with unchanged store bytes, byte-identical database export, rewrite after an edit, a second store after a move, one shared store for Clips and Match with get-ups, and the untitled, unwritable, foreign-folder, interrupted and damaged cases. The document type itself is not run by these tests, and the window was not opened for them.
+
+### Timing
+
+The [tests](../Tests/KitTests/DerivedStoreTests.swift) restore the sample with cleanup, with LongLegs, with both and a pinned hand, and a two-clip import. Poses, reports and the exported database were byte-identical to recomputing in each case. Arrays written by one build configuration are returned as stored. Another configuration may round a few components differently when it recomputes.
+
+The store does not make preparation meaningfully faster. The [soak run](Benchmarks.md#soak) times it on one continuous generated walk of 2, 5 and 10 minutes at 60 Hz, imported as binary glTF with 20 joints and retargeted to the 17-joint long-legged rig. Release build, milliseconds, the fastest of seven runs in each of three invocations, lowest shown. Three other builds were running on the Mac and the load average was 44–50, so single values moved by up to a factor of two between invocations.
+
+| Take | Stages | Import and contacts | Fresh | Restored | Writing the store | Store size |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 2 min, 7,200 frames | cleanup | 6.2 | 9.9 | 26.2 | 18.0 | 2.4 MB |
+| | retarget | 6.6 | 17.3 | 17.8 | 15.2 | 2.0 MB |
+| | cleanup and retarget | 8.2 | 22.0 | 14.6 | 19.0 | 4.4 MB |
+| 5 min, 18,000 frames | cleanup | 29.8 | 40.2 | 53.1 | 48.8 | 6.0 MB |
+| | retarget | 21.6 | 60.4 | 59.5 | 34.2 | 5.1 MB |
+| | cleanup and retarget | 21.6 | 65.2 | 48.7 | 63.9 | 11.1 MB |
+| 10 min, 36,000 frames | cleanup | 52.3 | 85.6 | 126.0 | 98.7 | 12.0 MB |
+| | retarget | 44.8 | 112.9 | 126.9 | 89.6 | 10.2 MB |
+| | cleanup and retarget | 45.8 | 130.2 | 116.0 | 138.0 | 22.2 MB |
+
+**Fresh** and **Restored** are whole preparations and both include the first column, which decodes the take and labels contacts. Restoring then reads, hashes and unpacks the arrays instead of computing them.
+
+- With cleanup alone, restoring was slower than computing at every length.
+- With a target alone, the two were equal within the spread.
+- With both stages, restoring saved 7 ms of 22 ms at 2 minutes and 14–16 ms of 65–130 ms at 5 and 10 minutes.
+- Writing the store took about as long as one fresh preparation. A document that writes on every motion edit therefore pays more than it saves on reopening.
+- All 36,000 restored frames equalled the fresh ones in every value.
+
+On these takes the store is worth keeping for its journal, its arrays for other tools and results that stay fixed across build configurations, not for speed. On the 360-frame sample in a Debug build the two paths took 6–13 ms and 5–14 ms. Recorded takes, higher joint counts and pinned hands over long ranges were not timed.
 
 ## Controller foot locks
 

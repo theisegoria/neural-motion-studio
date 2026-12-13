@@ -10,7 +10,7 @@ extension MotionHoldout {
 
     /// Causal body features in the previous actor's facing frame. At
     /// startup the caller passes the fit pose twice and a zero transform.
-    private static func body(_ feet: [Int],_ raw: Pose,_ previous: Pose,
+    static func body(_ feet: [Int],_ raw: Pose,_ previous: Pose,
                              _ turn: Q,_ advance: V3) -> [Float] {
         var x = [Float]()
         func add(_ p: V3) { x.append(contentsOf:[p.x,p.y,p.z]) }

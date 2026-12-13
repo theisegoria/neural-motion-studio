@@ -5337,6 +5337,125 @@
           }
         }
       }
+    },
+    "Prepared motion": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prepared motion"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "準備済みモーション"
+          }
+        }
+      }
+    },
+    "Restored from store": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restored from store"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "保存データから復元"
+          }
+        }
+      }
+    },
+    "Computed and stored": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computed and stored"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "計算して保存"
+          }
+        }
+      }
+    },
+    "Computed, not stored": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computed, not stored"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "計算のみ(保存不可)"
+          }
+        }
+      }
+    },
+    "Cleaned and retargeted poses are kept in a .derived folder beside the saved project and reused while the settings match.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleaned and retargeted poses are kept in a .derived folder beside the saved project and reused while the settings match."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "補正・リターゲット後の姿勢は、保存したプロジェクトと同じ場所の .derived フォルダに保持され、設定が一致する間は再利用されます。"
+          }
+        }
+      }
+    },
+    "Choose rig JSON, or a .glb or .gltf skeleton. Rest rotations are read from glTF joints.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose rig JSON, or a .glb or .gltf skeleton. Rest rotations are read from glTF joints."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "リグの JSON、または .glb / .gltf のスケルトンを選択します。glTF の関節からレスト回転を読み取ります。"
+          }
+        }
+      }
+    },
+    "Edit local offsets in metres, chain names and reference rotations in JSON. The original clips stay embedded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit local offsets in metres, chain names and reference rotations in JSON. The original clips stay embedded."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ローカルオフセット(メートル)、チェーン名、基準回転を JSON で編集します。元のクリップは埋め込まれたままです。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

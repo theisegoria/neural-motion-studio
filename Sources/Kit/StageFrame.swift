@@ -1,5 +1,15 @@
 import Foundation
 
+/// What the derived store beside a project file did for the motion now in memory.
+public enum DerivedUse: String, Sendable {
+    /// Cleaned or retargeted poses were read from a current store.
+    case restored
+    /// The poses were computed and the store now holds them.
+    case written
+    /// The poses were computed. The store could not be written.
+    case unavailable
+}
+
 public struct StageFrame: Sendable {
     public let panes: [Mesh]
     public let titles: [String]
@@ -16,6 +26,7 @@ public struct StageFrame: Sendable {
     public var cuts: [Int] = []
     public var cleanup: FootCleanupReport?
     public var retarget: RetargetReport?
+    public var derived: DerivedUse?
     public var metrics: [(String,String)] = []
 }
 

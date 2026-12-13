@@ -78,9 +78,9 @@ To send an existing asset, substitute its path in `neural-motion link send Switc
 
 Run `neural-motion bench` to record a local measurement. The [benchmark guide](docs/Benchmarks.md) explains how to compare measurements, combine histories and interpret alerts.
 
-On the built-in switching trajectory, the CPU gate compares the database and learned controllers. It records payload bytes, trajectory RMSE, mean facing error, search-boundary displacement, foot drift, frame time and held-out pose error. The fitting stages use seeds 441–443. It also records the conditioned fit, source cleanup, three retarget targets and get-up recovery time. `neural-motion bench --gate long` records the holdout studies for both fits.
+On the built-in switching trajectory, the CPU gate compares the database and learned controllers. It records payload bytes, trajectory RMSE, mean facing error, search-boundary displacement, foot drift, frame time and held-out pose error. The fitting stages use seeds 441–443. It also records the conditioned fit, source cleanup, three retarget targets and get-up recovery time. `neural-motion bench --gate long` records the holdout studies for both fits. `neural-motion bench --gate long --soak` runs ten minutes of generated motion through preparation, the derived store and both controllers, with bounds on drift and non-finite values.
 
-Metric identifiers are stable: `motion.<name>` for the controller comparison, then `motion.conditioned.*`, `motion.cleanup.*`, `motion.retarget.<target>.*`, `motion.recovery.<start>.*` and `motion.holdout.<rig>.<study>.<partition>.*`. The [benchmark guide](docs/Benchmarks.md#metric-identifiers) lists each identifier with its unit and bound.
+Metric identifiers are stable: `motion.<name>` for the controller comparison, then `motion.conditioned.*`, `motion.cleanup.*`, `motion.retarget.<target>.*`, `motion.recovery.<start>.*`, `motion.holdout.<rig>.<study>.<partition>.*` and `motion.soak.*`. The [benchmark guide](docs/Benchmarks.md#metric-identifiers) lists each identifier with its unit and bound.
 
 ## Verification
 

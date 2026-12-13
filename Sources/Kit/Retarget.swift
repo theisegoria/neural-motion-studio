@@ -209,7 +209,17 @@ extension Project {
         values["retargetPlants"] = nil
         values["retargetHands"] = nil
     }
+    /// Accepts rig JSON, or a glTF skeleton that is read as a version 2 rig. A version 2
+    /// rig without `sourceRotations` receives the rest rotations of a glTF source.
     public mutating func setTarget(_ data: Data, filename: String) throws {
+        var data = data, filename = filename
+        if RetargetRig.isGLTF(data,filename:filename) {
+            guard data.count <= 64*1024*1024 else { throw StudioError("glTF rigs are limited to 64 MiB.") }
+            data = try RetargetRig(gltf:GLTF(data)).encoded()
+            filename = URL(fileURLWithPath:filename).deletingPathExtension().lastPathComponent+".rig.json"
+        }
+        guard data.count <= 256*1024 else { throw StudioError("Target rigs are limited to 256 KiB.") }
+        if let filled = try RetargetRig.addingSourceRotations(data,source:self) { data = filled }
         guard data.count <= 256*1024 else { throw StudioError("Target rigs are limited to 256 KiB.") }
         let binding = RetargetBinding(filename:filename,bytes:data,sha256:RetargetBinding.hash(data))
         _ = try binding.decode()

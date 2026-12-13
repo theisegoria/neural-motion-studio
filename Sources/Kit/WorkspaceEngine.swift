@@ -17,8 +17,10 @@ extension Engine {
         }
     }
 
-    public static func train(_ p: Project, progress: @escaping TrainingProgress) throws -> [String:Double] {
-        let (db,model) = try cache.read(p,train:true,progress:progress)
+    /// `source` is the saved project file of an open document. The derived store beside it
+    /// supplies cleaned and retargeted poses when current and is written after a computation.
+    public static func train(_ p: Project, source: URL? = nil, progress: @escaping TrainingProgress) throws -> [String:Double] {
+        let (db,model) = try cache.read(p,train:true,progress:progress,derived:source.map(DerivedStore.directory),refresh:true)
         guard let model else { throw StudioError("No trained model.") }
         try progress(0.86,"Comparing steering and contacts",nil)
         let result = try db.compare(p,model)
@@ -26,8 +28,9 @@ extension Engine {
         return try JSONDecoder().decode([String:Double].self,from:Data(result.utf8))
     }
 
-    public static func exportChoice(_ p: Project, name: String, to url: URL) throws {
-        let (db,model) = try cache.read(p,train:name == "Networks" || (name == "Model" && p["learned"] > 0.5))
+    public static func exportChoice(_ p: Project, name: String, to url: URL, source: URL? = nil) throws {
+        let (db,model) = try cache.read(p,train:name == "Networks" || (name == "Model" && p["learned"] > 0.5),
+                                        derived:source.map(DerivedStore.directory),refresh:true)
         switch name {
         case "Networks":
             guard let model else { throw StudioError("No model.") }
@@ -37,12 +40,15 @@ extension Engine {
         }
     }
 
-    public static func stage(_ p: Project, page: Int, mode: Int, time: Double) throws -> StageFrame {
+    public static func stage(_ p: Project, page: Int, mode: Int, time: Double, source: URL? = nil) throws -> StageFrame {
         let isMatch = page == 2
-        let (db,model) = try cache.read(isMatch ? p:p.sourceTimeline,train:isMatch && mode != 0)
+        let (db,model) = try cache.read(isMatch ? p:p.sourceTimeline,train:isMatch && mode != 0,
+                                        derived:source.map(DerivedStore.directory),refresh:true)
         if isMatch, p["recoveryPreview"] > 0, p.hasGetups {
             return try RecoveryPreview.shared.stage(p,db:db,model:model,mode:mode,time:time)
         }
+        // An untitled document has no store, whatever an earlier document left in the cache.
+        let derived = source == nil ? nil : db.store
         let n = db.features.count
         let f = min(n-1,max(0,Int(time * Double(n))))
         let source = db.clip
@@ -134,6 +140,7 @@ extension Engine {
         }
         return StageFrame(panes:meshes,titles:titles,curves:db.contacts,labels:["L contact","R contact"],
                           duration:Double(n)/60,count:n,current:current,clip:file,joints:source.names,
-                          feet:source.feet,cuts:source.segments,cleanup:db.cleanup,retarget:db.retarget,metrics:[("Features","27"),("Rate","60 Hz")])
+                          feet:source.feet,cuts:source.segments,cleanup:db.cleanup,retarget:db.retarget,
+                          derived:derived,metrics:[("Features","27"),("Rate","60 Hz")])
     }
 }

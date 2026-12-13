@@ -6,10 +6,38 @@ extension StudioBench {
     /// `long` is the synthetic holdout and confirmation study with both fits.
     static let gates = ["cpu","long"]
 
+    /// The soak is a separate series of the `long` gate, chosen by an explicit flag.
+    public static let soakUsage = "bench --gate long --soak [--out history.jsonl]"
+    static let soakSeconds = 600, soakSeed = 7001
+
+    private final class Request: @unchecked Sendable {
+        private let lock = NSLock()
+        private var seconds: Int?
+        var value: Int? {
+            get { lock.withLock { seconds } }
+            set { lock.withLock { seconds = newValue } }
+        }
+    }
+    private static let soakRequest = Request()
+
+    /// The command line entry. `--soak` is taken here. Everything else is the shared implementation.
+    public static func command(_ arguments: [String]) throws -> String {
+        var args = arguments
+        guard let flag = args.firstIndex(of:"--soak") else { return try run(args) }
+        args.remove(at:flag)
+        guard args.first != "report", !args.contains("--soak"), let gate = args.firstIndex(of:"--gate"),
+              args.indices.contains(gate+1), args[gate+1] == "long" else { throw StudioError(soakUsage) }
+        soakRequest.value = soakSeconds
+        defer { soakRequest.value = nil }
+        return try run(args)
+    }
+
     static func measure(_ gate: String) throws -> ([BenchMetric],Int) {
         switch gate {
         case "cpu": return (try quick(),441)
-        case "long": return (try study(),1001)
+        case "long":
+            if let seconds = soakRequest.value { return (try soak(seconds:seconds),soakSeed) }
+            return (try study(),1001)
         default: throw StudioError("Available benchmark gates for this build: \(gates.joined(separator:", ")).")
         }
     }

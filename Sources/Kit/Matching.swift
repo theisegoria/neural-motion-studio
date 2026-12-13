@@ -16,12 +16,16 @@ struct Database: Sendable {
     let standardized: [[Float]]
     let index: SearchIndex
     var recovery: Data?
+    /// How the derived store beside the project took part, when one was requested.
+    var store: DerivedUse?
 
     /// `derived` names a directory written by `DerivedStore`. A current store supplies
     /// the cleaned or retargeted poses. Anything else is ignored and recomputed.
-    init(project: Project, derived: URL? = nil) throws {
-        let source = try Database(source:project,derived:derived)
+    /// With `refresh`, motion that had to be computed is written back to `derived`.
+    init(project: Project, derived: URL? = nil, refresh: Bool = false) throws {
+        let source = try Database(source:project,derived:derived,refresh:refresh)
         self = project.hasGetups ? try RecoverySet.build(source,project:project) : source
+        store = source.store
     }
 
     /// Source motion with its contact mask and each derived stage.
@@ -32,36 +36,48 @@ struct Database: Sendable {
         var cleanup: FootCleanupReport?
         var retargeted: Clip?
         var report: RetargetReport?
+        var store: DerivedUse?
         var clip: Clip { retargeted ?? cleaned ?? source }
     }
 
-    static func prepare(_ project: Project, derived: URL? = nil) throws -> Prepared {
+    static func prepare(_ project: Project, derived: URL? = nil, refresh: Bool = false) throws -> Prepared {
         let source = try Clip.load(project)
         let world = source.poses.map { $0.world(source.parents) }
         let mask = contactMask(source,world,Float(project["contact"]),project.marks)
         var result = Prepared(source:source,mask:mask)
-        if let derived, DerivedStore.restore(&result,project:project,from:derived) { return result }
-        if project.cleanFeet {
-            let cleaned = try FootCleanup.apply(source,world:world,mask:mask)
-            result.cleaned = cleaned.clip
-            result.cleanup = cleaned.report
+        func compute(_ result: inout Prepared) throws {
+            if project.cleanFeet {
+                let cleaned = try FootCleanup.apply(source,world:world,mask:mask)
+                result.cleaned = cleaned.clip
+                result.cleanup = cleaned.report
+            }
+            if let binding = project.retarget {
+                let transfer = try Retarget.apply(result.clip,to:binding.decode(),project:project,mask:mask)
+                result.retargeted = transfer.0
+                result.report = transfer.1
+            }
         }
-        if let binding = project.retarget {
-            let transfer = try Retarget.apply(result.clip,to:binding.decode(),project:project,mask:mask)
-            result.retargeted = transfer.0
-            result.report = transfer.1
+        if let derived, refresh, project.cleanFeet || project.retarget != nil {
+            try DerivedStore.refresh(&result,project:project,at:derived,compute:compute)
+            return result
         }
+        if let derived, DerivedStore.restore(&result,project:project,from:derived) {
+            result.store = .restored
+            return result
+        }
+        try compute(&result)
         return result
     }
 
-    private init(source project: Project, derived: URL?) throws {
+    private init(source project: Project, derived: URL?, refresh: Bool) throws {
         let threshold = Float(project["contact"])
         guard project.cleanFeet || project.retarget != nil else {
             self.init(try Clip.load(project),threshold:threshold,annotations:project.marks)
             return
         }
-        let prepared = try Self.prepare(project,derived:derived)
+        let prepared = try Self.prepare(project,derived:derived,refresh:refresh)
         self.init(prepared.clip,threshold:threshold,mask:prepared.mask,cleanup:prepared.cleanup,retarget:prepared.report)
+        store = prepared.store
     }
 
     static func contactMask(_ clip: Clip,_ joints: [Pose],_ threshold: Float,_ annotations: [Annotation]) -> [[Float]] {

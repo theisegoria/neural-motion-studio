@@ -8,6 +8,8 @@ private struct Request: Equatable {
     var project: Project
     var page,mode,revision: Int
     var time: Double
+    /// The saved project file. Its derived store is read and refreshed by the kit.
+    var source: URL?
 }
 
 struct Editor: View {
@@ -49,7 +51,7 @@ struct Editor: View {
             p["turn"] = min(100,max(-100,stick.x*100))
             p["speed"] = min(3,max(0,stick.y*3))
         }
-        return Request(project:p,page:page,mode:mode,revision:refreshID,time:time)
+        return Request(project:p,page:page,mode:mode,revision:refreshID,time:time,source:document.configuration?.fileURL)
     }
 
     private var split: some View {
@@ -246,7 +248,7 @@ struct Editor: View {
         do {
             if !playing { try await Task.sleep(for:.milliseconds(55)) }
             let task = Task.detached(priority:.userInitiated) {
-                try Engine.stage(input.project,page:input.page,mode:input.mode,time:input.time)
+                try Engine.stage(input.project,page:input.page,mode:input.mode,time:input.time,source:input.source)
             }
             stageJob = task
             let result = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
@@ -261,6 +263,7 @@ struct Editor: View {
 
     private func save() {
         let source = document.project.withoutHistory
+        let file = document.configuration?.fileURL
         let choice = exportChoice
         guard let item = Workspace.exports.first(where:{ $0.id == choice }) else { return }
         let panel = NSSavePanel()
@@ -277,7 +280,7 @@ struct Editor: View {
                         guard let runtime else { throw StudioError("Runtime files are missing from this build.") }
                         try FileManager.default.copyItem(at:runtime,to:url)
                     } else {
-                        try Engine.exportChoice(source,name:choice,to:url)
+                        try Engine.exportChoice(source,name:choice,to:url,source:file)
                     }
                 }
                 try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }

@@ -102,6 +102,7 @@ struct Controls: View {
                 if let speed = result.afterSpatialMetersPerSecond {
                     LabeledContent("3D drift · cm/s",value:(speed*100).formatted(.number.precision(.fractionLength(4))))
                 }
+                DerivedStoreRow(use:frame?.derived)
                 if !result.unreachableFrames.isEmpty, let frame {
                     let misses = result.unreachableFrames
                     LabeledContent("Unreachable frames",value:String(misses.count))
@@ -166,7 +167,7 @@ struct Controls: View {
             InspectorHeader("Skeleton")
             rows(["scale"])
             Picker("Up axis",selection:index("up")) { Text("Y").tag(0); Text("Z").tag(1) }.pickerStyle(.segmented)
-            RetargetInspector(document:document,report:frame?.retarget)
+            RetargetInspector(document:document,report:frame?.retarget,derived:frame?.derived)
             InspectorHeader("Mirror map")
             MirrorInspector(document:document,names:frame?.retarget?.sourceNames ?? frame?.joints ?? [])
             if let frame, frame.feet.count == 2 {
@@ -448,5 +449,25 @@ private struct MirrorInspector: View {
             }
         }
         Button("Auto-pair joints") { apply(nil); left = -1; right = -1 }.controlSize(.small)
+    }
+}
+
+/// Says whether cleaned and retargeted poses came from the store beside the saved project.
+struct DerivedStoreRow: View {
+    let use: DerivedUse?
+    var body: some View {
+        if let use {
+            LabeledContent("Prepared motion",value:studioString(Self.label(use)))
+                .font(.caption.monospacedDigit())
+                .help("Cleaned and retargeted poses are kept in a .derived folder beside the saved project and reused while the settings match.")
+        }
+    }
+
+    static func label(_ use: DerivedUse) -> String {
+        switch use {
+        case .restored: "Restored from store"
+        case .written: "Computed and stored"
+        case .unavailable: "Computed, not stored"
+        }
     }
 }

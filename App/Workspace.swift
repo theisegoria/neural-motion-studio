@@ -109,8 +109,9 @@ struct ExportList: View {
                 document.change(snapshot,undo:undo,name:studioString("Training checkpoint"))
             }
         }
+        let file = document.configuration?.fileURL
         let worker = Task.detached(priority:.userInitiated) {
-            try Engine.train(p.withoutHistory) { fraction,title,sample in
+            try Engine.train(p.withoutHistory,source:file) { fraction,title,sample in
                 try handle.check()
                 if let sample { handle.append(sample) }
                 Task { @MainActor in receive(fraction,title,sample) }

@@ -77,8 +77,13 @@ enum DerivedStore {
         var files: [File]
     }
 
+    /// Where the store of a project file lives, whether or not it exists yet.
+    static func directory(for project: URL) -> URL {
+        URL(fileURLWithPath:project.path+".derived")
+    }
+
     static func sidecar(_ project: URL) -> URL? {
-        let url = URL(fileURLWithPath:project.path+".derived")
+        let url = directory(for:project)
         var directory: ObjCBool = false
         return FileManager.default.fileExists(atPath:url.path,isDirectory:&directory) && directory.boolValue ? url : nil
     }
@@ -86,7 +91,8 @@ enum DerivedStore {
     /// Every setting that can change prepared motion takes part. Controller and
     /// training settings do not, so tuning them keeps the store current.
     static func key(_ project: Project) throws -> String {
-        var p = project
+        // Get-up tags select recovery rows after preparation. Clips and Match share one key.
+        var p = project.sourceTimeline
         p.name = ""
         p.trainingHistory = nil
         for option in ["speed","turn","interval","trajectory","blend","learned","footPosition","footVelocity",
@@ -155,13 +161,22 @@ enum DerivedStore {
         guard project.cleanFeet || project.retarget != nil else {
             throw StudioError("Nothing to derive. Enable cleanup or choose a target rig first.")
         }
-        let prepared = try Database.prepare(project)
+        return try write(project,prepared:Database.prepare(project),to:directory)
+    }
+
+    /// Store motion that was just prepared for `project`, without preparing it again.
+    @discardableResult
+    static func write(_ project: Project, prepared: Database.Prepared, to directory: URL) throws -> Index {
+        guard prepared.cleaned != nil || prepared.retargeted != nil else {
+            throw StudioError("Nothing to derive. Enable cleanup or choose a target rig first.")
+        }
         let manager = FileManager.default
         var isDirectory: ObjCBool = false
         if manager.fileExists(atPath:directory.path,isDirectory:&isDirectory) {
+            // A directory that holds only store files is a store, with or without the
+            // index an interrupted write never reached.
             let existing = try isDirectory.boolValue ? manager.contentsOfDirectory(atPath:directory.path) : []
-            guard isDirectory.boolValue, existing.allSatisfy({ owns($0) || $0 == ".DS_Store" }),
-                  existing.isEmpty || existing.contains(indexName) || existing == [".DS_Store"] else {
+            guard isDirectory.boolValue, existing.allSatisfy({ owns($0) || $0 == ".DS_Store" }) else {
                 throw StudioError("Choose a new directory, an empty one or an existing derived store.")
             }
             for file in existing where owns(file) { try manager.removeItem(at:directory.appendingPathComponent(file)) }
@@ -271,6 +286,26 @@ enum DerivedStore {
         result.cleanup = index.cleanup
         result.report = index.retarget
         return (.current,result)
+    }
+
+    /// Restore the store beside a project file when it is current. Otherwise prepare the
+    /// motion and write the store there, so the next open restores it. A store that cannot
+    /// be written never fails the preparation.
+    static func refresh(_ prepared: inout Database.Prepared, project: Project, at directory: URL,
+                        compute: (inout Database.Prepared) throws -> Void) throws {
+        if restore(&prepared,project:project,from:directory) {
+            prepared.store = .restored
+            return
+        }
+        try compute(&prepared)
+        do {
+            try write(project,prepared:prepared,to:directory)
+            prepared.store = .written
+        } catch let stop as CancellationError {
+            throw stop
+        } catch {
+            prepared.store = .unavailable
+        }
     }
 
     static func restore(_ prepared: inout Database.Prepared, project: Project, from directory: URL) -> Bool {

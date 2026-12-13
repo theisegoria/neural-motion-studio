@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct RetargetInspector: View {
     let document: StudioDocument
     let report: RetargetReport?
+    var derived: DerivedUse?
     @Environment(\.undoManager) private var undo
     @State private var importing = false
     @State private var editing = false
@@ -21,7 +22,8 @@ struct RetargetInspector: View {
             if working { ProgressView().controlSize(.mini) }
         }
         .disabled(working)
-        .fileImporter(isPresented:$importing,allowedContentTypes:[.json]) { result in
+        .help("Choose rig JSON, or a .glb or .gltf skeleton. Rest rotations are read from glTF joints.")
+        .fileImporter(isPresented:$importing,allowedContentTypes:[.json]+["glb","gltf"].compactMap { UTType(filenameExtension:$0) }) { result in
             switch result {
             case .success(let url): apply(url:url)
             case .failure(let issue): error = issue.localizedDescription
@@ -30,7 +32,7 @@ struct RetargetInspector: View {
         .sheet(isPresented:$editing) {
             VStack(alignment:.leading,spacing:12) {
                 Text("Target rig and chains").font(.headline)
-                Text("Edit local offsets in metres and chain names in JSON. The original clips stay embedded.")
+                Text("Edit local offsets in metres, chain names and reference rotations in JSON. The original clips stay embedded.")
                     .foregroundStyle(.secondary)
                 TextEditor(text:$draft).font(.body.monospaced()).disabled(working)
                 if let error { Text(studioString(error)).foregroundStyle(.red).lineLimit(3) }
@@ -53,6 +55,7 @@ struct RetargetInspector: View {
             Text("Use hand.left and hand.right tags in Clips to preserve root-relative wrist positions.")
                 .font(.caption).foregroundStyle(.secondary)
             if let report { summary(report) }
+            DerivedStoreRow(use:derived)
             Button("Remove target") {
                 var next = document.project
                 next.removeTarget()
@@ -98,6 +101,7 @@ struct RetargetInspector: View {
     private func apply(url: URL?) {
         let input = document.project
         let json = draft
+        let file = document.configuration?.fileURL
         working = true; error = nil
         Task {
             defer { working = false }
@@ -111,7 +115,7 @@ struct RetargetInspector: View {
                     } else {
                         try next.setTarget(Data(json.utf8),filename:input.targetName ?? "retarget.json")
                     }
-                    _ = try Engine.stage(next.withoutHistory,page:0,mode:0,time:0)
+                    _ = try Engine.stage(next.withoutHistory,page:0,mode:0,time:0,source:file)
                     return next
                 }.value
                 guard input == document.project else { throw StudioError("Project changed during import. Please retry.") }
