@@ -239,6 +239,23 @@
         }
       }
     },
+    "Apply Rig": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply Rig"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "リグを適用"
+          }
+        }
+      }
+    },
     "Assign a different joint to each foot.": {
       "extractionState": "manual",
       "localizations": {
@@ -269,6 +286,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "股関節、膝、足首の順に連なる各脚の先端に足を割り当ててください。"
+          }
+        }
+      }
+    },
+    "At rest": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At rest"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "初期姿勢"
           }
         }
       }
@@ -477,6 +511,23 @@
         }
       }
     },
+    "Check rig joint names, offsets and parent order. The root offset must be zero.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check rig joint names, offsets and parent order. The root offset must be zero."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "リグのジョイント名、オフセット、親の順序を確認してください。ルートのオフセットは0にしてください。"
+          }
+        }
+      }
+    },
     "Check the source and settings, or use the sample.": {
       "extractionState": "manual",
       "localizations": {
@@ -490,6 +541,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "入力ファイルと設定を確認するか、サンプルを使用してください。"
+          }
+        }
+      }
+    },
+    "Check the target leg lengths and source units.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the target leg lengths and source units."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ターゲットの脚の長さとソースの単位を確認してください。"
           }
         }
       }
@@ -1004,6 +1072,23 @@
         }
       }
     },
+    "Dropped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dropped"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "除外"
+          }
+        }
+      }
+    },
     "Each curve shows the squared prediction error per diagnostic sample.": {
       "extractionState": "manual",
       "localizations": {
@@ -1017,6 +1102,57 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "各曲線は診断用サンプルごとの予測の二乗誤差を表します。"
+          }
+        }
+      }
+    },
+    "Each leg needs a hip, knee and ankle with nonzero bone lengths.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each leg needs a hip, knee and ankle with nonzero bone lengths."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "各脚には股関節、膝、足首と、長さが0でないボーンが必要です。"
+          }
+        }
+      }
+    },
+    "Edit Rig…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Rig…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "リグを編集…"
+          }
+        }
+      }
+    },
+    "Edit local offsets in metres and chain names in JSON. The original clips stay embedded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit local offsets in metres and chain names in JSON. The original clips stay embedded."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "JSON でローカルオフセット（メートル）とチェーン名を編集します。元のクリップは保持されます。"
           }
         }
       }
@@ -1051,6 +1187,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "肘の屈曲（°）"
+          }
+        }
+      }
+    },
+    "Empty rig chain.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty rig chain."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "リグのチェーンが空です。"
           }
         }
       }
@@ -1102,6 +1255,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "%lld フレームごと"
+          }
+        }
+      }
+    },
+    "Expected a v1 rig with 7–256 uniquely named joints.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expected a v1 rig with 7–256 uniquely named joints."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "重複しない名前のジョイントを7～256個含むバージョン1のリグが必要です。"
           }
         }
       }
@@ -1701,6 +1871,23 @@
         }
       }
     },
+    "Invalid target rig name, size or SHA-256.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid target rig name, size or SHA-256."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ターゲットリグの名前、サイズ、または SHA-256 が無効です。"
+          }
+        }
+      }
+    },
     "Invalid training history or settings.": {
       "extractionState": "manual",
       "localizations": {
@@ -1905,6 +2092,23 @@
         }
       }
     },
+    "Leg scale": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leg scale"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "脚の倍率"
+          }
+        }
+      }
+    },
     "Lift": {
       "extractionState": "manual",
       "localizations": {
@@ -1918,6 +2122,57 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "離す"
+          }
+        }
+      }
+    },
+    "Limb chains must be independent.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limb chains must be independent."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "手足のチェーンはそれぞれ独立させてください。"
+          }
+        }
+      }
+    },
+    "Load Rig…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load Rig…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "リグを読み込む…"
+          }
+        }
+      }
+    },
+    "Mapped chains": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mapped chains"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "対応チェーン数"
           }
         }
       }
@@ -2262,6 +2517,23 @@
         }
       }
     },
+    "Pin tagged hands": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin tagged hands"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "タグが付いた手を固定"
+          }
+        }
+      }
+    },
     "Plant": {
       "extractionState": "manual",
       "localizations": {
@@ -2394,6 +2666,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "学習を準備中"
+          }
+        }
+      }
+    },
+    "Preserve plants": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preserve plants"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "接地を維持"
           }
         }
       }
@@ -2568,6 +2857,23 @@
         }
       }
     },
+    "Remove target": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove target"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ターゲットを削除"
+          }
+        }
+      }
+    },
     "Reset": {
       "extractionState": "manual",
       "localizations": {
@@ -2683,6 +2989,57 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "再開"
+          }
+        }
+      }
+    },
+    "Retarget": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retarget"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "リターゲット"
+          }
+        }
+      }
+    },
+    "Retargeted clip": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retargeted clip"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "リターゲット済みクリップ"
+          }
+        }
+      }
+    },
+    "Retargeting requires fixed non-root joint offsets.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retargeting requires fixed non-root joint offsets."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "リターゲットには、ルート以外のジョイントの固定オフセットが必要です。"
           }
         }
       }
@@ -3248,6 +3605,23 @@
         }
       }
     },
+    "Tagged hands require a shoulder, elbow and wrist on both rigs.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tagged hands require a shoulder, elbow and wrist on both rigs."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "手のタグを使用するには、両方のリグに肩、肘、手首が必要です。"
+          }
+        }
+      }
+    },
     "Tags": {
       "extractionState": "manual",
       "localizations": {
@@ -3261,6 +3635,74 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "タグ"
+          }
+        }
+      }
+    },
+    "Target drift · cm/s": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target drift · cm/s"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ターゲットの滑り（cm/秒）"
+          }
+        }
+      }
+    },
+    "Target rig and chains": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target rig and chains"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ターゲットリグとチェーン"
+          }
+        }
+      }
+    },
+    "Target rigs are limited to 256 KiB.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target rigs are limited to 256 KiB."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ターゲットリグの上限は256 KiBです。"
+          }
+        }
+      }
+    },
+    "The source leg chains must end at the assigned feet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The source leg chains must end at the assigned feet."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ソースの脚のチェーンは、割り当てた足で終わる必要があります。"
           }
         }
       }
@@ -3554,6 +3996,23 @@
         }
       }
     },
+    "Trim the clip for this target rig.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trim the clip for this target rig."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "このターゲットリグ用にクリップをトリミングしてください。"
+          }
+        }
+      }
+    },
     "Truncated BVH file.": {
       "extractionState": "manual",
       "localizations": {
@@ -3605,6 +4064,23 @@
         }
       }
     },
+    "Unreachable wrists": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreachable wrists"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "届かない手首の数"
+          }
+        }
+      }
+    },
     "Up axis": {
       "extractionState": "manual",
       "localizations": {
@@ -3652,6 +4128,40 @@
           "stringUnit": {
             "state": "needs_review",
             "value": ".glb または base64 バッファを埋め込んだ .gltf を使用してください。"
+          }
+        }
+      }
+    },
+    "Use aligned nonzero limb offsets on both rigs.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use aligned nonzero limb offsets on both rigs."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "両方のリグで手足のオフセットの方向を揃え、長さを0より大きくしてください。"
+          }
+        }
+      }
+    },
+    "Use hand.left and hand.right tags in Clips to preserve root-relative wrist positions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use hand.left and hand.right tags in Clips to preserve root-relative wrist positions."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "「クリップ」で hand.left と hand.right のタグを使用すると、ルートに対する手首の位置が維持されます。"
           }
         }
       }
@@ -3754,6 +4264,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "ワークスペース"
+          }
+        }
+      }
+    },
+    "Wrist p95 · cm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wrist p95 · cm"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "手首の誤差 p95（cm）"
           }
         }
       }
@@ -4145,6 +4672,74 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "届かないフレーム数"
+          }
+        }
+      }
+    },
+    "metric.targetHandP95Meters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tagged wrist p95 · m"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "手首の誤差 p95（m）"
+          }
+        }
+      }
+    },
+    "metric.targetLegScale": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target leg scale"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ターゲットの脚の倍率"
+          }
+        }
+      }
+    },
+    "metric.targetPlantSlipMetersPerSecond": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target contact drift · m/s"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ターゲットの滑り（m/秒）"
+          }
+        }
+      }
+    },
+    "metric.targetUnreachableHands": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreachable wrists"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "届かない手首の数"
           }
         }
       }

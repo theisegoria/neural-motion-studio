@@ -392,6 +392,7 @@ struct Editor: View {
             var next = source
             next.trainingHistory = nil
             next.mirrorPairs = nil; next["mirror"] = 0
+            next.removeTarget()
             next.marks = []; next.input = imported[0].bytes; next.inputName = url.lastPathComponent
             next.additionalClips = imported.count == 1 ? nil : Array(imported.dropFirst())
             next.name = url.deletingPathExtension().lastPathComponent

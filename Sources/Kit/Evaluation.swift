@@ -26,6 +26,12 @@ extension Database {
             result["sourceAfterMetersPerSecond"] = cleanup.afterMetersPerSecond
             result["sourceRootDropMeters"] = cleanup.maximumRootDropMeters
         }
+        if let retarget {
+            result["targetLegScale"] = Double(retarget.legScale)
+            result["targetPlantSlipMetersPerSecond"] = retarget.plants?.afterMetersPerSecond
+            result["targetHandP95Meters"] = retarget.handP95Meters.map(Double.init)
+            result["targetUnreachableHands"] = Double(retarget.unreachableHands)
+        }
         for path in ["database","learned"] {
             var slip = 0.0, windows = 0, position = 0.0, heading = 0.0, jump = 0.0
             var previous: Pose?

@@ -6,6 +6,7 @@ struct Database: Sendable {
     let features: [[Float]]
     let contacts: [[Float]]
     let cleanup: FootCleanupReport?
+    let retarget: RetargetReport?
     let mean: [Float]
     let invSD: [Float]
     let standardized: [[Float]]
@@ -14,14 +15,26 @@ struct Database: Sendable {
     init(project: Project) throws {
         let source = try Clip.load(project)
         let threshold = Float(project["contact"])
-        if project.cleanFeet {
-            let world = source.poses.map { $0.world(source.parents) }
-            let mask = Self.contactMask(source,world,threshold,project.marks)
-            let result = try FootCleanup.apply(source,world:world,mask:mask)
-            self.init(result.clip,threshold:threshold,mask:mask,cleanup:result.report)
-        } else {
+        guard project.cleanFeet || project.retarget != nil else {
             self.init(source,threshold:threshold,annotations:project.marks)
+            return
         }
+        let world = source.poses.map { $0.world(source.parents) }
+        let mask = Self.contactMask(source,world,threshold,project.marks)
+        var prepared = source
+        var cleanup: FootCleanupReport?
+        var report: RetargetReport?
+        if project.cleanFeet {
+            let result = try FootCleanup.apply(source,world:world,mask:mask)
+            prepared = result.clip
+            cleanup = result.report
+        }
+        if let binding = project.retarget {
+            let result = try Retarget.apply(prepared,to:binding.decode(),project:project,mask:mask)
+            prepared = result.0
+            report = result.1
+        }
+        self.init(prepared,threshold:threshold,mask:mask,cleanup:cleanup,retarget:report)
     }
 
     static func contactMask(_ clip: Clip,_ joints: [Pose],_ threshold: Float,_ annotations: [Annotation]) -> [[Float]] {
@@ -43,9 +56,10 @@ struct Database: Sendable {
         return contacts
     }
 
-    init(_ clip: Clip, threshold: Float, annotations: [Annotation] = [], mask: [[Float]]? = nil, cleanup: FootCleanupReport? = nil) {
+    init(_ clip: Clip, threshold: Float, annotations: [Annotation] = [], mask: [[Float]]? = nil, cleanup: FootCleanupReport? = nil, retarget: RetargetReport? = nil) {
         self.clip = clip
         self.cleanup = cleanup
+        self.retarget = retarget
         let joints = clip.poses.map { $0.world(clip.parents) }
         contacts = mask ?? Self.contactMask(clip,joints,threshold,annotations)
         let up = V3(0,1,0), front = V3(0,0,1)

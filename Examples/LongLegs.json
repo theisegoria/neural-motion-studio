@@ -1,0 +1,224 @@
+{
+  "chains": {
+    "leftArm": [
+      "LeftShoulder",
+      "LeftArm",
+      "LeftHand"
+    ],
+    "leftLeg": [
+      "LeftThigh",
+      "LeftShin",
+      "LeftFoot"
+    ],
+    "neck": [
+      "Neck"
+    ],
+    "rightArm": [
+      "RightShoulder",
+      "RightArm",
+      "RightHand"
+    ],
+    "rightLeg": [
+      "RightThigh",
+      "RightShin",
+      "RightFoot"
+    ],
+    "spine": [
+      "LowerSpine",
+      "MidSpine",
+      "Chest"
+    ]
+  },
+  "joints": [
+    {
+      "name": "Hips",
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "parent": -1
+    },
+    {
+      "name": "LowerSpine",
+      "parent": 0,
+      "offset": [
+        0,
+        0.12,
+        0
+      ]
+    },
+    {
+      "name": "MidSpine",
+      "parent": 1,
+      "offset": [
+        0,
+        0.13,
+        0
+      ]
+    },
+    {
+      "name": "Chest",
+      "parent": 2,
+      "offset": [
+        0,
+        0.16,
+        0
+      ]
+    },
+    {
+      "name": "Neck",
+      "offset": [
+        0,
+        0.17,
+        0
+      ],
+      "parent": 3
+    },
+    {
+      "name": "Head",
+      "offset": [
+        0,
+        0.13,
+        0
+      ],
+      "parent": 4
+    },
+    {
+      "name": "LeftThigh",
+      "offset": [
+        -0.095,
+        0,
+        0
+      ],
+      "parent": 0
+    },
+    {
+      "name": "LeftShin",
+      "offset": [
+        0.0,
+        -0.552,
+        0.0
+      ],
+      "parent": 6
+    },
+    {
+      "name": "LeftFoot",
+      "offset": [
+        0.0,
+        -0.528,
+        0.0
+      ],
+      "parent": 7
+    },
+    {
+      "name": "LeftToe",
+      "offset": [
+        0,
+        -0.045,
+        0.16
+      ],
+      "parent": 8
+    },
+    {
+      "name": "RightThigh",
+      "offset": [
+        0.095,
+        0,
+        0
+      ],
+      "parent": 0
+    },
+    {
+      "name": "RightShin",
+      "offset": [
+        0.0,
+        -0.552,
+        0.0
+      ],
+      "parent": 10
+    },
+    {
+      "name": "RightFoot",
+      "offset": [
+        0.0,
+        -0.528,
+        0.0
+      ],
+      "parent": 11
+    },
+    {
+      "name": "RightToe",
+      "offset": [
+        0,
+        -0.045,
+        0.16
+      ],
+      "parent": 12
+    },
+    {
+      "name": "LeftShoulder",
+      "offset": [
+        -0.21,
+        0,
+        0
+      ],
+      "parent": 3
+    },
+    {
+      "name": "LeftArm",
+      "offset": [
+        0.0,
+        -0.232,
+        0.0
+      ],
+      "parent": 14
+    },
+    {
+      "name": "LeftHand",
+      "offset": [
+        0.0,
+        -0.216,
+        0.0
+      ],
+      "parent": 15
+    },
+    {
+      "name": "RightShoulder",
+      "offset": [
+        0.21,
+        0,
+        0
+      ],
+      "parent": 3
+    },
+    {
+      "name": "RightArm",
+      "offset": [
+        0.0,
+        -0.232,
+        0.0
+      ],
+      "parent": 17
+    },
+    {
+      "name": "RightHand",
+      "offset": [
+        0.0,
+        -0.216,
+        0.0
+      ],
+      "parent": 18
+    },
+    {
+      "name": "Pack",
+      "parent": 3,
+      "offset": [
+        0,
+        0,
+        -0.14
+      ]
+    }
+  ],
+  "version": 1
+}

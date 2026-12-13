@@ -124,13 +124,16 @@ struct Controls: View {
             InspectorHeader("Skeleton")
             rows(["scale"])
             Picker("Up axis",selection:index("up")) { Text("Y").tag(0); Text("Z").tag(1) }.pickerStyle(.segmented)
+            RetargetInspector(document:document,report:frame?.retarget)
             InspectorHeader("Mirror map")
-            MirrorInspector(document:document,names:frame?.joints ?? [])
+            MirrorInspector(document:document,names:frame?.retarget?.sourceNames ?? frame?.joints ?? [])
             if let frame, frame.feet.count == 2 {
+                let sourceFeet = frame.retarget?.sourceFeet ?? frame.feet
+                let sourceNames = frame.retarget?.sourceNames ?? frame.joints
                 InspectorHeader("Foot joints")
                 ForEach(0..<2,id:\.self) { i in
-                    Picker(LocalizedStringKey(i == 0 ? "Left foot":"Right foot"),selection:index(i == 0 ? "leftFoot":"rightFoot",initial:frame.feet[i])) {
-                        ForEach(Array(frame.joints.enumerated()),id:\.offset) { j,name in Text(name).tag(j) }
+                    Picker(LocalizedStringKey(i == 0 ? "Left foot":"Right foot"),selection:index(i == 0 ? "leftFoot":"rightFoot",initial:sourceFeet[i])) {
+                        ForEach(Array(sourceNames.enumerated()),id:\.offset) { j,name in Text(name).tag(j) }
                     }
                 }
                 InspectorHeader("Validation")

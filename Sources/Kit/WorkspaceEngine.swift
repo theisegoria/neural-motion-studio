@@ -121,7 +121,8 @@ extension Engine {
         var meshes = [Mesh](), titles = [String]()
         if !isMatch || mode != 1 {
             meshes.append(geometry(classical.0))
-            titles.append(isMatch ? "Classical controller" : (page == 0 ? "Skeleton" : (p.cleanFeet ? "Cleaned clip" : "Source clip")))
+            let clipTitle = db.retarget != nil ? "Retargeted clip" : (p.cleanFeet ? "Cleaned clip" : "Source clip")
+            titles.append(isMatch ? "Classical controller" : (page == 0 ? "Skeleton" : clipTitle))
         }
         if let model {
             meshes.append(geometry(db.match(frame:f,project:p,model:model).0))
@@ -129,6 +130,6 @@ extension Engine {
         }
         return StageFrame(panes:meshes,titles:titles,curves:db.contacts,labels:["L contact","R contact"],
                           duration:Double(n)/60,count:n,current:current,clip:file,joints:source.names,
-                          feet:source.feet,cuts:source.segments,cleanup:db.cleanup,metrics:[("Features","27"),("Rate","60 Hz")])
+                          feet:source.feet,cuts:source.segments,cleanup:db.cleanup,retarget:db.retarget,metrics:[("Features","27"),("Rate","60 Hz")])
     }
 }

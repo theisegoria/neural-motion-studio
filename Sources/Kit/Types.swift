@@ -30,6 +30,7 @@ public struct Project: Codable, Sendable, Equatable {
     public var values: [String: Double]
     public var input: Data?
     public var inputName: String?
+    var retarget: RetargetBinding?
     public var trainingHistory: [TrainingRecord]?
     public var mirrorPairs: [MirrorPair]?
     public var annotations: [Annotation]?
@@ -69,6 +70,7 @@ public struct Project: Codable, Sendable, Equatable {
         for control in Engine.controls where !control.range.contains(project[control.key]) {
             throw StudioError("Out of range: \(control.title)")
         }
+        _ = try project.retarget?.decode()
         return project
     }
 

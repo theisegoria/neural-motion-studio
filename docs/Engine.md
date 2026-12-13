@@ -129,3 +129,42 @@ A local Swift test run used two independent analytic strides with seeded 1–5 c
 | 18 frames per step | 8.118 | 0.000538 | 0.74 cm | 0.322° |
 
 Across these fixtures the largest bone-length error was below 0.000001 m. Applying the same operation to the clean reference moved no joint by more than 0.001 mm. The separate turning demo measured 56.643 to 0.558 cm/s over 140 pairs, with 17 unreachable frames and the full 3 cm descent. That demo exceeds the 0.5 cm/s target. Captured motion, edited contact quality and visual smoothness on production rigs still require review.
+
+## Retarget a clip
+
+Open the sample, choose **Import → Load Rig** and select [LongLegs.json](../Examples/LongLegs.json). The 19-joint source drives a 21-joint rig with 20% longer legs, 20% shorter arm segments, three spine joints and an unmapped pack. **Edit Rig** lets you revise the target JSON or start from the current source skeleton. **Apply Rig** validates the change before replacing the preview. **Remove target** and Undo both preserve the original clips. The foot and mirror pickers refer to source joints.
+
+```sh
+swift build -j 3
+cli="$(swift build --show-bin-path)/neural-motion"
+mkdir -p build
+"$cli" rig Examples/Sample.nmotionproject --out build/SourceRig.json
+"$cli" retarget Examples/Sample.nmotionproject Examples/LongLegs.json --out build/Long.nmotionproject
+"$cli" match build/Long.nmotionproject --frame 64
+"$cli" evaluate build/Long.nmotionproject
+"$cli" features build/Long.nmotionproject --out build/Long.nmotion
+"$cli" cloth build/Long.nmotionproject --out build/LongPoses
+```
+
+The **rig** command extracts the source hierarchy and first-frame joint offsets. To transfer motion to another supported character, import a clip of that character in a separate project and extract its rig. **retarget** prints a JSON report with the scale, chain names, dropped source joints, target joints held at rest and constraint residuals. Its output is a separate project. The version 1 project embeds the target filename, bytes and SHA-256 in an optional `retarget` field. The input file can move after import. Older readers ignore this field and play the original rig. Reopening in the current app checks the embedded hash. Runtime exports keep their existing NMOT version and use the target joint order.
+
+### Chain mapping
+
+The standalone JSON uses `version` 1. Supply 7–256 uniquely named `joints` in parent-first order. Each record has a `name`, zero-based `parent` and local XYZ `offset` in metres. Joint zero has parent −1 and zero offset. The maximum file size is 256 KiB. Use a common local rotation basis and fixed non-root translations. The transfer rejects non-root offset changes over 0.1 mm and equal-count limb directions whose normalised dot product falls below 0.95. Bake any bind-axis changes into the source first.
+
+- Each entry of `chains` maps a role to a connected sequence of joint names, proximal first. A joint may occur in only one chain. Both `leftLeg` and `rightLeg` require a hip, knee and ankle. The source leg endpoints are the assigned feet. The importer also looks for spine, chest, neck, hands, wrists and named fingers. Review these guesses for unusual rigs.
+- To override source detection, add a `sourceChains` dictionary using the same roles and the source names. An empty list removes an optional detected role. Unassigned joints can still map by exact name. Missing source chains leave the corresponding target joints at identity rotation. The report lists both dropped and resting joints.
+- Equal-count chains copy local rotations in order. For differing counts, interpolate the cumulative quaternion product at normalised rest distances and take consecutive differences. This keeps the final bend, including twist. Mean leg length determines the root translation scale. The supported ratio is 0.1–10. Clip boundaries and the 60 Hz frame clock stay unchanged.
+- Mirroring, trimming, contact edits and optional source cleanup precede transfer. **Preserve plants** applies the existing two-bone correction to the target with the original contact intervals. Append `--no-plants` to the retarget command to inspect the direct result. **Pin tagged hands** or `--pin-hands` uses `hand.left` and `hand.right` ranges from Clips. Each arm must have shoulder, elbow and wrist joints. The solver aims for the source wrist position relative to the root, clamps to reach and reports misses above 0.1 mm. It applies constraints only within tagged frames. Abrupt tags can cause visible transitions.
+
+### Retargeting checks
+
+The analytic test synthesises a source and each comparison rig independently using the same stride seed and phase, 192 frames, eight planted intervals and 184 adjacent pairs. It compares planted positions, horizontal drift and root-relative wrist positions against the generated target. This deliberately simple motion shares local axes, equal-length spine sections and a fixed contact schedule. The small errors reflect that construction. All three runs retained the same cadence.
+
+| Target spine count | Leg scale | Arm scale | Maximum planted error (m) | Drift (m/s) | Wrist p95 (m) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 | 1.2 | 1.2 | 8.00e−7 | 6.67e−6 | 1.19e−7 |
+| 3 | 1.2 | 0.8 | 8.00e−7 | 6.67e−6 | 2.68e−7 |
+| 5 | 1.0 | 0.8 | 5.62e−7 | 4.40e−6 | 0 |
+
+On the turning sample, the supplied target reduced drift from 68.05 to 1.10 cm/s across 140 pairs. The 3 cm descent cap left 25 unreachable frames. This exceeds the proposed 0.5 cm/s threshold. Inspect those frames before using the result. The test suite also checks identity transfer without IK, three-to-five arc interpolation, missing fingers, mirroring, unreachable wrists, malformed maps, integrity checks and motion matching. Capture data with different bind orientations and complex branching needs separate validation.

@@ -150,6 +150,11 @@ enum FootCleanup {
         pose.q[leg.foot] = knee.inverse*world.q[leg.foot]
     }
 
+    static func reach(_ clip: Clip,joint: Int,goal: V3,pose: inout Pose) throws {
+        let world = pose.world(clip.parents)
+        try solve(Leg(clip,joint),clip.parents,world,goal-world.t[joint],&pose)
+    }
+
     static func apply(_ source: Clip, world: [Pose], mask: [[Float]]) throws -> (clip: Clip, report: FootCleanupReport) {
         let legs = try source.feet.map { try Leg(source,$0) }
         guard Set(legs.flatMap { [$0.hip,$0.knee,$0.foot] }).count == 6 else {

@@ -36,6 +36,8 @@ public enum Engine {
     import clip.bvh|clip.glb|clip.gltf [additional-clips ...] --out scene.nmotionproject
     mirror project --out reflected.nmotionproject
     clean project --out cleaned.nmotionproject
+    rig project --out rig.json
+    retarget project rig.json --out adapted.nmotionproject [--no-plants] [--pin-hands]
     features project --out clip.nmotiondb
     match project [--frame N]
     train project --out clip.nmotion
@@ -108,6 +110,40 @@ public enum Engine {
             return "Imported \(clip.poses.count) frames at 60 Hz."
         }
         let p = try Project.read(Data(contentsOf: source))
+        if arguments[0] == "rig" {
+            let rig = try RetargetRig(Clip.load(p))
+            _ = try rig.resolved()
+            let destination = try out()
+            guard destination.standardizedFileURL != source.standardizedFileURL else { throw StudioError(help) }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys,.prettyPrinted]
+            try encoder.encode(rig).write(to:destination,options:.atomic)
+            return "Wrote a neutral rig with \(rig.joints.count) joints."
+        }
+        if arguments[0] == "retarget" {
+            guard arguments.count >= 5, arguments[3] == "--out" else { throw StudioError(help) }
+            let rig = URL(fileURLWithPath:arguments[2])
+            let output = URL(fileURLWithPath:arguments[4])
+            guard ![source.standardizedFileURL,rig.standardizedFileURL].contains(output.standardizedFileURL) else {
+                throw StudioError("Choose a separate output project.")
+            }
+            var next = p
+            try next.setTarget(Data(contentsOf:rig,options:.mappedIfSafe),filename:rig.lastPathComponent)
+            for flag in arguments.dropFirst(5) {
+                switch flag {
+                case "--no-plants": next.preservePlants = false
+                case "--pin-hands": next["retargetHands"] = 1
+                default: throw StudioError(help)
+                }
+            }
+            let (db,_) = try cache.read(next,train:false)
+            guard let report = db.retarget else { throw StudioError("Missing retarget report.") }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys,.prettyPrinted]
+            let json = try encoder.encode(report)
+            try next.encoded().write(to:output,options:.atomic)
+            return String(decoding:json,as:UTF8.self)
+        }
         if arguments[0] == "clean" {
             let destination = try out()
             guard destination.standardizedFileURL != source.standardizedFileURL else {

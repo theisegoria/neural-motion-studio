@@ -94,6 +94,12 @@ struct Clip: Sendable {
         feet = [a, b == a ? candidates.first { $0 != a }! : b]
     }
 
+    func assigningFeet(_ joints: [Int]) -> Clip {
+        var copy = self
+        copy.feet = joints
+        return copy
+    }
+
     func replacingPoses(_ replacement: [Pose]) throws -> Clip {
         var copy = try Clip(names:names,parents:parents,poses:replacement,segments:segments)
         copy.feet = feet
