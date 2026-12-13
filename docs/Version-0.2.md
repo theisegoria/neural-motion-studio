@@ -20,7 +20,7 @@ For each interval, project the contact-weighted mean foot position onto the infe
 
 ### 0.2-P0-2 · Retargeting between rigs
 
-**Source progress.** [Aligned-rig transfer](Engine.md#retarget-a-clip) now covers named chains, root scaling, plant correction and tagged wrists. The project embeds the mapping and target hash. The independent gait fixture passes the proposed bounds. The turning demo exceeds the drift goal, and bind-axis conversion and a persistent derived cache remain open.
+**Source progress.** [Aligned-rig transfer](Engine.md#retarget-a-clip) now covers named chains, root scaling, plant correction and tagged wrists. The project embeds the mapping and target hash. The independent gait fixture passes the proposed bounds. The turning demo also meets the proposed drift goal with the [reach-aware stance fit](Engine.md#source-foot-cleanup). The [runtime comparison](Engine.md#controller-foot-locks) reports remaining pose and height changes. Bind-axis conversion and a persistent derived cache remain open.
 
 Establish an identity and uniform-scale retarget baseline before generalising the importer. Detect editable spine, neck, arm, leg and finger chains in Import. Interpolate rotations by spherical interpolation at normalised rest-chain arc lengths, preserving total bend. Scale root travel and stride length by the leg-length ratio. Preserve timing, reapply the P0-1 plant constraints and optionally pin tagged hand contacts in root space. List dropped chains and leave unmapped target joints at rest. Save mapping, options, target-relative path and SHA-256 in `retarget.json`. Cache the result as another derived clip.
 

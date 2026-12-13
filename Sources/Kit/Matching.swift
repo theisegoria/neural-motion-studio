@@ -6,7 +6,9 @@ struct Database: Sendable {
     let features: [[Float]]
     let contacts: [[Float]]
     let contactStarts: [[Int]]
+    let landings: [[SIMD3<Float>]]
     let parentWords: [UInt32]
+    let fixedOffsets: [Float]
     let cleanup: FootCleanupReport?
     let retarget: RetargetReport?
     let mean: [Float]
@@ -71,7 +73,13 @@ struct Database: Sendable {
         let joints = clip.poses.map { $0.world(clip.parents) }
         contacts = mask ?? Self.contactMask(clip,joints,threshold,annotations)
         contactStarts = Self.contactStarts(contacts,clip)
+        landings = Self.landings(contacts,clip,joints)
         parentWords = clip.parents.map { UInt32($0+1) }
+        let bind = clip.poses[0].t
+        let rigid = clip.poses.allSatisfy { pose in
+            bind.indices.dropFirst().allSatisfy { simd_distance_squared(pose.t[$0],bind[$0]) <= 1e-12 }
+        }
+        fixedOffsets = rigid ? bind.flatMap { [$0.x,$0.y,$0.z] }:[]
         let up = V3(0,1,0), front = V3(0,0,1)
         let headings = joints.map {
             let v = $0.q[0].act(front)

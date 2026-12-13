@@ -119,7 +119,9 @@ The command writes a separate project and prints the measured contact speed, int
 
 The project keeps the original input bytes. The only new setting is optional `values.cleanFeet` equal to 1. Earlier readers ignore it and display uncorrected motion. Disabling the toggle removes the setting. No new project or NMOT version is required. The app recalculates the derived poses after trim, mirroring, foot assignment and contact edits. The viewport, feature extraction, training, evaluation and pose exports use those poses. The operation journal and persistent derived arrays remain future work.
 
-Each contiguous plant uses its mean horizontal position and lowest ankle height as the support plane. A two-bone solve preserves local bone offsets and ankle orientation. Corrections ease through up to six neighbouring swing frames. The shared root may descend by up to 3 cm with a critically damped release on either side. When a foot cannot reach its target, the limb reaches towards it without stretching. Clip boundaries stop the smoothing and the speed calculation.
+Each contiguous plant uses one fixed XYZ target. Its XZ coordinates are the contact mean. The lowest sampled ankle centre is the initial support height. An ankle centre sits above the sole and its lowest observed height can make the opposite end of a rolling stance unreachable. At the fixed XZ, the reach sphere of each leg supplies a minimum height for a 3 cm hip descent. Take the highest of these lower bounds across the stance, never raising the target beyond the measured mean ankle height. This gives the smallest constant adjustment within that interval. The inspector and `maximumSupportAdjustmentMeters` expose the rise above the low sample. This estimate does not establish the physical floor. A truly unreachable stance stays flagged.
+
+`afterSpatialMetersPerSecond` includes vertical motion and `maximumPlantResidualMeters` is the largest three-dimensional miss from the fitted anchor. A two-bone solve preserves local bone offsets and ankle orientation. Corrections ease through up to six neighbouring swing frames. The shared root may descend by up to 3 cm with a critically damped release on either side. When a foot cannot reach its target, the limb reaches towards it without stretching. Clip boundaries stop the smoothing and the speed calculation.
 
 ### Fixture results
 
@@ -130,7 +132,7 @@ A local Swift test run used two independent analytic strides with seeded 1–5 c
 | 30 frames per step | 4.759 | 0.000627 | 1.47 cm | 0.158° |
 | 18 frames per step | 8.118 | 0.000538 | 0.74 cm | 0.322° |
 
-Across these fixtures the largest bone-length error was below 0.000001 m. Applying the same operation to the clean reference moved no joint by more than 0.001 mm. The separate turning demo measured 56.643 to 0.558 cm/s over 140 pairs, with 17 unreachable frames and the full 3 cm descent. That demo exceeds the 0.5 cm/s target. Captured motion, edited contact quality and visual smoothness on production rigs still require review.
+Across these fixtures the largest bone-length error was below 0.000001 m. Applying the same operation to the clean reference moved no joint by more than 0.001 mm. On the separate turning sample the previous lowest-height fit left 17 unresolved frames and 0.558 cm/s of horizontal drift. The reach-aware fit reduced 56.643 cm/s to 0.00131 cm/s horizontally and 0.00189 cm/s in 3D. It retained all 140 adjacent pairs, used up to 3 cm of hip descent and raised the estimated ankle centre by up to 13.10 mm. No frame missed its adjusted target by more than 0.1 mm. Captured motion, edited contact quality and visual smoothness on production rigs still require review.
 
 ## Retarget a clip
 
@@ -169,7 +171,7 @@ The analytic test synthesises a source and each comparison rig independently usi
 | 3 | 1.2 | 0.8 | 8.00e−7 | 6.67e−6 | 2.68e−7 |
 | 5 | 1.0 | 0.8 | 5.62e−7 | 4.40e−6 | 0 |
 
-On the turning sample, the supplied target reduced drift from 68.05 to 1.10 cm/s across 140 pairs. The 3 cm descent cap left 25 unreachable frames. This exceeds the proposed 0.5 cm/s threshold. Inspect those frames before using the result. The test suite also checks identity transfer without IK, three-to-five arc interpolation, missing fingers, mirroring, unreachable wrists, malformed maps, integrity checks and motion matching. Capture data with different bind orientations and complex branching needs separate validation.
+On the turning sample, direct transfer to LongLegs previously left 25 unresolved frames at 1.10 cm/s. The revised fit reduced 68.05 cm/s to 0.00159 cm/s horizontally and 0.00229 cm/s in 3D. It retained all 140 pairs with no unresolved frames, up to 3 cm descent and a maximum 21.36 mm change in the estimated support height. This last value measures the change from one low sample. It is separate from the comparison against the independently generated target above. The test suite also checks identity transfer without IK, three-to-five arc interpolation, missing fingers, mirroring, unreachable wrists, malformed maps, integrity checks and motion matching. Capture data with different bind orientations and complex branching needs separate validation.
 
 ## Controller foot locks
 
@@ -194,49 +196,46 @@ For temporary comparison, append `--lock-feet` to a `match` or `evaluate` comman
 
 ### Host integration
 
-Include [nmotion_plants.h](../Runtime/nmotion_plants.h) alongside [nmotion_controller.h](../Runtime/nmotion_controller.h). Pass two disjoint hip–knee–ankle chains by their ankle indices in the exported rig. The host supplies the current left and right contact flags, actual movement since the previous tick in the previous facing frame (metres along X and Z), and yaw change (radians about +Y). Use one zero-initialized pair of states per character and reset both on cuts, teleports, rig changes or disabling the correction.
+Include [nmotion_plants.h](../Runtime/nmotion_plants.h) and keep a zero-initialised `nmotion_controller` and `nmotion_support` per character. Reset both on cuts, teleports, a rig change or disabling this effect. The paired helper advances the normal matcher, then solves on a separate drawing buffer. The actor's own pose, search results and network state stay independent.
 
 ```c
-#include "nmotion_controller.h"
 #include "nmotion_plants.h"
 
-/* Call after a successful nmotion_tick. The destination holds 7 * model->joints floats. */
-int apply_plants(const nmotion *model, const nmotion_controller *actor,
-                 nmotion_plant feet[2], const int ankle[2], const int contact[2],
-                 float dx, float dz, float yaw, float *draw_pose) {
-    memcpy(draw_pose, actor->pose, 7 * model->joints * sizeof(float));
-    int limited = 0;
-    for (int i = 0; i < 2; ++i) {
-        int status = nmotion_plant_step(model, &feet[i], draw_pose, ankle[i],
-                                        contact[i], dx, dz, yaw, 1);
-        if (!status) return 0;
-        limited |= status == 2;
-    }
-    return limited ? 2 : 1;
+int draw_supported(const nmotion *m, nmotion_controller *actor, nmotion_support *support,
+                   const float query[27], int left, int right, unsigned contacts,
+                   float dx, float dz, float yaw, float max_drop,
+                   const nmotion_landing cue[2], const float *bind_xyz,
+                   float *drawing, size_t capacity) {
+    return nmotion_tick_supported(m, actor, support, query, 0.9f, 10, 2.5f,
+        left, right, contacts, dx, dz, yaw, max_drop, cue,
+        bind_xyz, bind_xyz ? 3u*m->joints : 0u, drawing, capacity);
 }
 ```
 
-Keep the controller's own pose untouched to avoid feeding the correction back into transitions. On invalid input (0), discard the output and reset both states. A limited solve (2) still produces a pose. Normal success returns 1. The app and CLI compile this same C99 solver. Random seeking reconstructs the onset and final held poses under the current constant steering request. A game with changing steering should advance one tick at a time.
-
-At touchdown the post-process records the ankle position and knee bend direction. Each held tick transforms that anchor into the current root frame, limits the requested pull to a quarter of the leg length and clamps to two-bone reach. It rotates the thigh and shin, then compensates at the ankle to retain its original orientation. Bone translations and the root stay unchanged. Near full extension the knee prefers forward (+Z). The last hip and knee rotation offsets ease to identity over eight ticks after lift. A fresh contact restarts immediately.
+- Call at 60 Hz. Use two separate hip–knee–ankle chains with forward-bending knees and pass the ankle indices. Capacity is in floats, at least seven per joint. Supply actual XZ travel in the previous facing frame, yaw about +Y in radians, and contact bits 1 for left and 2 for right. A zero result means discard the drawing and reset both states. One means success. Two means inspect the limited-foot bitmask in `support->limited`.
+- A landing cue sets ankle-centre height above the current host origin, a weight from zero to one, and the horizontal advance in metres from the corresponding hip along current X and Z. The app fits the mean observed contact height and places each ankle halfway along the expected host displacement over its stance. It ramps the cue over the preceding six available swing ticks. After touchdown, actual host translation and yaw drive the fixed anchor. Supply NULL instead of the two cues to capture the current ankle position on contact.
+- On rigid rigs the learned decoder can distort nominally fixed offsets. Supply three Float32 values per joint from the host bind translations in model order. The optional bind pass estimates common scale by least squares over the nonroot offsets, removes it from root height and restores the original offsets. It refuses a scale outside 0.5–1.5. Omit it for animated bone translations. The app uses it only for learned matching when all nonroot offsets remain constant within 0.001 mm.
+- The feet share a single reach calculation. An elastic transition over the final 2.5% of leg reach avoids a sharp change of knee angle at full extension. Near extension the knee pole stays on the +Z side. The solver retains the last six feasible heights for a smooth causal release. Both ankle orientation and position follow the planted world frame. Local corrections ease away over eight ticks after lift. An ankle pull greater than half the leg length or residual reach error over 0.1 mm returns a limited result.
+- The caller selects a maximum descent in metres. The preview allows up to 20% of the shorter leg after rebinding. This runtime allowance is independent of the 3 cm source-edit limit. `SupportDescentMeters` measures the solve alone. `LockedRootDropMeters` includes the effect of restoring the rigid skeleton. A smaller budget can leave visible drift. Capture the final drawing pose for [handoff](HANDOFF.md).
+- For direct control use `nmotion_support_bind` and `nmotion_support_step` on a copy of the pose. The original single-leg `nmotion_plant_step` remains available with its quarter-leg pull limit, fixed root and original ankle orientation. It cannot coordinate support between two feet. Random-access preview seeds the stance from its onset and warms up at most 22 prior ticks under the current constant steering request.
 
 ### Release measurements
 
-These generated clips each cover 360 frames at 60 Hz with 1.2 m/s forward travel and 28°/s turning. Both paths use the 140 consecutive ankle contact pairs from the source timeline as an explicit host gait schedule, including any hand-edited ranges. This tests how well the solver follows known events. It does not measure contact prediction. Ordinary learned locomotion has no contact events of its own. The optional recovery database stores separate get-up contacts.
+Run `./script/check_plants.sh` or pass the path to an existing Release CLI. The command keeps source, retarget and controller reports, an eight-row comparison and model checksums under a new `build/validation` folder. It checks that toggling controller plants leaves both kinds of model byte-identical. It also checks horizontal and 3D drift, limited solves, pair counts and maximum step changes. The usual CPU benchmark retains its original uncorrected measurements.
 
-Slip is mean horizontal speed after applying the host displacement and yaw. Peak step is the largest root-relative joint displacement across **all** adjacent frames in one clip. Peak change compares corresponding joints before and after the post-process on the same frame. Limited counts individual held ankle frames that hit the pull cap or exceeded reach by more than 0.1 mm.
+Each controller followed the same 360-frame request at 1.2 m/s and 28°/s. The 140 adjacent ankle contact pairs come from the source timeline. Each raw baseline uses the same path as its corrected counterpart. The Swift sampler supports five independent feature weights. The portable C controller uses one trajectory weight and a streaming transition history. LongLegs uses the cleaned source and the 21-joint transfer. No contact classifications were removed. The two controllers do not predict the gait schedule.
 
-| Fixture and controller | Slip before → after (m/s) | Peak step before → after (m) | Peak change (m) | Limited |
-| --- | ---: | ---: | ---: | ---: |
-| Switchback · Swift database | 0.48391 → 0.00231 | 0.06839 → 0.07518 | 0.15095 | 10 |
-| Switchback · Swift learned | 1.08267 → 0.02420 | 0.12010 → 0.11803 | 0.19957 | 32 |
-| Switchback · C database | 0.55322 → 0.00073 | 0.05450 → 0.06191 | 0.16024 | 3 |
-| Switchback · C learned | 1.09133 → 0.01707 | 0.08890 → 0.08890 | 0.19723 | 25 |
-| LongLegs · Swift database | 0.40135 → 0.00665 | 0.10938 → 0.10879 | 0.27364 | 29 |
-| LongLegs · Swift learned | 1.77829 → 0.15970 | 0.23169 → 0.23169 | 0.38583 | 84 |
-| LongLegs · C database | 0.40074 → 0.00126 | 0.08166 → 0.08808 | 0.25230 | 2 |
-| LongLegs · C learned | 1.54746 → 0.07353 | 0.19752 → 0.19752 | 0.37267 | 74 |
+| Fixture and controller | Horizontal speed before → after (m/s) | 3D speed after (m/s) | Peak joint step before → after (m) | Largest root drop (m) | Peak knee change before → after |
+|---|---:|---:|---:|---:|---:|
+| Switchback · Swift database | 0.483914 → 0.000002 | 0.000008 | 0.0684 → 0.0761 | 0.0393 | 8.74° → 9.13° |
+| Switchback · Swift learned | 1.082668 → 0.000002 | 0.000009 | 0.1201 → 0.1167 | 0.0394 | 19.31° → 14.33° |
+| Switchback · C database | 0.553224 → 0.000001 | 0.000007 | 0.0545 → 0.0684 | 0.0372 | 7.20° → 8.69° |
+| Switchback · C learned | 1.091326 → 0.000002 | 0.000007 | 0.0889 → 0.0868 | 0.0362 | 15.77° → 12.12° |
+| LongLegs · Swift database | 0.398999 → 0.000002 | 0.000011 | 0.1088 → 0.1094 | 0.0701 | 12.49° → 11.36° |
+| LongLegs · Swift learned | 1.680041 → 0.000002 | 0.000010 | 0.2009 → 0.1994 | 0.1147 | 23.12° → 23.12° |
+| LongLegs · C database | 0.417468 → 0.000002 | 0.000010 | 0.0795 → 0.0883 | 0.0685 | 11.18° → 8.99° |
+| LongLegs · C learned | 1.588877 → 0.000002 | 0.000010 | 0.1717 → 0.1756 | 0.1068 | 22.11° → 21.59° |
 
-The C rows run `nmotion_tick` on the packed database and networks. Its streaming blend retains a previous pose and uses one trajectory weight. Swift advances the previous selection and supports separate feature weights. The two raw controllers therefore produce different motion. Feeding the same poses to the streaming and seek versions of the plant solver gave a maximum joint difference below 0.001 mm on the 120-frame negative-turn test.
+These runs had no limited solves. The largest increase in peak step was 13.94 mm. A learned LongLegs joint moved up to **0.425 m** relative to the uncorrected pose and the root descended by up to **0.115 m**. Inspect leg placement and swing motion before using large corrections. Low drift alone does not certify natural motion, contact prediction, floor accuracy or production readiness.
 
-The larger learned corrections can visibly alter knee motion, particularly through release. The maximum step grew by up to 7.41 mm on the database paths. LongLegs learned playback still drifts, and the ankle may start above or below the floor. There is no terrain query, physical support or velocity-continuity guarantee. Review the edited contact schedule and pose changes on each production rig.
+The [independent tests](../Tests/KitTests/PlantSupportTests.swift) integrate steering in fixed world coordinates across 0.8×, 1.0× and 1.2× leg lengths and include both ankle and toe markers. They cover 15°, 28° and −37° per second turns. Across the six real streaming runs the mean speed of each marker was below 0.000012 m/s and peak bone-length error was below 0.000001 m. Additional tests exercise simultaneous support during varying translation and yaw, long seeking, a deliberately impossible target, eight-tick release, an unmodified raw controller and disabled export equivalence.

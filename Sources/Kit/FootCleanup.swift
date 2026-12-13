@@ -14,6 +14,9 @@ public struct FootCleanupReport: Codable, Sendable {
     public let contactPairs: Int
     public let beforeMetersPerSecond: Double?
     public let afterMetersPerSecond: Double?
+    public let afterSpatialMetersPerSecond: Double?
+    public let maximumSupportAdjustmentMeters: Double
+    public let maximumPlantResidualMeters: Double
     public let maximumRootDropMeters: Double
     public let unreachableFrames: [Int]
 }
@@ -36,7 +39,9 @@ enum FootCleanup {
 
     /// Each binary plant contributes one unit of weight. Average relative to the first point
     /// to avoid losing precision when the capture origin is far from the character.
-    private static func offsets(_ points: [V3],_ mask: [Float],_ clip: Clip) -> ([V3],Int) {
+    private static func offsets(_ world: [Pose],_ leg: Leg,_ mask: [Float],_ clip: Clip) -> ([V3],Int,Float) {
+        let points = world.map { $0.t[leg.foot] }
+        var adjustment: Float = 0
         var result = Array(repeating:V3.zero,count:points.count)
         var intervals = 0
         var start = 0
@@ -54,8 +59,21 @@ enum FootCleanup {
                 }
                 intervals += 1
                 var target = points[first] + delta / Float(i-first)
-                // Infer a separate support plane for each plant, including steps and stairs.
-                target.y = ground
+                // A joint centre is above the sole. A single low observation can
+                // put the rest of the stance out of reach. Intersect the per-frame
+                // reach spheres at the fixed mean XZ, allowing the hip descent.
+                // Never raise a plant above its least-squares ankle height.
+                let averageY = target.y
+                var feasible = ground
+                for f in first..<i {
+                    let p = world[f].t
+                    let length = simd_distance(p[leg.hip],p[leg.knee]) + simd_distance(p[leg.knee],p[leg.foot])
+                    let d = p[leg.hip]-target
+                    let vertical = sqrt(max(0,length*length-d.x*d.x-d.z*d.z))
+                    feasible = max(feasible,p[leg.hip].y-dropLimit-vertical)
+                }
+                target.y = min(averageY,feasible)
+                adjustment = max(adjustment,target.y-ground)
                 for f in first..<i { result[f] = target-points[f] }
             }
             // Ease the boundary offsets through adjacent swing frames. If a gap is short,
@@ -77,7 +95,7 @@ enum FootCleanup {
             }
             start = end
         }
-        return (result,intervals)
+        return (result,intervals,adjustment)
     }
 
     /// Minimum hip descent from the horizontal projection of the reach sphere.
@@ -161,14 +179,16 @@ enum FootCleanup {
             throw StudioError("Choose separate left and right leg chains.")
         }
         var changes = [[V3]](), intervals = 0
-        for (side,j) in source.feet.enumerated() {
-            let (offset,count) = offsets(world.map { $0.t[j] },mask[side],source)
+        var adjustment: Float = 0, residual: Float = 0
+        for (side,leg) in legs.enumerated() {
+            let (offset,count,rise) = offsets(world,leg,mask[side],source)
             changes.append(offset)
             intervals += count
+            adjustment = max(adjustment,rise)
         }
         let drop = try drops(source,legs,world,changes,mask)
         var output = source.poses
-        var before = 0.0, after = 0.0, pairs = 0, missed = [Int]()
+        var before = 0.0, after = 0.0, spatial = 0.0, pairs = 0, missed = [Int]()
         var previous = world[0]
         for f in world.indices {
             if f.isMultiple(of:64) { try Task.checkCancellation() }
@@ -182,12 +202,15 @@ enum FootCleanup {
             var unresolved = false
             for (side,j) in source.feet.enumerated() where mask[side][f] > 0 {
                 let target = world[f].t[j] + changes[side][f]
-                if simd_distance(corrected.t[j],target) > 0.0001 { unresolved = true }
+                let error = simd_distance(corrected.t[j],target)
+                residual = max(residual,error)
+                if error > 0.0001 { unresolved = true }
                 guard f > source.starts[f], mask[side][f-1] > 0 else { continue }
                 let original = world[f].t[j]-world[f-1].t[j]
                 let adjusted = corrected.t[j]-previous.t[j]
                 before += Double(hypot(original.x,original.z))*60
                 after += Double(hypot(adjusted.x,adjusted.z))*60
+                spatial += Double(simd_length(adjusted))*60
                 pairs += 1
             }
             if unresolved { missed.append(f) }
@@ -196,6 +219,8 @@ enum FootCleanup {
         let report = FootCleanupReport(intervals:intervals,contactPairs:pairs,
             beforeMetersPerSecond:pairs == 0 ? nil : before / Double(pairs),
             afterMetersPerSecond:pairs == 0 ? nil : after / Double(pairs),
+            afterSpatialMetersPerSecond:pairs == 0 ? nil : spatial / Double(pairs),
+            maximumSupportAdjustmentMeters:Double(adjustment),maximumPlantResidualMeters:Double(residual),
             maximumRootDropMeters:Double(drop.max() ?? 0),unreachableFrames:missed)
         return (try source.replacingPoses(output),report)
     }

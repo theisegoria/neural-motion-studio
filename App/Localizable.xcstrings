@@ -1,6 +1,10 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Times each step from Clips. Both feet share a hip correction. Train to compare drift and pose changes.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Times each step from Clips. Both feet share a hip correction. Train to compare drift and pose changes."}},"ja":{"stringUnit":{"state":"needs_review","value":"「クリップ」の接地タイミングを使い、両足に合わせて腰の位置を補正します。トレーニングでずれと姿勢の変化を比較できます。"}}}},
+    "3D drift · cm/s": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"3D drift · cm/s"}},"ja":{"stringUnit":{"state":"needs_review","value":"3D のずれ · cm/s"}}}},
+    "Maximum ankle target rise above the lowest sample in a plant.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Maximum ankle target rise above the lowest sample in a plant."}},"ja":{"stringUnit":{"state":"needs_review","value":"接地中の最低位置から足首の目標を引き上げた最大量。"}}}},
+    "Support rise · cm": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Support rise · cm"}},"ja":{"stringUnit":{"state":"needs_review","value":"支持高さの補正量 · cm"}}}},
     "In Clips, tag each get-up range as getup. Keep at least two frames of ordinary motion.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"In Clips, tag each get-up range as getup. Keep at least two frames of ordinary motion."}},"ja":{"stringUnit":{"state":"needs_review","value":"「クリップ」で起き上がりごとに getup タグを付けてください。通常動作を 2 フレーム以上残します。"}}}},
     "Both exports include a recovery set. The host supplies the returned pose and velocity.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Both exports include a recovery set. The host supplies the returned pose and velocity."}},"ja":{"stringUnit":{"state":"needs_review","value":"どちらの書き出しにも起き上がりデータを含めます。復帰時の姿勢と速度はホストが指定します。"}}}},
     "Right side": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Right side"}},"ja":{"stringUnit":{"state":"needs_review","value":"右側を下にする"}}}},

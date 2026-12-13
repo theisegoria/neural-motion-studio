@@ -28,6 +28,9 @@ import CMotion
             print(long ? "LongLegs":"Switchback",path,"slip",baseline,locked,"step",before,after,"peak",peak)
             #expect(baseline > 0)
             #expect(locked < 0.2*baseline)
+            #expect(locked < 0.005)
+            #expect((stats[path+"LockedSpatialSlipMetersPerSecond"] ?? 1) < 0.005)
+            #expect(stats[path+"LimitedFootFrames"] == 0)
             #expect(after < before+0.02)
             #expect(peak.isFinite && peak > 0)
         }
@@ -54,27 +57,46 @@ import CMotion
             let opened = nmotion_open(&rig,bytes.baseAddress,bytes.count)
             try #require(opened == 1)
             var feet = [nmotion_plant(),nmotion_plant()]
+            var paired = nmotion_support()
             for f in 0..<120 {
                 let raw = db.sample(frame:f,project:project,model:net)
                 let (pose,match) = try db.match(frame:f,project:project,model:net)
                 #expect(match == raw.source)
-                #expect(pose.t == raw.pose.t)
+                // The one-leg API still leaves root, offsets and ankle
+                // orientation untouched. The paired solver also places the hips.
                 var vector = raw.pose.vector
                 for (i,ankle) in db.clip.feet.enumerated() {
                     let status = nmotion_plant_step(&rig,&feet[i],&vector,Int32(ankle),
                                                    db.contacts[i][f] > 0 ? 1:0,0,Float(project["speed"])/60,yaw,1)
                     #expect(status > 0)
                 }
-                let a = pose.world(db.clip.parents), b = Pose.from(vector).world(db.clip.parents)
                 let original = raw.pose.world(db.clip.parents)
+                let legacy = Pose.from(vector)
+                #expect(legacy.t == raw.pose.t)
+                let oldWorld = legacy.world(db.clip.parents)
+                for foot in db.clip.feet {
+                    #expect(abs(simd_dot(original.q[foot].vector,oldWorld.q[foot].vector)) > 0.99999)
+                }
+                if f == 0 || f == 24 { #expect(simd_distance(oldWorld.t[7],original.t[7]) < 1e-5) }
+                vector = raw.pose.vector
+                if net != nil {
+                    let bound = nmotion_support_bind(&rig,&vector,db.fixedOffsets,db.fixedOffsets.count)
+                    try #require(bound == 1)
+                }
+                let beforeY = vector[1], step = Float(project["speed"])/60
+                let result = nmotion_support_step(&rig,&paired,&vector,7,11,db.phase(f),0,step,yaw,
+                                                   db.supportBudget,db.cues(f,step,yaw))
+                try #require(result > 0)
+                #expect(pose.t.dropFirst() == db.clip.poses[0].t.dropFirst())
+                #expect(beforeY-pose.t[0].y <= db.supportBudget + 1e-6)
+                let a = pose.world(db.clip.parents), b = Pose.from(vector).world(db.clip.parents)
                 for i in a.t.indices {
                     largest = max(largest,simd_distance(a.t[i],b.t[i]))
                     #expect(abs(simd_length(pose.q[i].vector)-1) < 1e-5)
                 }
                 for foot in db.clip.feet {
-                    #expect(abs(simd_dot(original.q[foot].vector,a.q[foot].vector)) > 0.99999)
+                    #expect(abs(simd_dot(b.q[foot].vector,a.q[foot].vector)) > 0.99999)
                 }
-                if f == 0 || f == 24 { #expect(simd_distance(a.t[7],original.t[7]) < 1e-5) }
             }
         }
     }

@@ -72,10 +72,10 @@ For the real-controller test, tick 19 is the last outgoing sample and tick 37 th
 | --- | ---: | ---: | ---: |
 | Switchback database | 0.688 / 9.285 | 0 / 0.0000072 | 0.752 / 9.688 |
 | Switchback learned | 2.837 / 4.087 | 0 / 0.0000041 | 3.049 / 4.178 |
-| LongLegs database | 0.495 / 8.933 | 0 / 0.0000037 | 0.600 / 8.893 |
-| LongLegs learned | 2.679 / 16.184 | 0 / 0.0000072 | 3.140 / 18.789 |
+| LongLegs database | 0.251 / 9.272 | 0 / 0.0000036 | 0.342 / 9.339 |
+| LongLegs learned | 0.642 / 13.832 | 0 / 0.0000134 | 3.521 / 16.978 |
 
-LongLegs uses the cleaned source and embedded target from the controller foot-lock example. No post-match foot locks are applied in these handoff tests. The larger interior changes, especially in learned playback, still warrant review before production use.
+LongLegs uses the revised [reach-aware source cleanup](Engine.md#source-foot-cleanup) and embedded target from the controller foot-lock example. No post-match foot locks are applied in these handoff tests. The larger interior changes, especially in learned playback, still warrant review before production use.
 
 ## Automatic recovery
 

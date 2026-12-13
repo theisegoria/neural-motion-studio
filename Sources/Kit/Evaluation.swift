@@ -25,10 +25,14 @@ extension Database {
             result["sourceBeforeMetersPerSecond"] = cleanup.beforeMetersPerSecond
             result["sourceAfterMetersPerSecond"] = cleanup.afterMetersPerSecond
             result["sourceRootDropMeters"] = cleanup.maximumRootDropMeters
+            result["sourceSupportAdjustmentMeters"] = cleanup.maximumSupportAdjustmentMeters
+            result["sourceSpatialSlipMetersPerSecond"] = cleanup.afterSpatialMetersPerSecond
         }
         if let retarget {
             result["targetLegScale"] = Double(retarget.legScale)
             result["targetPlantSlipMetersPerSecond"] = retarget.plants?.afterMetersPerSecond
+            result["targetSpatialSlipMetersPerSecond"] = retarget.plants?.afterSpatialMetersPerSecond
+            result["targetSupportAdjustmentMeters"] = retarget.plants?.maximumSupportAdjustmentMeters
             result["targetHandP95Meters"] = retarget.handP95Meters.map(Double.init)
             result["targetUnreachableHands"] = Double(retarget.unreachableHands)
         }

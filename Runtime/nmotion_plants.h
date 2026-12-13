@@ -2,7 +2,7 @@
    poses. Call separately for two disjoint leg chains on a copy of c->pose. */
 #ifndef NMOTION_PLANTS_H
 #define NMOTION_PLANTS_H
-#include "nmotion_runtime.h"
+#include "nmotion_controller.h"
 
 typedef struct nmotion_v3 { float x,y,z; } nmotion_v3;
 typedef struct nmotion_q4 { nmotion_v3 v; float w; } nmotion_q4;
@@ -57,13 +57,35 @@ static inline int nmp_parent(const nmotion *m,int j) {
     return n && n<=(uint32_t)j ? (int)n-1:-1;
 }
 
+static inline int nmp_leg(const nmotion *m,const float *pose,int ankle,int *chain,
+                          nmotion_v3 *pos,nmotion_q4 *rot,nmotion_q4 *raw) {
+    if (ankle<=0 || (unsigned)ankle>=m->joints) return 0;
+    /* Only visit the ankle's ancestors. Rotations are XYZW, parent first. */
+    int count=0;
+    for (int j=ankle;j>=0;j=nmp_parent(m,j)) chain[count++]=j;
+    if (count<4 || chain[count-1]!=0) return 0;
+    nmotion_v3 x=nmp_v(0,0,0);
+    nmotion_q4 q={{0,0,0},1};
+    for (int i=count-1;i>=0;i--) {
+        const float *p=pose+7*chain[i];
+        for (int k=0;k<7;k++) if (!isfinite(p[k])) return 0;
+        nmotion_q4 local={{p[3],p[4],p[5]},p[6]};
+        if (nmp_dot(local.v,local.v)+local.w*local.w<1.e-12f) return 0;
+        x=nmp_add(x,nmp_rotate(q,nmp_v(p[0],p[1],p[2])));
+        q=nmp_mul(q,local);
+        if (i<4) rot[i]=q;
+        if (i<3) { pos[i]=x; raw[i]=nmp_unit(local); }
+    }
+    return 1;
+}
+
 /* Zero-initialize a separate state per ankle. Reset on cuts and teleports.
    dx,dz are actual host displacement in the previous facing frame (metres).
    yaw is the change about +Y in radians. Use ticks=1 for streaming. A seek
    may skip within a held or released interval using the net transform.
    Returns 0 on invalid input, 1 on success, 2 for a limited plant. */
-static inline int nmotion_plant_step(const nmotion *m,nmotion_plant *state,float *pose,
-                                     int ankle,int contact,float dx,float dz,float yaw,unsigned ticks) {
+static inline int nmp_step(const nmotion *m,nmotion_plant *state,float *pose,
+                                     int ankle,int contact,float dx,float dz,float yaw,unsigned ticks,float pull) {
     if (!m || !m->parents || !state || !pose || m->joints>NMOTION_MAX_JOINTS ||
         !ticks || !isfinite(dx) || !isfinite(dz) || !isfinite(yaw)) return 0;
     int knee=nmp_parent(m,ankle), hip=nmp_parent(m,knee), parent=nmp_parent(m,hip);
@@ -75,22 +97,9 @@ static inline int nmotion_plant_step(const nmotion *m,nmotion_plant *state,float
         if (ticks>=left) { memset(state,0,sizeof(*state)); return 1; }
         s.released=left-ticks;
     }
-    /* Only visit the ankle's ancestors. Rotations are XYZW, parent first. */
-    int chain[NMOTION_MAX_JOINTS], count=0;
-    for (int j=ankle;j>=0;j=nmp_parent(m,j)) chain[count++]=j;
-    if (chain[count-1]!=0) return 0;
-    nmotion_v3 x=nmp_v(0,0,0), pos[3];
-    nmotion_q4 q={{0,0,0},1}, rot[4], raw[3];
-    for (int i=count-1;i>=0;i--) {
-        const float *p=pose+7*chain[i];
-        for (int k=0;k<7;k++) if (!isfinite(p[k])) return 0;
-        nmotion_q4 local={{p[3],p[4],p[5]},p[6]};
-        if (nmp_dot(local.v,local.v)+local.w*local.w<1.e-12f) return 0;
-        x=nmp_add(x,nmp_rotate(q,nmp_v(p[0],p[1],p[2])));
-        q=nmp_mul(q,local);
-        if (i<4) rot[i]=q;
-        if (i<3) { pos[i]=x; raw[i]=nmp_unit(local); }
-    }
+    int chain[NMOTION_MAX_JOINTS];
+    nmotion_v3 pos[3]; nmotion_q4 rot[4], raw[3];
+    if (!nmp_leg(m,pose,ankle,chain,pos,rot,raw)) return 0;
     const nmotion_v3 upper=nmp_sub(pos[1],pos[2]), lower=nmp_sub(pos[0],pos[1]);
     float a=nmp_len(upper), b=nmp_len(lower);
     if (!(a>1.e-6f && b>1.e-6f && isfinite(a+b))) return 0;
@@ -126,7 +135,7 @@ static inline int nmotion_plant_step(const nmotion *m,nmotion_plant *state,float
     s.anchor=nmp_unturn(nmp_sub(s.anchor,nmp_v(dx,0,dz)),yaw);
     nmotion_v3 delta=nmp_sub(s.anchor,pos[0]);
     /* Bound excessive pulls from mismatched gait or stale contact input. */
-    float distance=nmp_len(delta), cap=0.25f*(a+b);
+    float distance=nmp_len(delta), cap=pull*(a+b);
     if (!isfinite(distance)) return 0;
     if (distance<1.e-7f) {
         for (int i=0;i<2;i++) { s.correction[i].v=nmp_v(0,0,0); s.correction[i].w=1; }
@@ -159,5 +168,185 @@ static inline int nmotion_plant_step(const nmotion *m,nmotion_plant *state,float
     }
     *state=s;
     return contact && (distance>cap || fabsf(d-span)>0.0001f) ? 2:1;
+}
+
+/* Original independent one-leg API, unchanged drawing root and ankle orientation. */
+static inline int nmotion_plant_step(const nmotion *m,nmotion_plant *state,float *pose,
+                                     int ankle,int contact,float dx,float dz,float yaw,unsigned ticks) {
+    return nmp_step(m,state,pose,ankle,contact,dx,dz,yaw,ticks,0.25f);
+}
+
+/* Coupled support, separate from nmotion_controller to avoid feeding the
+   drawing solution back into the search. Hosts provide the gait phase. */
+typedef struct nmotion_support {
+    nmotion_plant leg[2];
+    nmotion_q4 facing[2], twist[2];
+    float trail[6], drop;
+    unsigned held[2], limited, history;
+} nmotion_support;
+
+/* Optional phase cue per ankle. Y is the ankle centre above the host
+   origin, advance is the desired horizontal offset from the hip in the
+   current facing axes (metres). Ramp weight over approach. During stance
+   the captured anchor wins. */
+typedef struct nmotion_landing { float y, weight, advance_x, advance_z; } nmotion_landing;
+
+/* A learned decoder can scale constant offsets together when extrapolating.
+   On a rigid skeleton, recover that common scale by a least-squares fit on
+   nonroot offsets and re-bind those translations. Do not use for stretch rigs.
+   The array contains XYZ per joint in NMOT order. Root XYZ is ignored. */
+static inline int nmotion_support_bind(const nmotion *m,float *pose,const float *xyz,size_t count) {
+    if (!m || !pose || !xyz || count!=3*m->joints || m->joints>NMOTION_MAX_JOINTS) return 0;
+    double sum=0,length=0;
+    for (uint32_t j=1;j<m->joints;j++) for (int k=0;k<3;k++) {
+        double x=xyz[3*j+k];
+        sum+=x*pose[7*j+k]; length+=x*x;
+    }
+    if (!(length>0 && isfinite(length) && isfinite(sum))) return 0;
+    double scale=sum/length;
+    if (scale<0.5 || scale>1.5 || !isfinite((float)(pose[1]/scale))) return 0;
+    pose[1]=(float)(pose[1]/scale);
+    for (uint32_t j=1;j<m->joints;j++) memcpy(pose+7*j,xyz+3*j,12);
+    return 1;
+}
+
+static inline void nmp_travel(nmotion_support *s,int i,float dx,float dz,float yaw) {
+    s->leg[i].anchor=nmp_unturn(nmp_sub(s->leg[i].anchor,nmp_v(dx,0,dz)),yaw);
+    nmotion_q4 turn={{0,-sinf(yaw/2),0},cosf(yaw/2)};
+    s->facing[i]=nmp_mul(turn,s->facing[i]);
+}
+
+/* Seed a random-access evaluation with its raw touchdown, advanced by
+   the caller's net displacement to the tick before bounded warm-up. */
+static inline int nmotion_support_seed(const nmotion *m,nmotion_support *s,int side,
+                                       const float *pose,int ankle,float dx,float dz,float yaw,
+                                       const nmotion_landing *cue) {
+    if (!m || !m->parents || !s || !pose || side<0 || side>1 || m->joints>NMOTION_MAX_JOINTS ||
+        !isfinite(dx) || !isfinite(dz) || !isfinite(yaw)) return 0;
+    int chain[NMOTION_MAX_JOINTS];
+    nmotion_v3 pos[3]; nmotion_q4 rot[4], raw[3];
+    if (!nmp_leg(m,pose,ankle,chain,pos,rot,raw)) return 0;
+    nmotion_v3 up=nmp_sub(pos[1],pos[2]), d=nmp_sub(pos[0],pos[2]);
+    float len=nmp_len(up);
+    if (!(len>1.e-6f && isfinite(len))) return 0;
+    nmotion_v3 axis=nmp_len(d)>1.e-6f ? nmp_scale(d,1/nmp_len(d)):nmp_scale(up,1/len);
+    nmotion_v3 bend=nmp_sub(up,nmp_scale(axis,nmp_dot(up,axis)));
+    nmotion_plant *leg=&s->leg[side];
+    memset(leg,0,sizeof *leg);
+    /* A learned knee near extension can reverse its tiny bend from tick to
+       tick. Keep the pole on the anatomical +Z side throughout approach. */
+    nmotion_v3 front=nmp_perp(axis);
+    leg->pole=nmp_dot(front,bend)>0.04f*len ? nmp_scale(bend,1/nmp_len(bend)):front;
+    leg->anchor=pos[0]; leg->active=1;
+    if (cue) {
+        if (!isfinite(cue->y) || !isfinite(cue->advance_x) || !isfinite(cue->advance_z) ||
+            !(cue->weight>=0 && cue->weight<=1)) return 0;
+        leg->anchor.x+=cue->weight*(pos[2].x+cue->advance_x-leg->anchor.x);
+        leg->anchor.z+=cue->weight*(pos[2].z+cue->advance_z-leg->anchor.z);
+        leg->anchor.y+=cue->weight*(cue->y-leg->anchor.y);
+    }
+    leg->correction[0].w=leg->correction[1].w=1;
+    s->facing[side]=rot[0]; s->held[side]=1;
+    nmotion_q4 identity={{0,0,0},1}; s->twist[side]=identity;
+    nmp_travel(s,side,dx,dz,yaw);
+    return 1;
+}
+
+/* Call on a fresh drawing pose once per 60 Hz tick. Contacts use bits
+   1 (left) and 2 (right). max_drop is a nonnegative host budget in metres.
+   Returns 0 on invalid data, 1 on success or 2 for a limited plant. */
+static inline int nmotion_support_step(const nmotion *m,nmotion_support *state,float *pose,
+                                       int left,int right,unsigned contacts,
+                                       float dx,float dz,float yaw,float max_drop,const nmotion_landing *cues) {
+    if (!m || !m->parents || !state || !pose || m->joints>NMOTION_MAX_JOINTS || contacts>3 ||
+        !isfinite(dx) || !isfinite(dz) || !isfinite(yaw) || !isfinite(max_drop) || max_drop<0) return 0;
+    nmotion_support s=*state;
+    const int ankles[2]={left,right};
+    int prior[3]={0,0,0};
+    float need=0;
+    unsigned approach=0;
+    s.limited=0;
+    /* Compute the common hip height before either chain changes. */
+    for (int i=0;i<2;i++) {
+        int ankle=ankles[i], chain[NMOTION_MAX_JOINTS];
+        nmotion_v3 p[3]; nmotion_q4 q[4], raw[3];
+        if (!nmp_leg(m,pose,ankle,chain,p,q,raw)) return 0;
+        for (int j=0;j<3;j++) {
+            if (!i) prior[j]=chain[j];
+            else for (int k=0;k<3;k++) if (prior[k]==chain[j]) return 0;
+        }
+        float reach=nmp_len(nmp_sub(p[0],p[1]))+nmp_len(nmp_sub(p[1],p[2]));
+        if (!isfinite(reach) || reach<1.e-6f) return 0;
+        const nmotion_landing *cue=cues ? cues+i:NULL;
+        if (cue && (!isfinite(cue->y) || !isfinite(cue->advance_x) || !isfinite(cue->advance_z) ||
+                    !(cue->weight>=0 && cue->weight<=1))) return 0;
+        if (!(contacts&(1u<<i))) {
+            s.held[i]=0;
+            if (!cue || !cue->weight || s.leg[i].active || s.leg[i].released) continue;
+            approach|=1u<<i;
+        }
+        if (!s.leg[i].active) {
+            if (!nmotion_support_seed(m,&s,i,pose,ankle,0,0,0,cue)) return 0;
+        } else {
+            nmp_travel(&s,i,dx,dz,yaw);
+            if (s.held[i]<UINT32_MAX) s.held[i]++;
+        }
+        nmotion_v3 d=nmp_sub(p[2],s.leg[i].anchor);
+        float vertical=sqrtf(fmaxf(0,reach*reach-d.x*d.x-d.z*d.z));
+        float margin=d.y-vertical, soft=0.025f*reach;
+        /* The exact extension clamp has an infinite angular derivative at
+           straight knees. A quadratic shoulder eases the last 2.5% of reach. */
+        if (margin>-soft && margin<soft) margin=(margin+soft)*(margin+soft)/(4*soft);
+        need=fmaxf(need,margin);
+        nmotion_q4 twist=nmp_mul(nmp_inv(q[0]),s.facing[i]);
+        if (twist.w<0) { twist.v=nmp_scale(twist.v,-1); twist.w=-twist.w; }
+        s.twist[i]=twist;
+    }
+    /* Remember feasible heights rather than drops. If a decoder suddenly
+       crouches, carrying over a previous descent would bend the knee twice. */
+    need=fminf(need,max_drop);
+    s.drop=need;
+    for (int i=5;i>=0;i--) {
+        float x=(6-i)/7.f;
+        if (s.history&(1u<<i))
+            s.drop=fmaxf(s.drop,(pose[1]-s.trail[i])*x*x*(3-2*x));
+        s.trail[i]=i ? s.trail[i-1]:pose[1]-need;
+    }
+    s.history=((s.history<<1)|(need>0))&63u;
+    s.drop=fminf(s.drop,max_drop);
+    pose[1]-=s.drop;
+    for (int i=0;i<2;i++) {
+        int ankle=ankles[i], held=((contacts|approach)>>i)&1;
+        int status=nmp_step(m,&s.leg[i],pose,ankle,held,0,0,0,1,0.5f);
+        if (!status) return 0;
+        if (status==2) s.limited|=1u<<i;
+        if (!held && !s.leg[i].released) continue;
+        float t=held ? 1.f:s.leg[i].released/8.f;
+        float w=t*t*(3-2*t);
+        nmotion_q4 delta=s.twist[i];
+        delta.v=nmp_scale(delta.v,w); delta.w=1+w*(delta.w-1);
+        float *a=pose+7*ankle+3;
+        nmotion_q4 local={{a[0],a[1],a[2]},a[3]};
+        local=nmp_mul(local,delta);
+        a[0]=local.v.x; a[1]=local.v.y; a[2]=local.v.z; a[3]=local.w;
+        if (approach&(1u<<i)) {
+            memset(s.leg+i,0,sizeof s.leg[i]); s.held[i]=0;
+        }
+    }
+    *state=s;
+    return s.limited ? 2:1;
+}
+
+/* Keep matching and support phases in lockstep. No allocations. Reset both
+   objects after a cut. On failure discard the output and reset both states. */
+static inline int nmotion_tick_supported(const nmotion *m,nmotion_controller *actor,nmotion_support *support,
+        const float *query,float emphasis,unsigned interval,float half_life,
+        int left,int right,unsigned contacts,float dx,float dz,float yaw,float max_drop,
+        const nmotion_landing *cues,const float *fixed_xyz,size_t fixed_count,float *drawing,size_t capacity) {
+    if (!m || !actor || !support || !drawing || drawing==actor->pose || capacity<7*m->joints ||
+        !nmotion_tick(m,actor,query,emphasis,interval,half_life)) return 0;
+    memcpy(drawing,actor->pose,28*m->joints);
+    if (fixed_count && !nmotion_support_bind(m,drawing,fixed_xyz,fixed_count)) return 0;
+    return nmotion_support_step(m,support,drawing,left,right,contacts,dx,dz,yaw,max_drop,cues);
 }
 #endif

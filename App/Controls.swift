@@ -97,6 +97,11 @@ struct Controls: View {
                     Text("Mark at least two consecutive frames as planted to measure drift.")
                 }
                 LabeledContent("Root drop · cm",value:(result.maximumRootDropMeters*100).formatted(.number.precision(.fractionLength(2))))
+                LabeledContent("Support rise · cm",value:(result.maximumSupportAdjustmentMeters*100).formatted(.number.precision(.fractionLength(2))))
+                    .help("Maximum ankle target rise above the lowest sample in a plant.")
+                if let speed = result.afterSpatialMetersPerSecond {
+                    LabeledContent("3D drift · cm/s",value:(speed*100).formatted(.number.precision(.fractionLength(4))))
+                }
                 if !result.unreachableFrames.isEmpty, let frame {
                     let misses = result.unreachableFrames
                     LabeledContent("Unreachable frames",value:String(misses.count))
@@ -212,7 +217,7 @@ struct Controls: View {
                 }
             )).toggleStyle(.switch)
             if document.project.lockControllerFeet {
-                Text("Uses contact ranges from Clips. Train to compare drift. Runtime hosts supply the contacts.")
+                Text("Times each step from Clips. Both feet share a hip correction. Train to compare drift and pose changes.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             InspectorHeader("Feature weights")
