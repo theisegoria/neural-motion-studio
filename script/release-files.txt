@@ -1,6 +1,7 @@
 CONTRIBUTING.md
 Examples/LongLegs.json
 Examples/Sample.nmotionproject
+Examples/receiver.c
 LICENSE
 NOTICE
 README.md
@@ -12,9 +13,11 @@ Runtime/module.modulemap
 Runtime/nmotion_controller.h
 Runtime/nmotion_plants.h
 Runtime/nmotion_runtime.h
+Runtime/studiolink.h
 THIRD_PARTY_NOTICES.md
 docs/Benchmarks.md
 docs/Engine.md
 docs/Release.md
 docs/Roadmap.md
+docs/STUDIOLINK.md
 docs/Version-0.2.md

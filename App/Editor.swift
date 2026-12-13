@@ -63,6 +63,7 @@ struct Editor: View {
                         .inspectorColumnWidth(min:207,ideal:Theme.Size.inspector,max:350)
                 }
                 .toolbar {
+                    ToolbarItem { GameLinkButton(document:document) }
                     ToolbarItemGroup(placement:.primaryAction) {
                         if page == 3 && run.running {
                             Button(run.paused ? "Resume":"Pause",systemImage:run.paused ? "play.fill":"pause.fill") { run.toggle() }
