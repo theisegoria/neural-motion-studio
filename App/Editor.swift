@@ -68,7 +68,7 @@ struct Editor: View {
                             Button(run.paused ? "Resume":"Pause",systemImage:run.paused ? "play.fill":"pause.fill") { run.toggle() }
                         }
                         secondaryActions
-                        Button(primaryTitle,systemImage:primarySymbol,action:performPrimary)
+                        Button(LocalizedStringKey(primaryTitle),systemImage:primarySymbol,action:performPrimary)
                             .primaryStudioAction().keyboardShortcut(.return,modifiers:.command)
                             .disabled(exporting || (page == 3 && run.running))
                         Button("Inspector",systemImage:"sidebar.right") { inspector.toggle() }
@@ -109,7 +109,7 @@ struct Editor: View {
                 HStack {
                     Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange)
                     VStack(alignment:.leading,spacing:2) {
-                        Text(issue).lineLimit(2).font(.callout)
+                        Text(studioString(issue)).lineLimit(2).font(.callout)
                         Text("Check the source and settings, or use the sample.").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -312,21 +312,21 @@ struct Editor: View {
     }
 
     private func accessibleDescription(_ frame: StageFrame,_ i: Int) -> String {
-        "\(frame.titles[i]), matching \(frame.clip), frame \(frame.current), heading \(Int(document.project["turn"])) degrees"
+        String(format:studioString("%@, matching %@ frame %lld, heading %lld degrees"),studioString(frame.titles[i]),frame.clip,frame.current,Int(document.project["turn"]))
     }
 
     @ViewBuilder private func panelOverlay(_ frame: StageFrame,_ i: Int) -> some View {
         VStack(alignment:.leading) {
             if showMetrics {
                 HStack(spacing:5) {
-                    StudioHUD(text:frame.titles[i])
+                    StudioHUD(text:studioString(frame.titles[i]))
                     if page == 2 && mode != 2 {
                         ViewThatFits(in:.horizontal) {
                             HStack(spacing:5) {
-                                StudioHUD(text:"Search every \(Int(document.project["interval"])) frames")
-                                StudioHUD(text:"Inertialized transitions")
+                                StudioHUD(text:String(format:studioString("Search every %lld frames"),Int(document.project["interval"])))
+                                StudioHUD(text:studioString("Inertialized transitions"))
                             }
-                            StudioHUD(text:"Every \(Int(document.project["interval"])) frames")
+                            StudioHUD(text:String(format:studioString("Every %lld frames"),Int(document.project["interval"])))
                             EmptyView()
                         }
                     }
@@ -356,7 +356,7 @@ struct Editor: View {
                     }
                 }
             } else {
-                StudioHUD(text:"\(frame.joints.count) joints · \(frame.count) frames")
+                StudioHUD(text:String(format:studioString("%lld joints · %lld frames"),frame.joints.count,frame.count))
             }
         }.foregroundStyle(Theme.hudText).padding(12).allowsHitTesting(false)
     }

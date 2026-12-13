@@ -91,7 +91,7 @@ struct Controls: View {
             if let frame, frame.feet.count == 2 {
                 InspectorHeader("Mirror map")
                 ForEach(0..<2,id:\.self) { i in
-                    Picker(i == 0 ? "Left foot":"Right foot",selection:index(i == 0 ? "leftFoot":"rightFoot",initial:frame.feet[i])) {
+                    Picker(LocalizedStringKey(i == 0 ? "Left foot":"Right foot"),selection:index(i == 0 ? "leftFoot":"rightFoot",initial:frame.feet[i])) {
                         ForEach(Array(frame.joints.enumerated()),id:\.offset) { j,name in Text(name).tag(j) }
                     }
                 }
@@ -130,7 +130,7 @@ struct Controls: View {
             ForEach(Engine.weighting) { control in ParameterRow(control:control,document:document) }
             InspectorHeader("Search")
             rows(["interval"])
-            LabeledContent("Accelerated",value:"AABB tree").font(.callout)
+            LabeledContent("Accelerated",value:studioString("AABB tree")).font(.callout)
             Picker("Input",selection:$controller) {
                 Text("Keyboard").tag(false)
                 Text("Controller").tag(true).disabled(!connected)
@@ -141,7 +141,7 @@ struct Controls: View {
                     do { try await Task.sleep(for:.seconds(1)) } catch { return }
                 }
             }
-            Text(connected ? "Use the left stick during playback.":"No controller connected. Use WASD in the viewport.").font(.caption).foregroundStyle(.secondary)
+            Text(LocalizedStringKey(connected ? "Use the left stick during playback.":"No controller connected. Use WASD in the viewport.")).font(.caption).foregroundStyle(.secondary)
             InspectorHeader("Steering")
             rows(["speed","turn","blend"])
         default:
@@ -149,7 +149,7 @@ struct Controls: View {
             Text("Three fitting stages").font(.headline)
             LabeledContent("Hidden units",value:"96")
             LabeledContent("Latent size",value:"32")
-            LabeledContent("Training cap",value:"2,048 poses")
+            LabeledContent("Training cap",value:studioString("2,048 poses"))
             LabeledContent("Seeds",value:"441–443")
             Text("Each curve shows the squared prediction error per diagnostic sample.").font(.caption).foregroundStyle(.secondary)
             if !run.report.isEmpty { Label("Model ready",systemImage:"checkmark.circle") }
@@ -188,7 +188,7 @@ private struct ContactEditor: View {
         }.disabled(frames < 1 || (tag.isEmpty && left == 0 && right == 0) || tag.utf8.count >= 1024 || document.project.marks.count >= 2000)
         ForEach(document.project.marks) { mark in
             HStack {
-                Button("\(mark.first)–\(mark.last)  \(mark.tag.isEmpty ? "Contact" : mark.tag)") {
+                Button("\(mark.first)–\(mark.last)  \(mark.tag.isEmpty ? studioString("Contact") : mark.tag)") {
                     time = Double(mark.first)/Double(max(1,frames))
                 }.buttonStyle(.link).lineLimit(1)
                 Spacer()
@@ -203,7 +203,7 @@ private struct ContactEditor: View {
     }
 
     private func foot(_ title: String,_ selection: Binding<Int>) -> some View {
-        Picker(title,selection:selection) {
+        Picker(LocalizedStringKey(title),selection:selection) {
             Text("Auto").tag(0)
             Text("Plant").tag(1)
             Text("Lift").tag(2)
