@@ -44,6 +44,10 @@ mkdir -p build
 
 [Engine guide](docs/Engine.md) · [Runtime](Runtime) · [Architecture and roadmap](docs/Roadmap.md) · [Contributing](CONTRIBUTING.md) · [Packaging](docs/Release.md)
 
+## Animation handoff
+
+Use [the C99 example](Examples/handoff.c) and [Swift packet reader](Runtime/MotionHandoff.swift) to exchange a world-root pose, parent-local joint motion and foot contacts with an external host. The optional [handoff guide](docs/HANDOFF.md) defines units, timing and how to blend back to a host-selected target. Run `./script/check_handoff.sh` for four native round trips. Automatic get-up selection is still open.
+
 ## Project history
 
 After an edit, choose **Keep History** to save undo and redo with the `.nmotionproject` file. Use **Project History** in the toolbar to inspect edits, change the storage limit or relink a moved asset. Try adjusting the transition half-life, tagging frames or switching the target skeleton. Training logs and interchange arrays stay outside the edit history.

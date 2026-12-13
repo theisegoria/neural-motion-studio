@@ -14,6 +14,7 @@
 		1FE3C6B7EFD1018F8C7FC3A1 /* ThemeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8B2778768056B9492B757EC /* ThemeTests.swift */; };
 		2005D5059787FB621FB3E5A1 /* FootCleanupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19BAA106054C75DFCD1B540 /* FootCleanupTests.swift */; };
 		22F53E2F571EF25C770E9CD2 /* GameLinkButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3AF72F261469917F790E173 /* GameLinkButton.swift */; };
+		294BA97C80C0BAEA204240CE /* HandoffTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB7169335D0CF5EF3787E4B3 /* HandoffTests.swift */; };
 		2CD217D2CBD1132FC7F80084 /* LinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0991CBE2FCA8C0DB92CA0505 /* LinkTests.swift */; };
 		39E9BBF43A5C75D82BC60006 /* GLTF.swift in Sources */ = {isa = PBXBuildFile; fileRef = C55356C969F93F2C78110B88 /* GLTF.swift */; };
 		3BBACE5C63FD217B9382E900 /* Annotation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B26E06DCEF9016949F3D35B /* Annotation.swift */; };
@@ -122,8 +123,10 @@
 		0F700A6854789D952BA521E6 /* Roadmap.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Roadmap.md; sourceTree = "<group>"; };
 		10F0FAAAEDAE461649B1FFE7 /* History.nmotionproject */ = {isa = PBXFileReference; path = History.nmotionproject; sourceTree = "<group>"; };
 		12641D85B032F2920B7F9439 /* ProjectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectTests.swift; sourceTree = "<group>"; };
+		14306DCE33EF0E1408E6CADA /* HandoffParity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandoffParity.swift; sourceTree = "<group>"; };
 		1796366D03999537FC37E039 /* Clip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Clip.swift; sourceTree = "<group>"; };
 		1AF98E529F0731E44B625724 /* Editor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Editor.swift; sourceTree = "<group>"; };
+		1BCA9A020C25D956F05C97F9 /* handoff.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = handoff.c; sourceTree = "<group>"; };
 		1CABF0D33A990B9FC267BF09 /* Viewport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Viewport.swift; sourceTree = "<group>"; };
 		1D2ADC90647773561DA8F078 /* Version-0.2.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "Version-0.2.md"; sourceTree = "<group>"; };
 		1D7CD92DD1BE0CF99CA4F645 /* Engine.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Engine.md; sourceTree = "<group>"; };
@@ -144,6 +147,7 @@
 		47D048230ED7FA3C7159A13C /* NOTICE */ = {isa = PBXFileReference; path = NOTICE; sourceTree = "<group>"; };
 		4D8ADF76B132C3FBE78F67EA /* WorkspaceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceEngine.swift; sourceTree = "<group>"; };
 		528B929DDDAF82BC19D47BE2 /* StageFrame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageFrame.swift; sourceTree = "<group>"; };
+		5568B5AC927C1E676FDBC14E /* HANDOFF.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = HANDOFF.md; sourceTree = "<group>"; };
 		59E8062FBD3310DA58DA306C /* receiver.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = receiver.c; sourceTree = "<group>"; };
 		5D67189F9C10F5BAE11AB369 /* Mirror.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Mirror.swift; sourceTree = "<group>"; };
 		62297ED4151ACAE52DADD797 /* check_link.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = check_link.sh; sourceTree = "<group>"; };
@@ -151,6 +155,7 @@
 		65E27FE27529E27849D23FF3 /* CommandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandTests.swift; sourceTree = "<group>"; };
 		67C4B8293501736BC748ABB7 /* STUDIO_PROJECT.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = STUDIO_PROJECT.md; sourceTree = "<group>"; };
 		6D8485BE9866242BBF8F8EBB /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		6DB7F1BB67C38785CD87AB8F /* check_handoff.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = check_handoff.sh; sourceTree = "<group>"; };
 		6F00052213746DFD084B3068 /* RetargetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetargetTests.swift; sourceTree = "<group>"; };
 		71B43D4CE743B126E631F1CB /* ControllerPlantTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControllerPlantTests.swift; sourceTree = "<group>"; };
 		71F00F6371909A7B8E0DD8BC /* check_runtime.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = check_runtime.sh; sourceTree = "<group>"; };
@@ -190,6 +195,7 @@
 		D33C87040AB39073EBB8789C /* Search.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Search.swift; sourceTree = "<group>"; };
 		D36494287D48B452B29AED59 /* release-files.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "release-files.txt"; sourceTree = "<group>"; };
 		D89861C967D4BFA20083D4C1 /* HistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryTests.swift; sourceTree = "<group>"; };
+		DB7169335D0CF5EF3787E4B3 /* HandoffTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandoffTests.swift; sourceTree = "<group>"; };
 		DCA535C516DD2D82814FFFC6 /* FootCleanup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FootCleanup.swift; sourceTree = "<group>"; };
 		DE8F9FD9344DF8C8FE5BE41A /* NeuralMotionStudio.icon */ = {isa = PBXFileReference; path = NeuralMotionStudio.icon; sourceTree = "<group>"; };
 		E93E5527FDBB523211F70E2C /* StudioBench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioBench.swift; sourceTree = "<group>"; };
@@ -238,6 +244,14 @@
 				626E7CF49FF4D329F4A63DBE /* README.md */,
 			);
 			path = IconArtwork;
+			sourceTree = "<group>";
+		};
+		11914B3FCBF0F1D1F80A0ABE /* Runtime */ = {
+			isa = PBXGroup;
+			children = (
+				14306DCE33EF0E1408E6CADA /* HandoffParity.swift */,
+			);
+			path = Runtime;
 			sourceTree = "<group>";
 		};
 		28356ED762CFF32F2606DA1A /* Sources */ = {
@@ -308,6 +322,7 @@
 				71B43D4CE743B126E631F1CB /* ControllerPlantTests.swift */,
 				F43B10D3E2976B3E5EBFD912 /* EngineTests.swift */,
 				A19BAA106054C75DFCD1B540 /* FootCleanupTests.swift */,
+				DB7169335D0CF5EF3787E4B3 /* HandoffTests.swift */,
 				D89861C967D4BFA20083D4C1 /* HistoryTests.swift */,
 				0991CBE2FCA8C0DB92CA0505 /* LinkTests.swift */,
 				00F33873C1E71A2B0A3CB53B /* ProjectHistoryTests.swift */,
@@ -324,6 +339,7 @@
 			children = (
 				BC11C41DEFAA8A34156F66EE /* Benchmarks.md */,
 				1D7CD92DD1BE0CF99CA4F645 /* Engine.md */,
+				5568B5AC927C1E676FDBC14E /* HANDOFF.md */,
 				A314680642585678D5C2EC09 /* Release.md */,
 				0F700A6854789D952BA521E6 /* Roadmap.md */,
 				67C4B8293501736BC748ABB7 /* STUDIO_PROJECT.md */,
@@ -337,6 +353,7 @@
 			isa = PBXGroup;
 			children = (
 				A2D3FEF2F62E74532AA402A0 /* build_and_run.sh */,
+				6DB7F1BB67C38785CD87AB8F /* check_handoff.sh */,
 				62297ED4151ACAE52DADD797 /* check_link.sh */,
 				71F00F6371909A7B8E0DD8BC /* check_runtime.sh */,
 				D36494287D48B452B29AED59 /* release-files.txt */,
@@ -357,6 +374,7 @@
 			isa = PBXGroup;
 			children = (
 				57F791BA078C6D7D34517D9E /* KitTests */,
+				11914B3FCBF0F1D1F80A0ABE /* Runtime */,
 			);
 			path = Tests;
 			sourceTree = "<group>";
@@ -416,6 +434,7 @@
 		E490A08A1E7779AFB99FCC7F /* Examples */ = {
 			isa = PBXGroup;
 			children = (
+				1BCA9A020C25D956F05C97F9 /* handoff.c */,
 				10F0FAAAEDAE461649B1FFE7 /* History.nmotionproject */,
 				8527F4F2F3C748AE8B9354EE /* LongLegs.json */,
 				59E8062FBD3310DA58DA306C /* receiver.c */,
@@ -624,6 +643,7 @@
 				E756860E5CDD8315A9DC652D /* ControllerPlantTests.swift in Sources */,
 				A0AF7B8183D7805A8F787EC5 /* EngineTests.swift in Sources */,
 				2005D5059787FB621FB3E5A1 /* FootCleanupTests.swift in Sources */,
+				294BA97C80C0BAEA204240CE /* HandoffTests.swift in Sources */,
 				615F9F8CAD6FF2838707FDF6 /* HistoryTests.swift in Sources */,
 				2CD217D2CBD1132FC7F80084 /* LinkTests.swift in Sources */,
 				F892231091E704B004482AE7 /* ProjectHistoryTests.swift in Sources */,

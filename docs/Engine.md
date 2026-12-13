@@ -43,6 +43,8 @@ Database rows store 27 standardized features, two contact flags and seven Float3
 
 Include `Runtime/nmotion_runtime.h` in a C99 or C++ application. Preserve the loaded bytes while using the model. Normalize the query first. Use `nmotion_nearest` for database poses and `nmotion_predict` for network state projection and stepping. The caller owns output buffers. The C sample demonstrates both paths. For continuous playback, include `Runtime/nmotion_controller.h`, reset a controller per animated character, then call `nmotion_tick` with raw features every 1/60 second. The controller handles search cadence, segment boundaries, advancement and a half-life transition. The host supplies root motion and contact timing for the optional [controller foot locks](#controller-foot-locks).
 
+For an optional whole-body transfer with a world-space root, parent-local velocities and a host-selected return target, see [Handoff and return](HANDOFF.md). The controller API and NMOT layout are unchanged.
+
 ## Editing and interchange
 
 Select **Clips**, click **Set start** at the first pose and scrub to the last pose. Choose Plant or Lift independently for either foot and add an optional label. **Add range** saves inclusive overrides in the project. Later explicit overrides take priority on overlapping frames. Auto leaves earlier values alone. Click a range to return to its start or delete it to restore the underlying contact estimates. Replacing the source clears the old ranges.

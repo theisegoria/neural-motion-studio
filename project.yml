@@ -10,6 +10,7 @@ fileGroups:
   - CONTRIBUTING.md
   - docs
   - Examples
+  - Tests/Runtime
   - script
   - Package.swift
   - project.yml

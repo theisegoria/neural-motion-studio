@@ -28,7 +28,7 @@ Generate independent targets at equal phase and seed with 1.2× legs, 0.8× arms
 
 ### 0.2-P1-1 · Whole-body handoff and recovery
 
-First add runtime tag ranges and verify continuity of both value and velocity through an inertial transition. The existing half-life blend in `Runtime/nmotion_controller.h` needs that test before recovery can rely on it. Specify axes, units, timestamps, ownership and tolerances in `HANDOFF.md`. Physics stays in the host.
+**Source progress.** [Handoff and return](HANDOFF.md) covers world-root capture, parent-local velocities, an independent packet and an optional transition to a host-selected target. The C and Swift round trips and both transition boundaries have numerical checks. Interior search changes still show velocity jumps. Runtime tag ranges, recovery search and procedural get-ups remain planned. Physics stays in the host.
 
 1. `nmotion_controller_handoff_out` returns local joint rotations and angular velocities, world root pose and linear and angular velocities, and foot contacts. Require identical Swift and C round trips.
 2. `nmotion_controller_recover` accepts the host pose and velocities. Search only `getup` frames using torso up relative to gravity, hip height, hands and feet in torso space and torso angular velocity. Inertialise into the nearest frame and resume normal control at the end of its tag. A second handoff restarts recovery.
