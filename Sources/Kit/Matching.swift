@@ -230,7 +230,8 @@ struct Database: Sendable {
 struct MotionModel: Sendable {
     let projector, stepper, decompressor: Regressor
 
-    init(_ db: Database, audit: (([Int],[Int]) -> Void)? = nil, progress: TrainingProgress? = nil) throws {
+    init(_ db: Database, conditioned: Bool = false, audit: (([Int],[Int]) -> Void)? = nil,
+         progress: TrainingProgress? = nil) throws {
         try progress?(0.03,"Building training samples",nil)
         let n = db.features.count
         let step = max(1,(n+2047)/2048)
@@ -274,6 +275,10 @@ struct MotionModel: Sendable {
             targets.append(db.standardized[selected] + latent(db.vector(selected)))
         }
         audit?(ids,augmentedRows)
+        func fit(_ x: [[Float]],_ y: [[Float]],_ seed: UInt64) throws -> Regressor {
+            if conditioned { return try .conditioned(x,y,observedCount:ids.count,seed:seed) }
+            return Regressor(x:x,y:y,hidden:[96],seed:seed,ridge:0.02)
+        }
         func measure(_ net: Regressor,_ name: String,_ inputs: [[Float]],_ expected: [[Float]],_ start: Double) throws {
             guard let progress else { return }
             let n = min(inputs.count,48)
@@ -285,15 +290,15 @@ struct MotionModel: Sendable {
             }
         }
         try progress?(0.35,"Fitting projector",nil)
-        projector = Regressor(x: inputs, y: targets, hidden: [96],seed: 441, ridge: 0.02)
+        projector = try fit(inputs,targets,441)
         try Task.checkCancellation()
         try measure(projector,"Projector",inputs,targets,0.37)
         try progress?(0.51,"Fitting stepper",nil)
-        stepper = Regressor(x: states, y: next, hidden: [96],seed: 442, ridge: 0.02)
+        stepper = try fit(states,next,442)
         try Task.checkCancellation()
         try measure(stepper,"Stepper",states,next,0.53)
         try progress?(0.67,"Fitting decompressor",nil)
-        decompressor = Regressor(x: states, y: poses, hidden: [96],seed: 443, ridge: 0.02)
+        decompressor = try fit(states,poses,443)
         try measure(decompressor,"Decompressor",states,poses,0.69)
     }
 

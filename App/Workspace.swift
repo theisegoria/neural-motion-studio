@@ -222,8 +222,9 @@ struct TrainingBoard: View {
                 Text("Evaluation").font(.headline)
                 if scores.isEmpty { Text("—").foregroundStyle(.secondary) }
                 else {
+                    LabeledContent("Training method",value:studioString(scores["conditionedFit"] == 1 ? "Conditioned fit":"Original fit"))
                     Grid(alignment:.leading,horizontalSpacing:20,verticalSpacing:7) {
-                        ForEach(scores.keys.sorted(),id:\.self) { key in
+                        ForEach(scores.keys.filter { $0 != "conditionedFit" }.sorted(),id:\.self) { key in
                             GridRow {
                                 Text(LocalizedStringKey("metric."+key))
                                     .foregroundStyle(.secondary)

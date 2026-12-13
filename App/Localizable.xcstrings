@@ -1,6 +1,11 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Training method": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Training method"}},"ja":{"stringUnit":{"state":"needs_review","value":"学習方法"}}}},
+    "Conditioned fit": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Conditioned fit"}},"ja":{"stringUnit":{"state":"needs_review","value":"入力を調整して学習"}}}},
+    "Original fit": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Original fit"}},"ja":{"stringUnit":{"state":"needs_review","value":"従来の学習"}}}},
+    "Change training method": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Change training method"}},"ja":{"stringUnit":{"state":"needs_review","value":"学習方法を変更"}}}},
+    "Scale features from your clips and fit centered outputs. Applies to learned preview and export.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Scale features from your clips and fit centered outputs. Applies to learned preview and export."}},"ja":{"stringUnit":{"state":"needs_review","value":"クリップの特徴量の尺度を調整し、出力を中心化して学習します。学習モデルのプレビューと書き出しに反映されます。"}}}},
     "Times each step from Clips. Both feet share a hip correction. Train to compare drift and pose changes.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Times each step from Clips. Both feet share a hip correction. Train to compare drift and pose changes."}},"ja":{"stringUnit":{"state":"needs_review","value":"「クリップ」の接地タイミングを使い、両足に合わせて腰の位置を補正します。トレーニングでずれと姿勢の変化を比較できます。"}}}},
     "3D drift · cm/s": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"3D drift · cm/s"}},"ja":{"stringUnit":{"state":"needs_review","value":"3D のずれ · cm/s"}}}},
     "Maximum ankle target rise above the lowest sample in a plant.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Maximum ankle target rise above the lowest sample in a plant."}},"ja":{"stringUnit":{"state":"needs_review","value":"接地中の最低位置から足首の目標を引き上げた最大量。"}}}},

@@ -62,7 +62,8 @@ public struct Project: Codable, Sendable, Equatable {
         guard project.marks.count <= 2000, project.marks.allSatisfy({ $0.valid }) else {
             throw StudioError("Invalid frame annotations.")
         }
-        guard project.history.count <= 12, project.history.allSatisfy({ $0.valid }),
+        guard project.values["conditionedFit"].map({ $0 == 0 || $0 == 1 }) ?? true,
+              project.history.count <= 12, project.history.allSatisfy({ $0.valid }),
               Set(project.history.map(\.id)).count == project.history.count,
               project.values.values.allSatisfy({ $0.isFinite && abs($0) <= 1_000_000 }) else {
             throw StudioError("Invalid training history or settings.")

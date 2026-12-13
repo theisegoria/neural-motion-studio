@@ -121,6 +121,9 @@ struct Controls: View {
 
     @ViewBuilder var outputControls: some View {
         if choice == "Model" { rows(["learned"]) }
+        if choice == "Networks" || (choice == "Model" && document.project["learned"] > 0.5) {
+            LabeledContent("Training method",value:studioString(document.project.conditionedFit ? "Conditioned fit":"Original fit"))
+        }
         if choice == "Model" || choice == "Database" { recoverySettings }
         InspectorHeader("Interchange")
         Text("Use the same joint order in the destination rig. Export includes the parent hierarchy.").font(.caption).foregroundStyle(.secondary)
@@ -240,13 +243,25 @@ struct Controls: View {
             rows(["speed","turn","blend"])
         default:
             InspectorHeader("Training")
+            Toggle("Conditioned fit",isOn:Binding(
+                get:{ document.project.conditionedFit },
+                set:{ enabled in
+                    var next = document.project
+                    next.conditionedFit = enabled
+                    document.change(next,undo:undo,name:studioString("Change training method"))
+                }
+            )).toggleStyle(.switch).disabled(run.running)
+            Text("Scale features from your clips and fit centered outputs. Applies to learned preview and export.")
+                .font(.caption).foregroundStyle(.secondary)
             Text("Three fitting stages").font(.headline)
             LabeledContent("Hidden units",value:"96")
             LabeledContent("Latent size",value:"32")
             LabeledContent("Training cap",value:studioString("2,048 poses"))
             LabeledContent("Seeds",value:"441–443")
             Text("Each curve shows the squared prediction error per diagnostic sample.").font(.caption).foregroundStyle(.secondary)
-            if !run.report.isEmpty { Label("Model ready",systemImage:"checkmark.circle") }
+            if !run.report.isEmpty && (run.report["conditionedFit"] == 1) == document.project.conditionedFit {
+                Label("Model ready",systemImage:"checkmark.circle")
+            }
         }
     }
 }

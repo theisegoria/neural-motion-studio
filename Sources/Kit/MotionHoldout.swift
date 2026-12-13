@@ -50,6 +50,7 @@ enum MotionHoldout {
     }
 
     struct Audit: Codable, Equatable {
+        let fitMethod: String?
         let fitFrames, joints, trainingRows, augmentedRows: Int
         let trainingRowsSHA256, augmentedRowsSHA256, normalizationSHA256: String
         let databaseSHA256, learnedSHA256: String
@@ -61,11 +62,11 @@ enum MotionHoldout {
         let database, learned: Data
         let audit: Audit
 
-        init(_ train: Take) throws {
+        init(_ train: Take, conditioned: Bool = false) throws {
             self.train = train
             let db = train.db
             var ids = [Int](), augmented = [Int]()
-            model = try MotionModel(db,audit:{ ids = $0; augmented = $1 })
+            model = try MotionModel(db,conditioned:conditioned,audit:{ ids = $0; augmented = $1 })
             guard !ids.isEmpty, !augmented.isEmpty,
                   ids.allSatisfy({ db.features.indices.contains($0) && $0+1 <= db.clip.ends[$0] }),
                   augmented.allSatisfy(db.features.indices.contains) else {
@@ -80,7 +81,8 @@ enum MotionHoldout {
             learned = db.pack(model:model)
             var normalization = Data()
             normalization.floats(db.mean + db.invSD)
-            audit = .init(fitFrames:db.features.count,joints:db.clip.names.count,
+            audit = .init(fitMethod:conditioned ? "conditioned":nil,
+                          fitFrames:db.features.count,joints:db.clip.names.count,
                           trainingRows:ids.count,augmentedRows:augmented.count,
                           trainingRowsSHA256:hashRows(ids),augmentedRowsSHA256:hashRows(augmented),
                           normalizationSHA256:RetargetBinding.hash(normalization),
@@ -240,9 +242,9 @@ enum MotionHoldout {
         }
     }
 
-    static func run(_ train: Take, rig: String, partitions: [String],
+    static func run(_ train: Take, rig: String, partitions: [String], conditioned: Bool = false,
                     load: (Int) throws -> Take) throws -> Run {
-        let fit = try Fit(train)
+        let fit = try Fit(train,conditioned:conditioned)
         var split = Split(train), results = [Result]()
         for i in partitions.indices {
             let test = try load(i)
@@ -253,19 +255,27 @@ enum MotionHoldout {
                    takes:results,playback:try playback(fit))
     }
 
-    static func command(_ args: [String]) throws -> String {
+    static func command(_ arguments: [String]) throws -> String {
+        var args = arguments
+        let conditioned = args.last == "--conditioned"
+        if conditioned { args.removeLast() }
         let runs: [Run]
-        if args == ["--synthetic"] {
-            runs = try [false,true].map { try generatedRun(target:$0) }
+        if args == ["--synthetic"] || args == ["--confirmation"] {
+            runs = try [false,true].map { try generatedRun(target:$0,conditioned:conditioned,
+                                                            confirmation:args == ["--confirmation"]) }
         } else {
             guard (2...17).contains(args.count), !args.contains(where:{ $0.hasPrefix("--") }) else {
-                throw StudioError("Use holdout --synthetic or holdout fit.nmotionproject test.nmotionproject [test ...].")
+                throw StudioError("Use holdout --synthetic, --confirmation or fit.nmotionproject test.nmotionproject. Append --conditioned to select the conditioned fit.")
             }
-            func take(_ index: Int) throws -> Take {
-                let p = try Project.read(Data(contentsOf:URL(fileURLWithPath:args[index])))
-                return try Take.read(p,tag:index == 0 ? "fit":"test-\(index)")
+            func project(_ index: Int) throws -> Project {
+                try Project.read(Data(contentsOf:URL(fileURLWithPath:args[index])))
             }
-            runs = [try run(take(0),rig:"project",partitions:Array(repeating:"test",count:args.count-1)) { i in try take(i+1) }]
+            let p = try project(0)
+            runs = [try run(Take.read(p,tag:"fit"),rig:"project",
+                            partitions:Array(repeating:"test",count:args.count-1),
+                            conditioned:conditioned || p.conditionedFit) { i in
+                try Take.read(project(i+1),tag:"test-\(i+1)")
+            }]
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted,.sortedKeys]

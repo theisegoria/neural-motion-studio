@@ -93,12 +93,42 @@ extension MotionHoldout {
                         labels:seeds.map { "seed-\($0)-step-\(step)" },origins:seeds.map(String.init))
     }
 
-    static func generatedRun(target: Bool) throws -> Run {
+    /// A new straight walk with independent phase and step lengths is bent
+    /// into an unseen path. The analytic labels are not collision truth.
+    static func turning(_ seed: UInt32,target: Bool,step: Int) throws -> Take {
+        let source = try generated([seed],target:target,step:step)
+        let clip = source.db.clip
+        var poses = clip.poses, position = poses[0].t[0]
+        let sign: Float = seed.isMultiple(of:2) ? 1:-1
+        for i in poses.indices {
+            let t = Float(i)/60
+            let yaw = sign * 0.78 * sin(1.6*t)
+            let facing = gaitRotation(angle:yaw,axis:V3(0,1,0))
+            if i > 0 { position += facing.act(clip.poses[i].t[0]-clip.poses[i-1].t[0]) }
+            poses[i].t[0] = position
+            poses[i].q[0] = facing
+        }
+        let curved = try clip.replacingPoses(poses)
+        return try Take(Database(curved,threshold:0.055,mask:source.db.contacts),
+                        labels:["turn-\(seed)-step-\(step)"],origins:[String(seed)])
+    }
+
+    static func generatedRun(target: Bool,conditioned: Bool = false,confirmation: Bool = false) throws -> Run {
         let train = try generated([1001,1002,1003,1004],target:target)
+        let rig = target ? "spine3-legs1.2-arms0.8":"spine5-legs1-arms1"
+        if confirmation {
+            let seeds: [UInt32] = [5101,5102,5103,5104,5105,5106,5201,5202]
+            let steps = [24,24,17,21,27,31,23,29]
+            let partitions = ["confirmation","confirmation","cadence","cadence","cadence","cadence","turn","turn"]
+            return try run(train,rig:rig,partitions:partitions,conditioned:conditioned) { i in
+                if partitions[i] == "turn" { return try turning(seeds[i],target:target,step:steps[i]) }
+                return try generated([seeds[i]],target:target,step:steps[i])
+            }
+        }
         let seeds: [UInt32] = [1005,1006,2001,2002,3001,3002]
         let steps = [24,24,24,24,18,30]
-        return try run(train,rig:target ? "spine3-legs1.2-arms0.8":"spine5-legs1-arms1",
-                       partitions:["development","development","test","test","cadence","cadence"]) { i in
+        return try run(train,rig:rig,partitions:["development","development","test","test","cadence","cadence"],
+                       conditioned:conditioned) { i in
             try generated([seeds[i]],target:target,step:steps[i])
         }
     }

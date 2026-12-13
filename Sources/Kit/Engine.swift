@@ -13,7 +13,9 @@ final class MotionCache: @unchecked Sendable {
             let hit = saved?.0 == key
             let db = try hit ? saved!.1 : Database(project:project)
             var model = hit ? saved!.2 : nil
-            if train && (model == nil || progress != nil) { model = try MotionModel(db,progress:progress) }
+            if train && (model == nil || progress != nil) {
+                model = try MotionModel(db,conditioned:project.conditionedFit,progress:progress)
+            }
             saved = (key,db,model)
             return (db,train ? model : nil)
         }
@@ -43,16 +45,17 @@ public enum Engine {
     features project --out clip.nmotiondb
     match project [--frame N] [--lock-feet]
     lock-feet project --out locked.nmotionproject
-    train project --out clip.nmotion
+    train project --out clip.nmotion [--conditioned]
+    fit-mode project --conditioned|--original --out copy.nmotionproject
     getups project --out demo.nmotionproject
     tag-getup project first last --out tagged.nmotionproject
     recover model.nmotion --pose prone|supine|left|right --out new-folder
     recover model.nmotion --row N --out new-folder
     recover model.nmotion --state returned.nhof --out new-folder [--floor meters]
-    evaluate project [--lock-feet]
-    holdout --synthetic
-    holdout fit.nmotionproject test.nmotionproject [additional-test.nmotionproject ...]
-    networks project --out new-directory
+    evaluate project [--lock-feet] [--conditioned]
+    holdout --synthetic|--confirmation [--conditioned]
+    holdout fit.nmotionproject test.nmotionproject [additional-test.nmotionproject ...] [--conditioned]
+    networks project --out new-directory [--conditioned]
     cloth project --out new-directory
     """
     static let cache = MotionCache()
@@ -123,6 +126,17 @@ public enum Engine {
             return "Imported \(clip.poses.count) frames at 60 Hz."
         }
         var p = try Project.read(Data(contentsOf: source))
+        if arguments[0] == "fit-mode" {
+            guard arguments.count == 5, ["--conditioned","--original"].contains(arguments[2]),
+                  arguments[3] == "--out" else { throw StudioError(help) }
+            p.conditionedFit = arguments[2] == "--conditioned"
+            try p.encoded().write(to:URL(fileURLWithPath:arguments[4]),options:.withoutOverwriting)
+            return p.conditionedFit ? "Saved the conditioned fit.":"Saved the original fit."
+        }
+        if ["train","networks","evaluate"].contains(arguments[0]), arguments.last == "--conditioned" {
+            arguments.removeLast()
+            p.conditionedFit = true
+        }
         if arguments[0] == "getups" || arguments[0] == "tag-getup" {
             if arguments[0] == "getups" {
                 p.demoGetups = true

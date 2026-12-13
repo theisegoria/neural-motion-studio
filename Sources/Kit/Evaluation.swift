@@ -19,6 +19,7 @@ extension Database {
             "heldOutFrames":Double(withheld.count), "comparisonFrames":Double(count),
             "databaseBytes":Double(pack(model:nil).count), "learnedBytes":Double(pack(model:model).count)
         ]
+        if p.conditionedFit { result["conditionedFit"] = 1 }
         if let cleanup {
             result["sourceContactPairs"] = Double(cleanup.contactPairs)
             result["sourceUnreachableFrames"] = Double(cleanup.unreachableFrames.count)

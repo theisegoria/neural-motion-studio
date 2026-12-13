@@ -19,6 +19,11 @@ struct Regressor: Sendable {
     var widths: [Int]
     var layers: [[Float]]
 
+    init(widths: [Int], layers: [[Float]]) {
+        self.widths = widths
+        self.layers = layers
+    }
+
     init(x: [[Float]], y: [[Float]], hidden: [Int], seed: UInt64, ridge: Float = 0.002) {
         widths = [x[0].count] + hidden + [y[0].count]
         layers = []
@@ -47,6 +52,11 @@ struct Regressor: Sendable {
         var gram = multiply(features, features, rows: p, inner: m, columns: p, transpose: true).map(Double.init)
         var rhs = multiply(features, y.flatMap { $0 }, rows: p, inner: m, columns: n, transpose: true).map(Double.init)
         for i in 0..<p { gram[i*p+i] += Double(ridge) }
+        Self.solve(&gram,&rhs,features:p,outputs:n)
+        layers.append(rhs.map(Float.init))
+    }
+
+    static func solve(_ gram: inout [Double],_ rhs: inout [Double],features p: Int,outputs n: Int) {
         // Cholesky factorization, followed by forward and backward substitution.
         for i in 0..<p {
             for j in 0...i {
@@ -69,7 +79,6 @@ struct Regressor: Sendable {
             }
             for c in 0..<n { rhs[i*n+c] /= gram[i*p+i] }
         }
-        layers.append(rhs.map(Float.init))
     }
 
     func callAsFunction(_ x: [Float]) -> [Float] {
