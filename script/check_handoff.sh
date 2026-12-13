@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
+exec 3>&1
 [[ ! -L build && ! -L build/validation ]] || exit 1
 mkdir -p build/validation
 work="$(mktemp -d "$PWD/build/validation/handoff.XXXXXXXX")"
@@ -10,7 +11,7 @@ finalize() {
     local status=$? before after file using rc
     trap - EXIT
     set +e
-    cat "$work/run.log"
+    cat "$work/run.log" >&3
     [[ "$work" == "$PWD"/build/validation/handoff.???????? && -d "$work" && ! -L "$work" ]] || exit 1
     before="$(du -sk "$work" | cut -f1)"
     for file in "$work/handoff" "$work/parity"; do
@@ -25,7 +26,7 @@ finalize() {
     done
     after="$(du -sk "$work" | cut -f1)"
     printf 'Run folder KiB before %s after %s\n' "$before" "$after" >> "$work/cleanup.log"
-    echo "Evidence: build/validation/$(basename "$work")"
+    echo "Evidence: build/validation/$(basename "$work")" >&3
     exit "$status"
 }
 trap finalize EXIT

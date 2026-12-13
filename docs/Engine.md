@@ -37,13 +37,13 @@ Use `neural-motion import walk.bvh turn.bvh --out captured.nmotionproject` for r
 
 ## Runtime format
 
-NMOT is little-endian. A single clip uses version 1. Multiple clips use version 2. The 32-byte header contains ASCII NMOT followed by seven UInt32 values for version, mode (0 database, 1 networks), joint count, source frame count, sample rate, feature width and latent width. Next are the parent indices plus one (zero denotes root), then each joint's UInt32 UTF-8 byte count and name. For version 2 only, the names are followed by a UInt32 segment count and each segment’s exclusive end frame as a UInt32. Two arrays of 27 Float32 values hold feature means and inverse standard deviations.
+NMOT is little-endian. Without a recovery set a single clip uses layout 1 and multiple clips use layout 2. A [tagged recovery set](NMOTION_FORMAT.md) selects layout 3. The 32-byte header contains ASCII NMOT followed by seven UInt32 values for version, mode (0 database, 1 networks), joint count, source frame count, sample rate, feature width and latent width. Next are the parent indices plus one (zero denotes root), then each joint's UInt32 UTF-8 byte count and name. For layouts 2 and 3, the names are followed by a UInt32 segment count and each segment’s exclusive end frame as a UInt32. Two arrays of 27 Float32 values hold feature means and inverse standard deviations.
 
 Database rows store 27 standardized features, two contact flags and seven Float32 values per joint in translation XYZ and quaternion XYZW order. The horizontal root translation and yaw are removed. The host controls world motion. The learned payload instead stores three networks in projector, stepper and decompressor order. Each begins with a UInt32 layer count and widths including the input. Each dense matrix is row-major Float32 with the bias in the final input row.
 
 Include `Runtime/nmotion_runtime.h` in a C99 or C++ application. Preserve the loaded bytes while using the model. Normalize the query first. Use `nmotion_nearest` for database poses and `nmotion_predict` for network state projection and stepping. The caller owns output buffers. The C sample demonstrates both paths. For continuous playback, include `Runtime/nmotion_controller.h`, reset a controller per animated character, then call `nmotion_tick` with raw features every 1/60 second. The controller handles search cadence, segment boundaries, advancement and a half-life transition. The host supplies root motion and contact timing for the optional [controller foot locks](#controller-foot-locks).
 
-For an optional whole-body transfer with a world-space root, parent-local velocities and a host-selected return target, see [Handoff and return](HANDOFF.md). The controller API and NMOT layout are unchanged.
+For a world-space root, parent-local velocities and either a host-selected target or automatic get-up search, see [Handoff and return](HANDOFF.md). Only layout 3 appends a recovery database. Ordinary controller calls remain available on all three layouts.
 
 ## Editing and interchange
 
@@ -222,7 +222,7 @@ At touchdown the post-process records the ankle position and knee bend direction
 
 ### Release measurements
 
-These generated clips each cover 360 frames at 60 Hz with 1.2 m/s forward travel and 28°/s turning. Both paths use the 140 consecutive ankle contact pairs from the source timeline as an explicit host gait schedule, including any hand-edited ranges. This tests how well the solver follows known events. It does not measure contact prediction. An NMOT learned model has no contact events of its own.
+These generated clips each cover 360 frames at 60 Hz with 1.2 m/s forward travel and 28°/s turning. Both paths use the 140 consecutive ankle contact pairs from the source timeline as an explicit host gait schedule, including any hand-edited ranges. This tests how well the solver follows known events. It does not measure contact prediction. Ordinary learned locomotion has no contact events of its own. The optional recovery database stores separate get-up contacts.
 
 Slip is mean horizontal speed after applying the host displacement and yaw. Peak step is the largest root-relative joint displacement across **all** adjacent frames in one clip. Peak change compares corresponding joints before and after the post-process on the same frame. Limited counts individual held ankle frames that hit the pull cap or exceeded reach by more than 0.1 mm.
 

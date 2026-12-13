@@ -9,6 +9,7 @@ final class MotionCache: @unchecked Sendable {
             var key = project
             for option in ["speed","turn","interval","trajectory","blend","learned","footPosition","footVelocity","hipVelocity","facing"] { key[option] = 0 }
             key.lockControllerFeet = false
+            key.values["recoveryPreview"] = nil
             let hit = saved?.0 == key
             let db = try hit ? saved!.1 : Database(project:project)
             var model = hit ? saved!.2 : nil
@@ -43,6 +44,11 @@ public enum Engine {
     match project [--frame N] [--lock-feet]
     lock-feet project --out locked.nmotionproject
     train project --out clip.nmotion
+    getups project --out demo.nmotionproject
+    tag-getup project first last --out tagged.nmotionproject
+    recover model.nmotion --pose prone|supine|left|right --out new-folder
+    recover model.nmotion --row N --out new-folder
+    recover model.nmotion --state returned.nhof --out new-folder [--floor meters]
     evaluate project [--lock-feet]
     networks project --out new-directory
     cloth project --out new-directory
@@ -95,6 +101,7 @@ public enum Engine {
         var arguments = args
         guard arguments.count >= 2 else { throw StudioError(help) }
         let source = URL(fileURLWithPath: arguments[1])
+        if arguments[0] == "recover" { return try RecoveryRun.command(arguments) }
         func out() throws -> URL {
             guard arguments.count == 4, arguments[2] == "--out" else { throw StudioError(help) }
             return URL(fileURLWithPath: arguments[3])
@@ -113,6 +120,21 @@ public enum Engine {
             return "Imported \(clip.poses.count) frames at 60 Hz."
         }
         var p = try Project.read(Data(contentsOf: source))
+        if arguments[0] == "getups" || arguments[0] == "tag-getup" {
+            if arguments[0] == "getups" {
+                p.demoGetups = true
+            } else {
+                guard arguments.count == 6, let a = Int(arguments[2]), let b = Int(arguments[3]) else { throw StudioError(help) }
+                let mark = Annotation(first:a,last:b,tag:"getup",left:nil,right:nil)
+                guard mark.valid, p.marks.count < 2000 else { throw StudioError("Invalid getup annotation.") }
+                p.marks.append(mark)
+                arguments.removeSubrange(2...3)
+            }
+            let target = try out()
+            _ = try Database(project:p)
+            try p.encoded().write(to:target,options:.withoutOverwriting)
+            return "Saved a project with recovery. Export features or train to include the get-up set."
+        }
         if ["match","evaluate"].contains(arguments[0]), arguments.last == "--lock-feet" {
             p.lockControllerFeet = true
             arguments.removeLast()

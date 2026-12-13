@@ -39,7 +39,10 @@ extension Engine {
 
     public static func stage(_ p: Project, page: Int, mode: Int, time: Double) throws -> StageFrame {
         let isMatch = page == 2
-        let (db,model) = try cache.read(p,train:isMatch && mode != 0)
+        let (db,model) = try cache.read(isMatch ? p:p.sourceTimeline,train:isMatch && mode != 0)
+        if isMatch, p["recoveryPreview"] > 0, p.hasGetups {
+            return try RecoveryPreview.shared.stage(p,db:db,model:model,mode:mode,time:time)
+        }
         let n = db.features.count
         let f = min(n-1,max(0,Int(time * Double(n))))
         let source = db.clip

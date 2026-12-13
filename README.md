@@ -46,7 +46,7 @@ mkdir -p build
 
 ## Animation handoff
 
-Use [the C99 example](Examples/handoff.c) and [Swift packet reader](Runtime/MotionHandoff.swift) to exchange a world-root pose, parent-local joint motion and foot contacts with an external host. The optional [handoff guide](docs/HANDOFF.md) defines units, timing and how to blend back to a host-selected target. Run `./script/check_handoff.sh` for four native round trips. Automatic get-up selection is still open.
+Use [the C99 example](Examples/handoff.c) and [Swift packet reader](Runtime/MotionHandoff.swift) to exchange a world-root pose, parent-local joint motion and foot contacts with an external host. The optional [handoff guide](docs/HANDOFF.md) defines units, timing and how to blend back to a host-selected target. Run `./script/check_handoff.sh` for four native round trips. For automatic recovery, open [Recovery.nmotionproject](Examples/Recovery.nmotionproject), choose **Match → Preview pose → Prone** and press Play. Try **Both** to compare the return to normal control. Run `./script/check_recovery.sh` for the [200-start comparison](docs/HANDOFF.md#recovery-validation).
 
 ## Project history
 

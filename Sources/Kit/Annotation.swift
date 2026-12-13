@@ -5,7 +5,7 @@ public struct Annotation: Codable, Equatable, Sendable, Identifiable {
     public let id: UUID
     public let first: Int
     public let last: Int
-    public let tag: String
+    public internal(set) var tag: String
     public let left: Bool?
     public let right: Bool?
 

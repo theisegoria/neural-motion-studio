@@ -1,6 +1,18 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "In Clips, tag each get-up range as getup. Keep at least two frames of ordinary motion.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"In Clips, tag each get-up range as getup. Keep at least two frames of ordinary motion."}},"ja":{"stringUnit":{"state":"needs_review","value":"「クリップ」で起き上がりごとに getup タグを付けてください。通常動作を 2 フレーム以上残します。"}}}},
+    "Both exports include a recovery set. The host supplies the returned pose and velocity.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Both exports include a recovery set. The host supplies the returned pose and velocity."}},"ja":{"stringUnit":{"state":"needs_review","value":"どちらの書き出しにも起き上がりデータを含めます。復帰時の姿勢と速度はホストが指定します。"}}}},
+    "Right side": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Right side"}},"ja":{"stringUnit":{"state":"needs_review","value":"右側を下にする"}}}},
+    "Left side": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Left side"}},"ja":{"stringUnit":{"state":"needs_review","value":"左側を下にする"}}}},
+    "Supine": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Supine"}},"ja":{"stringUnit":{"state":"needs_review","value":"仰向け"}}}},
+    "Prone": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Prone"}},"ja":{"stringUnit":{"state":"needs_review","value":"うつ伏せ"}}}},
+    "Normal control at %.3f s": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Normal control at %.3f s"}},"ja":{"stringUnit":{"state":"needs_review","value":"%.3f 秒で通常の制御に復帰"}}}},
+    "Getting up": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Getting up"}},"ja":{"stringUnit":{"state":"needs_review","value":"起き上がり中"}}}},
+    "Normal control": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Normal control"}},"ja":{"stringUnit":{"state":"needs_review","value":"通常の制御"}}}},
+    "Preview pose": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Preview pose"}},"ja":{"stringUnit":{"state":"needs_review","value":"プレビュー姿勢"}}}},
+    "Include four get-ups": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Include four get-ups"}},"ja":{"stringUnit":{"state":"needs_review","value":"4 種類の起き上がりを含める"}}}},
+    "Recovery": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Recovery"}},"ja":{"stringUnit":{"state":"needs_review","value":"起き上がり"}}}},
     "Keep undo history after closing?": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Keep undo history after closing?"}},"ja":{"stringUnit":{"state":"needs_review","value":"閉じた後も編集履歴を残しますか？"}}}},
     "The next save will include previous edits, deleted data and relative links in this project. Its size can grow. Runtime exports stay unchanged.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"The next save will include previous edits, deleted data and relative links in this project. Its size can grow. Runtime exports stay unchanged."}},"ja":{"stringUnit":{"state":"needs_review","value":"次回の保存時に、過去の編集、削除したデータ、相対パスのリンクをプロジェクトに含めます。ファイルサイズが大きくなることがあります。ランタイム用の書き出しには影響しません。"}}}},
     "Not Now": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Not Now"}},"ja":{"stringUnit":{"state":"needs_review","value":"今はしない"}}}},

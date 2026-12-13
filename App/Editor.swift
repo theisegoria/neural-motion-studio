@@ -18,6 +18,7 @@ struct Editor: View {
     @SceneStorage("inspector") private var inspector = true
     @State private var frame: StageFrame?
     @State private var mode = 0
+    @State private var recoveryChoice = 0
     @State private var refreshID = 0
     @State private var revision = 0
     @State private var time = 0.25
@@ -43,6 +44,7 @@ struct Editor: View {
     private var exportingPage: Bool { page == Workspace.names.count-1 }
     private var request: Request {
         var p = document.project.withoutHistory
+        p.values["recoveryPreview"] = page == 2 && recoveryChoice != 0 ? Double(recoveryChoice):nil
         if let stick, isMotion, page == 2 {
             p["turn"] = min(100,max(-100,stick.x*100))
             p["speed"] = min(3,max(0,stick.y*3))
@@ -59,7 +61,7 @@ struct Editor: View {
                 .navigationSubtitle(document.project.name + "." + Studio.projectExtension)
                 .inspector(isPresented:$inspector) {
                     Controls(document:document,page:page,frame:frame,mode:$mode,time:$time,run:run,
-                             controller:$controller,connected:$connected,choice:exportChoice)
+                             controller:$controller,connected:$connected,choice:exportChoice,recoveryChoice:$recoveryChoice)
                         .inspectorColumnWidth(min:207,ideal:Theme.Size.inspector,max:350)
                 }
                 .toolbar {
@@ -88,7 +90,10 @@ struct Editor: View {
         .onChange(of:page) { _,_ in
             playing = false; mode = 0; status = nil; failure = nil; stick = nil
         }
-        .onChange(of:document.project.inputName) { _,_ in run.cancel(); frame = nil }
+        .onChange(of:document.project.inputName) { _,_ in run.cancel(); frame = nil; recoveryChoice = 0 }
+        .onChange(of:document.project.demoGetups) { _,enabled in recoveryChoice = enabled ? 1:0; time = 0 }
+        .onChange(of:document.project.annotations) { _,_ in recoveryChoice = 0 }
+        .onChange(of:recoveryChoice) { _,_ in time = 0 }
         .onDisappear { run.cancel(); exportJob?.cancel(); stageJob?.cancel() }
         .task(id:request) { await refresh(request) }
         .task(id:playing) { await playback() }
@@ -324,7 +329,9 @@ struct Editor: View {
             if showMetrics {
                 HStack(spacing:5) {
                     StudioHUD(text:studioString(frame.titles[i]))
-                    if page == 2 && mode != 2 {
+                    if page == 2 && recoveryChoice != 0, let normal = frame.cuts.first {
+                        StudioHUD(text:studioString(frame.current < normal ? "Getting up":"Normal control"))
+                    } else if page == 2 && mode != 2 {
                         ViewThatFits(in:.horizontal) {
                             HStack(spacing:5) {
                                 StudioHUD(text:String(format:studioString("Search every %lld frames"),Int(document.project["interval"])))
@@ -339,7 +346,9 @@ struct Editor: View {
                 }
             }
             Spacer()
-            if page == 2 {
+            if page == 2 && recoveryChoice != 0, let normal = frame.cuts.first {
+                StudioHUD(text:String(format:studioString("Normal control at %.3f s"),Double(normal)/60))
+            } else if page == 2 {
                 HStack(alignment:.bottom) {
                     let input = stick ?? CGPoint(x:document.project["turn"]/100,y:document.project["speed"]/3)
                     VStack(spacing:3) {
@@ -395,7 +404,8 @@ struct Editor: View {
             next.trainingHistory = nil
             next.mirrorPairs = nil; next["mirror"] = 0
             next.removeTarget()
-            next.marks = []; next.input = imported[0].bytes; next.inputName = url.lastPathComponent
+            next.marks = []; next.demoGetups = false
+            next.input = imported[0].bytes; next.inputName = url.lastPathComponent
             next.additionalClips = imported.count == 1 ? nil : Array(imported.dropFirst())
             next.name = url.deletingPathExtension().lastPathComponent
             for k in ["trimStart","trimEnd","leftFoot","rightFoot","cleanFeet"] { next.values[k] = nil }

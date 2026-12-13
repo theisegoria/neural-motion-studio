@@ -1,0 +1,16 @@
+{
+  "format" : "io.github.theisegoria.neuralmotionstudio",
+  "name" : "Switchback",
+  "values" : {
+    "blend" : 2.5,
+    "contact" : 0.055,
+    "demoGetups" : 1,
+    "interval" : 10,
+    "learned" : 0,
+    "scale" : 0.01,
+    "speed" : 1.2,
+    "trajectory" : 0.9,
+    "turn" : 28
+  },
+  "version" : 1
+}

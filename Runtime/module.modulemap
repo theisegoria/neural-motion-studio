@@ -3,5 +3,6 @@ module CMotion {
     header "nmotion_plants.h"
     header "nmotion_controller.h"
     header "nmotion_handoff.h"
+    header "nmotion_recovery.h"
     export *
 }

@@ -13,6 +13,7 @@ struct Controls: View {
     @Binding var controller: Bool
     @Binding var connected: Bool
     let choice: String
+    @Binding var recoveryChoice: Int
     @Environment(\.undoManager) private var undo
 
     func set(_ key:String,_ value:Double) {
@@ -115,8 +116,41 @@ struct Controls: View {
 
     @ViewBuilder var outputControls: some View {
         if choice == "Model" { rows(["learned"]) }
+        if choice == "Model" || choice == "Database" { recoverySettings }
         InspectorHeader("Interchange")
         Text("Use the same joint order in the destination rig. Export includes the parent hierarchy.").font(.caption).foregroundStyle(.secondary)
+    }
+    @ViewBuilder private var recoverySettings: some View {
+        InspectorHeader("Recovery")
+        if document.project.input == nil {
+            Toggle("Include four get-ups",isOn:Binding(get:{ document.project.demoGetups },set:{ use in
+                var p = document.project
+                p.demoGetups = use
+                document.change(p,undo:undo,name:studioString("Include four get-ups"))
+            })).toggleStyle(.switch).controlSize(.small)
+        }
+        let tags = document.project.getupTags
+        if document.project.demoGetups || !tags.isEmpty {
+            if page == 2 {
+                Picker("Preview pose",selection:$recoveryChoice) {
+                    Text("Normal control").tag(0)
+                    if document.project.demoGetups {
+                        Text("Prone").tag(1)
+                        Text("Supine").tag(2)
+                        Text("Left side").tag(3)
+                        Text("Right side").tag(4)
+                    }
+                    ForEach(tags.indices,id:\.self) { i in
+                        Text(verbatim:"getup · \(tags[i].first)–\(tags[i].last)").tag(i+5)
+                    }
+                }
+            }
+            Text("Both exports include a recovery set. The host supplies the returned pose and velocity.")
+                .font(.caption).foregroundStyle(.secondary)
+        } else {
+            Text("In Clips, tag each get-up range as getup. Keep at least two frames of ordinary motion.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
     }
     @ViewBuilder var settings: some View {
         switch page {
@@ -168,6 +202,7 @@ struct Controls: View {
                 Text("Classical").tag(0); Text("Learned").tag(1)
             }.pickerStyle(.segmented).labelsHidden()
             Toggle("Side by side",isOn:Binding(get:{mode == 2},set:{mode = $0 ? 2:0})).toggleStyle(.switch)
+            recoverySettings
             Toggle("Lock controller feet",isOn:Binding(
                 get:{ document.project.lockControllerFeet },
                 set:{ enabled in

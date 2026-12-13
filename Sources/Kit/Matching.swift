@@ -13,8 +13,14 @@ struct Database: Sendable {
     let invSD: [Float]
     let standardized: [[Float]]
     let index: SearchIndex
+    var recovery: Data?
 
     init(project: Project) throws {
+        let source = try Database(source:project)
+        self = project.hasGetups ? try RecoverySet.build(source,project:project) : source
+    }
+
+    private init(source project: Project) throws {
         let source = try Clip.load(project)
         let threshold = Float(project["contact"])
         guard project.cleanFeet || project.retarget != nil else {
@@ -188,10 +194,11 @@ struct Database: Sendable {
 
     func pack(model: MotionModel?) -> Data {
         var data = Data("NMOT".utf8)
-        for n in [clip.segments.count > 1 ? 2 : 1, model == nil ? 0:1, clip.names.count,features.count,60,27,32] { data.integer(n) }
+        let layout = recovery == nil ? (clip.segments.count > 1 ? 2:1) : 3
+        for n in [layout, model == nil ? 0:1, clip.names.count,features.count,60,27,32] { data.integer(n) }
         for parent in clip.parents { data.integer(parent+1) }
         for name in clip.names { data.integer(name.utf8.count); data.append(contentsOf: name.utf8) }
-        if clip.segments.count > 1 {
+        if layout >= 2 {
             data.integer(clip.segments.count)
             for end in clip.segments { data.integer(end) }
         }
@@ -207,6 +214,7 @@ struct Database: Sendable {
                 data.floats(vector(f))
             }
         }
+        if let recovery { data.append(recovery) }
         return data
     }
 }

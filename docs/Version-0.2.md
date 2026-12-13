@@ -28,13 +28,9 @@ Generate independent targets at equal phase and seed with 1.2× legs, 0.8× arms
 
 ### 0.2-P1-1 · Whole-body handoff and recovery
 
-**Source progress.** [Handoff and return](HANDOFF.md) covers world-root capture, parent-local velocities, an independent packet and an optional transition to a host-selected target. The C and Swift round trips and both transition boundaries have numerical checks. Interior search changes still show velocity jumps. Runtime tag ranges, recovery search and procedural get-ups remain planned. Physics stays in the host.
+**Source preview.** [Handoff and return](HANDOFF.md) now covers host capture, packet interchange and automatic pose-only search over `getup` ranges. [NMOT layout 3](NMOTION_FORMAT.md) includes the same bounded recovery database with either the ordinary matcher or the networks. Layouts 1 and 2 continue to play and report how to add tags. The sample rig supplies four generated get-ups. Match can scrub the recovery and return to ordinary control.
 
-1. `nmotion_controller_handoff_out` returns local joint rotations and angular velocities, world root pose and linear and angular velocities, and foot contacts. Require identical Swift and C round trips.
-2. `nmotion_controller_recover` accepts the host pose and velocities. Search only `getup` frames using torso up relative to gravity, hip height, hands and feet in torso space and torso angular velocity. Inertialise into the nearest frame and resume normal control at the end of its tag. A second handoff restarts recovery.
-3. Specify the optional `recovery` section in `NMOTION_FORMAT.md`. Existing binary NMOT v1 serves a single clip and v2 stores segments. Reserve v3 for a bounded directory with the feature scales, offsets, ranges and recovery tensor. Keep a small searchable set alongside learned networks. Older files must play normally and explain how to add missing `getup` tags when recovery is requested.
-
-Generate prone, supine and both side get-ups with key poses and IK. On 200 seeded perturbed poses require exact agreement with an independent exhaustive reference, the measured transition tolerances and repeatable full cycles. Report elapsed time to normal control for each starting pose.
+The [recovery comparison](HANDOFF.md#recovery-validation) checks both exported paths, restarts, complete deterministic replays and first-interval continuity on 200 perturbed starts. Real capture, visual review and integration with a live physics host remain open. The host owns simulation and decides when to return control.
 
 ## Shared suite work
 
