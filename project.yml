@@ -62,8 +62,7 @@ targets:
         OTHER_SWIFT_FLAGS: "$(inherited) -module-alias StudioKit=NeuralMotionStudioKit"
     scheme:
       testTargets: [NeuralMotionStudioTests]
-      gatherCoverageData: true
-      coverageTargets: [NeuralMotionStudioKit]
+      gatherCoverageData: false
   NeuralMotionStudioKit:
     type: library.static
     platform: macOS
@@ -74,6 +73,7 @@ targets:
         SKIP_INSTALL: YES
         PRODUCT_MODULE_NAME: NeuralMotionStudioKit
         DEFINES_MODULE: YES
+        SWIFT_INSTALL_OBJC_HEADER: NO
   NeuralMotionStudioCLI:
     type: tool
     productName: "neural-motion"
@@ -93,8 +93,7 @@ targets:
       commandLineArguments:
         '--help': true
       testTargets: [NeuralMotionStudioTests]
-      gatherCoverageData: true
-      coverageTargets: [NeuralMotionStudioKit]
+      gatherCoverageData: false
   NeuralMotionStudioTests:
     type: bundle.unit-test
     platform: macOS
