@@ -274,6 +274,8 @@ Use locomotion projects with compatible joint names, hierarchy, foot assignments
 
 [GeneratedTakes.swift](../Sources/Kit/GeneratedTakes.swift) synthesizes eight steps per take on each rig separately. One rig has five spine joints. The second has three spine joints, 1.2× legs and 0.8× arms. Each model fits seeds 1001–1004 at 24 frames per step, with 768 frames total. Seeds 1005–1006 are reserved for development. The table shows the test and cadence-stress takes. Every value is a mean joint distance in millimetres on an Apple silicon Release run.
 
+The generator evaluates each rotation’s half-angle sine and cosine as one Float32 pair. Previously, separate evaluations in Debug changed a few quaternion components by up to 5.96 × 10⁻⁸. Refitting and feeding poses back into the learned controller amplified those differences. The `holdoutGeneratorMatchesReleaseSourcesAcrossBuilds` test checks all 20 generated pose sequences against the original Release fingerprints before fitting. Run it in both configurations when changing the generator or toolchain. This change is confined to the synthetic fixture. It leaves imported motion and deployed model readers untouched. Byte equality on other math libraries and architectures has not been verified.
+
 | Spine joints | Seed | Frames per step | Nearest | Learned | Streaming database | Streaming learned |
 |---:|---:|---:|---:|---:|---:|---:|
 | 5 | 2001 | 24 | 0.55 | 4.79 | 61.83 | 88.42 |

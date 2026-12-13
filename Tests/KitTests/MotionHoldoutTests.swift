@@ -6,6 +6,24 @@ import CMotion
 
 private typealias H = MotionHoldout
 
+@Test func holdoutGeneratorMatchesReleaseSourcesAcrossBuilds() throws {
+    // Fingerprint the source poses before features, normalization or fitting.
+    // Use the two original Release runs, in train/development/test/cadence order.
+    let expected = [
+        "3787f297aa7c08be044c71bea2c80d17e592bab4e4d45c9a923e6e67b930200e",
+        "7f91c8b5f29fb8da154eba9bd4c489bf3c6c11fef1cae94837e789541ac184ec"
+    ]
+    for (i,target) in [false,true].enumerated() {
+        let train = try H.generated([1001,1002,1003,1004],target:target)
+        var hashes = train.ids.map(\.posesSHA256)
+        for seed: UInt32 in [1005,1006,2001,2002,3001,3002] {
+            let step = seed == 3001 ? 18 : (seed == 3002 ? 30:24)
+            hashes += try H.generated([seed],target:target,step:step).ids.map(\.posesSHA256)
+        }
+        #expect(RetargetBinding.hash(Data(hashes.joined(separator:"\n").utf8)) == expected[i])
+    }
+}
+
 @Test func holdoutSplitRejectsEditedRelativesAndDuplicates() throws {
     let source = try H.generated([1001,1002],target:false)
     var split = H.Split(source)

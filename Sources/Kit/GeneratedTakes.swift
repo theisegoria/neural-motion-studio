@@ -1,5 +1,14 @@
+import Darwin
 import Foundation
 import simd
+
+/// Keep the Release fixture's paired Float32 sine and cosine in both build
+/// configurations. An optimizer-dependent last bit feeds back into training.
+private func gaitRotation(angle: Float, axis: V3) -> Q {
+    var s: Float = 0, c: Float = 0
+    Darwin.__sincosf(angle*0.5,&s,&c)
+    return Q(real:c,imag:axis*s)
+}
 
 /// Independent forward synthesis. The feet move along fixed world-space stance intervals.
 func referenceStride(spine: Int, legs: Float, arms: Float, fingers: Bool,
@@ -43,7 +52,7 @@ func referenceStride(spine: Int, legs: Float, arms: Float, fingers: Bool,
             let phase = Float.pi*(Float(step)+u)
             var t = offsets, q = Array(repeating:identityQ,count:names.count)
             t[0] = V3(0,0.85*legs,z+u*stride)
-            for j in 0..<spine { q[7+j] = Q(angle:0.21*sin(phase)/Float(spine),axis:y) }
+            for j in 0..<spine { q[7+j] = gaitRotation(angle:0.21*sin(phase)/Float(spine),axis:y) }
             for side in 0...1 {
                 let plant = side == step%2
                 mask[side].append(plant ? 1 : 0)
@@ -52,12 +61,12 @@ func referenceStride(spine: Int, legs: Float, arms: Float, fingers: Bool,
                 let dy = (0.85-(plant ? 0 : 0.1*sin(.pi*u)))*legs
                 let angle = atan2(-dz,dy), knee = acos(hypot(dz,dy)/legs)
                 let hip = 1+3*side
-                q[hip] = Q(angle:angle-knee,axis:x)
-                q[hip+1] = Q(angle:2*knee,axis:x)
-                q[hip+2] = Q(angle:-angle-knee,axis:x)
+                q[hip] = gaitRotation(angle:angle-knee,axis:x)
+                q[hip+1] = gaitRotation(angle:2*knee,axis:x)
+                q[hip+2] = gaitRotation(angle:-angle-knee,axis:x)
                 let shoulder = chest+1+3*side
-                q[shoulder] = Q(angle:(side == 0 ? 0.3:-0.3)*cos(phase),axis:x)
-                q[shoulder+1] = Q(angle:-0.7,axis:x)
+                q[shoulder] = gaitRotation(angle:(side == 0 ? 0.3:-0.3)*cos(phase),axis:x)
+                q[shoulder+1] = gaitRotation(angle:-0.7,axis:x)
             }
             poses.append(Pose(t:t,q:q))
         }
