@@ -14,6 +14,7 @@ public struct StageFrame: Sendable {
     public var joints: [String] = []
     public var feet: [Int] = []
     public var cuts: [Int] = []
+    public var cleanup: FootCleanupReport?
     public var metrics: [(String,String)] = []
 }
 

@@ -395,7 +395,7 @@ struct Editor: View {
             next.marks = []; next.input = imported[0].bytes; next.inputName = url.lastPathComponent
             next.additionalClips = imported.count == 1 ? nil : Array(imported.dropFirst())
             next.name = url.deletingPathExtension().lastPathComponent
-            for k in ["trimStart","trimEnd","leftFoot","rightFoot"] { next.values[k] = nil }
+            for k in ["trimStart","trimEnd","leftFoot","rightFoot","cleanFeet"] { next.values[k] = nil }
             guard source == document.project else { throw StudioError("Project changed during import. Please retry.") }
             playing = false; time = 0
             document.change(next,undo:undo,name:"Import Clips")

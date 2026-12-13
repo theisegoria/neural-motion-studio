@@ -99,3 +99,33 @@ neural-motion mirror walk.nmotionproject --out reflected.nmotionproject
 The project stores the twelve latest runs, including settings snapshots, chart points, measured comparison values and completion status. The snapshots exclude source-file bytes and earlier runs. Selecting a historical run displays its measurements. **Restore settings** restores its input parameters without replacing the source, and **Export Metrics** writes one JSON object per chart point.
 
 Pause and resume operate at computation boundaries. Cancellation wakes a paused worker. The app records progress in the document at intermediate stages, so a saved unfinished run appears as interrupted on reopening. **Restart run** restores its configuration and repeats the deterministic fit. It does not restore a process or optimizer state. Replacing the imported asset clears its history.
+
+## Source foot cleanup
+
+In **Import**, check that each foot is the ankle of a separate two-bone chain. In **Clips**, review the automatic contacts, add manual plant or lift ranges and enable **Clean planted feet**. The toggle supports Undo. **Next unreachable frame** jumps to residuals above 0.1 mm. New imports start with cleanup off.
+
+```sh
+swift build -j 3
+cli="$(swift build --show-bin-path)/neural-motion"
+mkdir -p build
+"$cli" clean Examples/Sample.nmotionproject --out build/Clean.nmotionproject
+"$cli" evaluate build/Clean.nmotionproject
+"$cli" cloth build/Clean.nmotionproject --out build/CleanPoses
+```
+
+The command writes a separate project and prints the measured contact speed, interval and pair counts, largest root drop and zero-based unresolved frame indices as JSON. Speed is the mean horizontal world-space displacement per second over adjacent planted pairs within each clip. With no such pairs the speed fields are absent. These are source measurements. Controller drift uses the separate steering comparison.
+
+The project keeps the original input bytes. The only new setting is optional `values.cleanFeet` equal to 1. Earlier readers ignore it and display uncorrected motion. Disabling the toggle removes the setting. No new project or NMOT version is required. The app recalculates the derived poses after trim, mirroring, foot assignment and contact edits. The viewport, feature extraction, training, evaluation and pose exports use those poses. The operation journal and persistent derived arrays remain future work.
+
+Each contiguous plant uses its mean horizontal position and lowest ankle height as the support plane. A two-bone solve preserves local bone offsets and ankle orientation. Corrections ease through up to six neighbouring swing frames. The shared root may descend by up to 3 cm with a critically damped release on either side. When a foot cannot reach its target, the limb reaches towards it without stretching. Clip boundaries stop the smoothing and the speed calculation.
+
+### Fixture results
+
+A local Swift test run used two independent analytic strides with seeded 1–5 cm drift per step. These synthetic fixtures have one planted foot per step. Interior error excludes the six frames nearest each step boundary.
+
+| Fixture | Before (cm/s) | After (cm/s) | Largest interior joint error | Extra peak knee step |
+| --- | ---: | ---: | ---: | ---: |
+| 30 frames per step | 4.759 | 0.000627 | 1.47 cm | 0.158° |
+| 18 frames per step | 8.118 | 0.000538 | 0.74 cm | 0.322° |
+
+Across these fixtures the largest bone-length error was below 0.000001 m. Applying the same operation to the clean reference moved no joint by more than 0.001 mm. The separate turning demo measured 56.643 to 0.558 cm/s over 140 pairs, with 17 unreachable frames and the full 3 cm descent. That demo exceeds the 0.5 cm/s target. Captured motion, edited contact quality and visual smoothness on production rigs still require review.

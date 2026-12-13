@@ -77,6 +77,42 @@ struct Controls: View {
         document.change(next,undo:undo,name:"Trim Clip")
     }
 
+    @ViewBuilder private var cleanup: some View {
+        InspectorHeader("Footskate")
+        Toggle("Clean planted feet",isOn:Binding(
+            get:{ document.project.cleanFeet },
+            set:{ enabled in
+                var next = document.project
+                next.cleanFeet = enabled
+                document.change(next,undo:undo,name:studioString("Clean planted feet"))
+            }
+        )).toggleStyle(.switch).controlSize(.small)
+        if document.project.cleanFeet, let result = frame?.cleanup {
+            VStack(alignment:.leading,spacing:5) {
+                if let before = result.beforeMetersPerSecond, let after = result.afterMetersPerSecond {
+                    LabeledContent("Before · cm/s",value:(before*100).formatted(.number.precision(.fractionLength(3))))
+                    LabeledContent("After · cm/s",value:(after*100).formatted(.number.precision(.fractionLength(3))))
+                } else {
+                    Text("Mark at least two consecutive frames as planted to measure drift.")
+                }
+                LabeledContent("Root drop · cm",value:(result.maximumRootDropMeters*100).formatted(.number.precision(.fractionLength(2))))
+                if !result.unreachableFrames.isEmpty, let frame {
+                    let misses = result.unreachableFrames
+                    LabeledContent("Unreachable frames",value:String(misses.count))
+                    Button("Next unreachable frame") {
+                        let here = min(frame.count-1,Int(time*Double(frame.count)))
+                        if let index = misses.first(where:{ $0 > here }) ?? misses.first {
+                            time = (Double(index)+0.5)/Double(frame.count)
+                        }
+                    }.buttonStyle(.link)
+                }
+            }.font(.caption.monospacedDigit())
+        } else {
+            Text("Correct drift during contacts. The original clips stay embedded.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
     @ViewBuilder var outputControls: some View {
         if choice == "Model" { rows(["learned"]) }
         InspectorHeader("Interchange")
@@ -102,6 +138,7 @@ struct Controls: View {
                 Label("\(frame.count) frames",systemImage:"checkmark.circle")
             }
         case 1:
+            cleanup
             InspectorHeader("Clip")
             if let frame {
                 let names = [document.project.inputName ?? document.project.name] + (document.project.additionalClips ?? []).map(\.name)

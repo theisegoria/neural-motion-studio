@@ -5,21 +5,55 @@ struct Database: Sendable {
     let clip: Clip
     let features: [[Float]]
     let contacts: [[Float]]
+    let cleanup: FootCleanupReport?
     let mean: [Float]
     let invSD: [Float]
     let standardized: [[Float]]
     let index: SearchIndex
 
-    init(_ clip: Clip, threshold: Float, annotations: [Annotation] = []) {
-        self.clip = clip
-        let joints = clip.poses.map { $0.world(clip.parents) }
+    init(project: Project) throws {
+        let source = try Clip.load(project)
+        let threshold = Float(project["contact"])
+        if project.cleanFeet {
+            let world = source.poses.map { $0.world(source.parents) }
+            let mask = Self.contactMask(source,world,threshold,project.marks)
+            let result = try FootCleanup.apply(source,world:world,mask:mask)
+            self.init(result.clip,threshold:threshold,mask:mask,cleanup:result.report)
+        } else {
+            self.init(source,threshold:threshold,annotations:project.marks)
+        }
+    }
+
+    static func contactMask(_ clip: Clip,_ joints: [Pose],_ threshold: Float,_ annotations: [Annotation]) -> [[Float]] {
         let ground = joints.lazy.map { min($0.t[clip.feet[0]].y, $0.t[clip.feet[1]].y) }.min()!
+        var contacts = Array(repeating:[Float](repeating:0,count:joints.count),count:2)
+        for f in joints.indices {
+            let left = max(clip.starts[f], f-1), right = min(f+1, clip.ends[f])
+            for (side,j) in clip.feet.enumerated() {
+                let speed = (joints[right].t[j].y - joints[left].t[j].y) * (60 / Float(right-left))
+                if joints[f].t[j].y - ground <= threshold && abs(speed) < 0.65 { contacts[side][f] = 1 }
+            }
+        }
+        for mark in annotations where mark.valid && mark.first < joints.count {
+            for i in mark.first...min(mark.last,joints.count-1) {
+                if let left = mark.left { contacts[0][i] = left ? 1 : 0 }
+                if let right = mark.right { contacts[1][i] = right ? 1 : 0 }
+            }
+        }
+        return contacts
+    }
+
+    init(_ clip: Clip, threshold: Float, annotations: [Annotation] = [], mask: [[Float]]? = nil, cleanup: FootCleanupReport? = nil) {
+        self.clip = clip
+        self.cleanup = cleanup
+        let joints = clip.poses.map { $0.world(clip.parents) }
+        contacts = mask ?? Self.contactMask(clip,joints,threshold,annotations)
         let up = V3(0,1,0), front = V3(0,0,1)
         let headings = joints.map {
             let v = $0.q[0].act(front)
             return Q(angle: atan2(v.x, v.z), axis: up)
         }
-        var raw = [[Float]](), contacts: [[Float]] = [[],[]]
+        var raw = [[Float]]()
         func components(_ p: V3) -> [Float] { [p.x, p.y, p.z] }
         for f in joints.indices {
             let left = max(clip.starts[f], f-1), right = min(f+1, clip.ends[f])
@@ -29,12 +63,7 @@ struct Database: Sendable {
                 inv.act(joints[right].t[j] - joints[left].t[j]) * (60 / Float(right-left))
             }
             var x = [Float]()
-            for (side, j) in clip.feet.enumerated() {
-                let pos = joints[f].t[j]
-                x += components(inv.act(pos-root))
-                let contact = pos.y - ground <= threshold && abs(velocity(j).y) < 0.65
-                contacts[side].append(contact ? 1 : 0)
-            }
+            for j in clip.feet { x += components(inv.act(joints[f].t[j]-root)) }
             for j in clip.feet { x += components(velocity(j)) }
             x += components(velocity(0))
             let future = [20,40,60].map { min(f+$0,clip.ends[f]) }
@@ -53,14 +82,7 @@ struct Database: Sendable {
         for x in raw { for i in 0..<27 { center[i] += x[i] / Float(raw.count) } }
         for x in raw { for i in 0..<27 { let d = x[i]-center[i]; scale[i] += d*d / Float(raw.count) } }
         scale = scale.map { 1 / max(0.08, sqrt($0)) }
-        for mark in annotations where mark.valid && mark.first < raw.count {
-            for i in mark.first...min(mark.last,raw.count-1) {
-                if let left = mark.left { contacts[0][i] = left ? 1 : 0 }
-                if let right = mark.right { contacts[1][i] = right ? 1 : 0 }
-            }
-        }
         features = raw
-        self.contacts = contacts
         mean = center; invSD = scale
         standardized = raw.map { row in (0..<27).map { (row[$0]-center[$0]) * scale[$0] } }
         index = SearchIndex(standardized)

@@ -94,6 +94,12 @@ struct Clip: Sendable {
         feet = [a, b == a ? candidates.first { $0 != a }! : b]
     }
 
+    func replacingPoses(_ replacement: [Pose]) throws -> Clip {
+        var copy = try Clip(names:names,parents:parents,poses:replacement,segments:segments)
+        copy.feet = feet
+        return copy
+    }
+
     static func load(_ p: Project) throws -> Clip {
         var clip = try concatenate(p)
         if p["up"] > 0.5 || p.values["trimStart"] != nil || p.values["trimEnd"] != nil {

@@ -205,6 +205,23 @@
         }
       }
     },
+    "After · cm/s": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After · cm/s"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "補正後（cm/秒）"
+          }
+        }
+      }
+    },
     "All 27 features, contact labels and pose records.": {
       "extractionState": "manual",
       "localizations": {
@@ -235,6 +252,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "左右の足に異なる関節を割り当ててください。"
+          }
+        }
+      }
+    },
+    "Assign each foot to the end of a hip, knee and ankle chain.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assign each foot to the end of a hip, knee and ankle chain."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "股関節、膝、足首の順に連なる各脚の先端に足を割り当ててください。"
           }
         }
       }
@@ -320,6 +354,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "BVH 単位から m への倍率"
+          }
+        }
+      }
+    },
+    "Before · cm/s": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before · cm/s"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "補正前（cm/秒）"
           }
         }
       }
@@ -511,6 +562,23 @@
         }
       }
     },
+    "Choose separate left and right leg chains.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose separate left and right leg chains."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "左右の脚に別々のボーンチェーンを選択してください。"
+          }
+        }
+      }
+    },
     "Classical": {
       "extractionState": "manual",
       "localizations": {
@@ -541,6 +609,40 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "従来のコントローラ"
+          }
+        }
+      }
+    },
+    "Clean planted feet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean planted feet"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "接地中の足滑りを補正"
+          }
+        }
+      }
+    },
+    "Cleaned clip": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleaned clip"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "補正済みクリップ"
           }
         }
       }
@@ -779,6 +881,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Core ML と ONNX"
+          }
+        }
+      }
+    },
+    "Correct drift during contacts. The original clips stay embedded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correct drift during contacts. The original clips stay embedded."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "接地中の足滑りを補正します。元のクリップはそのまま保持されます。"
           }
         }
       }
@@ -1255,6 +1374,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "足の速度"
+          }
+        }
+      }
+    },
+    "Footskate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Footskate"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "足滑り"
           }
         }
       }
@@ -1752,6 +1888,23 @@
         }
       }
     },
+    "Leg bones must have nonzero length.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leg bones must have nonzero length."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "脚のボーンの長さは0より大きい値にしてください。"
+          }
+        }
+      }
+    },
     "Lift": {
       "extractionState": "manual",
       "localizations": {
@@ -1765,6 +1918,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "離す"
+          }
+        }
+      }
+    },
+    "Mark at least two consecutive frames as planted to measure drift.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark at least two consecutive frames as planted to measure drift."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "滑りを測定するには、連続する2フレーム以上を接地状態にしてください。"
           }
         }
       }
@@ -1918,6 +2088,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "モーションコントローラ"
+          }
+        }
+      }
+    },
+    "Next unreachable frame": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next unreachable frame"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "次の届かないフレーム"
           }
         }
       }
@@ -2530,6 +2717,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "右足"
+          }
+        }
+      }
+    },
+    "Root drop · cm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Root drop · cm"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ルートの下降量（cm）"
           }
         }
       }
@@ -3384,6 +3588,23 @@
         }
       }
     },
+    "Unreachable frames": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreachable frames"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "届かないフレーム数"
+          }
+        }
+      }
+    },
     "Up axis": {
       "extractionState": "manual",
       "localizations": {
@@ -3839,6 +4060,91 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "学習済み・軌道の RMSE（m）"
+          }
+        }
+      }
+    },
+    "metric.sourceAfterMetersPerSecond": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source drift after · m/s"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "補正後の滑り（m/秒）"
+          }
+        }
+      }
+    },
+    "metric.sourceBeforeMetersPerSecond": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source drift before · m/s"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "補正前の滑り（m/秒）"
+          }
+        }
+      }
+    },
+    "metric.sourceContactPairs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source contact pairs"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "元クリップの接地フレーム対"
+          }
+        }
+      }
+    },
+    "metric.sourceRootDropMeters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum root drop · m"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ルートの最大下降量（m）"
+          }
+        }
+      }
+    },
+    "metric.sourceUnreachableFrames": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreachable frames"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "届かないフレーム数"
           }
         }
       }

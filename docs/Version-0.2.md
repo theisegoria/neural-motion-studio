@@ -8,6 +8,8 @@ The [current pipeline](Engine.md) combines up to 64 BVH or glTF clips with match
 
 ### 0.2-P0-1 · Footskate cleanup
 
+**Source progress.** The [first implementation and fixture results](Engine.md#source-foot-cleanup) use an optional setting in the existing project. The operation journal and derived storage below remain planned.
+
 Add a **Clean** action in Clips and `neural-motion clean`. Leave import unchanged. First build length-preserving two-bone leg IK and validate the detected and hand-edited intervals on clean procedural walks and runs. The current turning demo alone cannot establish a zero-slip baseline.
 
 For each interval, project the contact-weighted mean foot position onto the inferred floor. Solve both legs against those targets. When necessary lower the hips by the minimum feasible distance, capped at 3 cm. Smooth root corrections with a critically damped filter and ease each boundary over six frames. Report unresolved frames without stretching bones. Keep the original clip and store ordered parameters and seeds in `clip.<i>.ops.json`. Derive `clip.<i>.clean.rotations.f32` and `clip.<i>.clean.root.f32` in the same units and layout as the pose interchange.

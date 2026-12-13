@@ -9,7 +9,7 @@ final class MotionCache: @unchecked Sendable {
             var key = project
             for option in ["speed","turn","interval","trajectory","blend","learned","footPosition","footVelocity","hipVelocity","facing"] { key[option] = 0 }
             let hit = saved?.0 == key
-            let db = try hit ? saved!.1 : Database(Clip.load(project), threshold: Float(project["contact"]),annotations:project.marks)
+            let db = try hit ? saved!.1 : Database(project:project)
             var model = hit ? saved!.2 : nil
             if train && (model == nil || progress != nil) { model = try MotionModel(db,progress:progress) }
             saved = (key,db,model)
@@ -35,6 +35,7 @@ public enum Engine {
     public static let help = """
     import clip.bvh|clip.glb|clip.gltf [additional-clips ...] --out scene.nmotionproject
     mirror project --out reflected.nmotionproject
+    clean project --out cleaned.nmotionproject
     features project --out clip.nmotiondb
     match project [--frame N]
     train project --out clip.nmotion
@@ -107,6 +108,21 @@ public enum Engine {
             return "Imported \(clip.poses.count) frames at 60 Hz."
         }
         let p = try Project.read(Data(contentsOf: source))
+        if arguments[0] == "clean" {
+            let destination = try out()
+            guard destination.standardizedFileURL != source.standardizedFileURL else {
+                throw StudioError("Choose a separate destination for the cleaned project.")
+            }
+            var next = p
+            next.cleanFeet = true
+            let (db,_) = try cache.read(next,train:false)
+            guard let report = db.cleanup else { throw StudioError("Missing cleanup measurements.") }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted,.sortedKeys]
+            let json = try encoder.encode(report)
+            try next.encoded().write(to:destination,options:.atomic)
+            return String(decoding:json,as:UTF8.self)
+        }
         if arguments[0] == "mirror" {
             var reflected = p
             reflected["mirror"] = p["mirror"] > 0.5 ? 0:1

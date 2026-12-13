@@ -19,6 +19,13 @@ extension Database {
             "heldOutFrames":Double(withheld.count), "comparisonFrames":Double(count),
             "databaseBytes":Double(pack(model:nil).count), "learnedBytes":Double(pack(model:model).count)
         ]
+        if let cleanup {
+            result["sourceContactPairs"] = Double(cleanup.contactPairs)
+            result["sourceUnreachableFrames"] = Double(cleanup.unreachableFrames.count)
+            result["sourceBeforeMetersPerSecond"] = cleanup.beforeMetersPerSecond
+            result["sourceAfterMetersPerSecond"] = cleanup.afterMetersPerSecond
+            result["sourceRootDropMeters"] = cleanup.maximumRootDropMeters
+        }
         for path in ["database","learned"] {
             var slip = 0.0, windows = 0, position = 0.0, heading = 0.0, jump = 0.0
             var previous: Pose?
