@@ -109,6 +109,7 @@
 		1CABF0D33A990B9FC267BF09 /* Viewport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Viewport.swift; sourceTree = "<group>"; };
 		1D2ADC90647773561DA8F078 /* Version-0.2.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "Version-0.2.md"; sourceTree = "<group>"; };
 		1D7CD92DD1BE0CF99CA4F645 /* Engine.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Engine.md; sourceTree = "<group>"; };
+		254C1458563697A6474AE344 /* release-payload.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "release-payload.sh"; sourceTree = "<group>"; };
 		28869A9495F06F7557F1F480 /* project.yml */ = {isa = PBXFileReference; lastKnownFileType = text.yaml; path = project.yml; sourceTree = "<group>"; };
 		2C86C9F8B8F5EBF70F5F2743 /* Runtime */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Runtime; sourceTree = SOURCE_ROOT; };
 		3472AB2542E8A550D7A23EE4 /* libNeuralMotionStudioKit.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libNeuralMotionStudioKit.a; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -153,6 +154,7 @@
 		CA37D37EC63C4E4868523B40 /* LICENSE */ = {isa = PBXFileReference; path = LICENSE; sourceTree = "<group>"; };
 		CCC859F0127ECF461243BA2E /* Retarget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Retarget.swift; sourceTree = "<group>"; };
 		D33C87040AB39073EBB8789C /* Search.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Search.swift; sourceTree = "<group>"; };
+		D36494287D48B452B29AED59 /* release-files.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "release-files.txt"; sourceTree = "<group>"; };
 		DCA535C516DD2D82814FFFC6 /* FootCleanup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FootCleanup.swift; sourceTree = "<group>"; };
 		DE8F9FD9344DF8C8FE5BE41A /* NeuralMotionStudio.icon */ = {isa = PBXFileReference; path = NeuralMotionStudio.icon; sourceTree = "<group>"; };
 		E93E5527FDBB523211F70E2C /* StudioBench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioBench.swift; sourceTree = "<group>"; };
@@ -162,6 +164,7 @@
 		F43B10D3E2976B3E5EBFD912 /* EngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineTests.swift; sourceTree = "<group>"; };
 		F9413ABE17BF4B51AA142937 /* BenchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BenchTests.swift; sourceTree = "<group>"; };
 		F9A085ACDFFD88859369CA44 /* Sample.nmotionproject */ = {isa = PBXFileReference; path = Sample.nmotionproject; sourceTree = "<group>"; };
+		FABA137AAB2EF81E771EEE50 /* test_release_inputs.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = test_release_inputs.sh; sourceTree = "<group>"; };
 		FFAA2263285330E6F4713F6D /* NeuralMotionStudioTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NeuralMotionStudioTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -286,8 +289,11 @@
 			children = (
 				A2D3FEF2F62E74532AA402A0 /* build_and_run.sh */,
 				71F00F6371909A7B8E0DD8BC /* check_runtime.sh */,
+				D36494287D48B452B29AED59 /* release-files.txt */,
+				254C1458563697A6474AE344 /* release-payload.sh */,
 				07DDB7E244823EC52812ECA4 /* release-xcode.sh */,
 				9BDE2440785AF9AEBFB6D906 /* release.sh */,
+				FABA137AAB2EF81E771EEE50 /* test_release_inputs.sh */,
 				425DF9BC34207D350FDE37C7 /* test.sh */,
 				7C093F9B83B450071359AABB /* verify_xcode.sh */,
 			);
