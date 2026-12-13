@@ -1,4 +1,5 @@
 CONTRIBUTING.md
+Examples/History.nmotionproject
 Examples/LongLegs.json
 Examples/Sample.nmotionproject
 Examples/receiver.c
@@ -20,4 +21,5 @@ docs/Engine.md
 docs/Release.md
 docs/Roadmap.md
 docs/STUDIOLINK.md
+docs/STUDIO_PROJECT.md
 docs/Version-0.2.md

@@ -64,6 +64,7 @@ struct Editor: View {
                 }
                 .toolbar {
                     ToolbarItem { GameLinkButton(document:document) }
+                    ToolbarItem { StudioHistoryButton(document:document) }
                     ToolbarItemGroup(placement:.primaryAction) {
                         if page == 3 && run.running {
                             Button(run.paused ? "Resume":"Pause",systemImage:run.paused ? "play.fill":"pause.fill") { run.toggle() }

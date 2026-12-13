@@ -44,6 +44,24 @@ mkdir -p build
 
 [Engine guide](docs/Engine.md) · [Runtime](Runtime) · [Architecture and roadmap](docs/Roadmap.md) · [Contributing](CONTRIBUTING.md) · [Packaging](docs/Release.md)
 
+## Project history
+
+After an edit, choose **Keep History** to save undo and redo with the `.nmotionproject` file. Use **Project History** in the toolbar to inspect edits, change the storage limit or relink a moved asset. Try adjusting the transition half-life, tagging frames or switching the target skeleton. Training logs and interchange arrays stay outside the edit history.
+
+Open a writable copy of [History.nmotionproject](Examples/History.nmotionproject) to try it. Three edits are active. Choose **Edit → Redo** for “Lock controller feet”, then undo to return to the saved state.
+
+A project with history may contain deleted data. Use the [history commands](docs/STUDIO_PROJECT.md) to make a clean copy of the current content before sharing.
+
+```sh
+mkdir -p build
+work=$(mktemp -d "$PWD/build/history-demo.XXXXXXXX")
+swift build -c release --product neural-motion
+cli=.build/release/neural-motion
+"$cli" history init Examples/Sample.nmotionproject --out "$work/Working.nmotionproject"
+"$cli" history verify "$work/Working.nmotionproject"
+"$cli" history extract "$work/Working.nmotionproject" --out "$work/Current.nmotionproject"
+```
+
 ## Send to Game
 
 Use **Send to Game** (⌥⌘L) to publish a snapshot into a local development channel. The [Studio Link guide](docs/STUDIOLINK.md) covers optional sending after save, file transfer and host acknowledgements. This tool supports `.nmotion` clips and learned controllers. Run the motion reader on the host. Preserve its contact timing and controller state at the swap.
