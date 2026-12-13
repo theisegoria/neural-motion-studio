@@ -85,7 +85,7 @@ struct RecoverySet {
         }
         if project.demoGetups {
             guard project.input == nil else { throw StudioError("Use the sample rig for procedural get-ups. Tag imported getup ranges in Clips.") }
-            for kind in 1...4 { try set.generate(clip,chains:chains,kind:kind) }
+            for kind in 1...4 { try set.generate(clip,chains:chains,kind:kind,frames:rig.frames()) }
         }
         var output = source
         if !excluded.isEmpty {
@@ -108,13 +108,16 @@ struct RecoverySet {
 
     /// Deliberately simple choreography in the demo rig's +Z forward frame.
     /// Move from floor to crouch, establish two ankle anchors, then stand.
-    mutating func generate(_ clip: Clip, chains: [String:[Int]], kind: Int) throws {
+    /// The choreography uses world-aligned joint axes. A target with reference
+    /// rotations receives the same world pose in its own joint frames.
+    mutating func generate(_ clip: Clip, chains: [String:[Int]], kind: Int, frames: ReferenceFrames? = nil) throws {
         let first = poses.count
         let x = V3(1,0,0), z = V3(0,0,1)
         let start = Q(angle:(kind == 1 || kind == 3 ? 1:-1)*Float.pi/2,axis:kind <= 2 ? x:z)
         let legs = [chains["leftLeg"]!,chains["rightLeg"]!]
         let arms = [chains["leftArm"]!,chains["rightArm"]!]
-        let offsets = clip.poses[0].t
+        let native = clip.poses[0].t
+        let offsets = frames?.aligned(offsets:native) ?? native
         let legLength = legs.map { simd_length(offsets[$0[1]]) + simd_length(offsets[$0[2]]) }.min()!
         func ease(_ t: Float) -> Float { let a = min(1,max(0,t)); return a*a*(3-2*a) }
         for f in 0..<96 {
@@ -142,6 +145,11 @@ struct RecoverySet {
             }
             let floor = p.world(clip.parents).t.map(\.y).min()!
             p.t[0].y += max(0,0.008-floor)
+            if let frames {
+                let root = p.t[0]
+                p = Pose(t:native,q:frames.native(p.q))
+                p.t[0] = root
+            }
             poses.append(p)
             contacts.append(t >= 0.58 ? 3:0)
         }

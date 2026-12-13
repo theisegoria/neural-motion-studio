@@ -22,8 +22,8 @@ public struct FootCleanupReport: Codable, Sendable {
 }
 
 enum FootCleanup {
-    private static let easeFrames = 6
-    private static let dropLimit: Float = 0.03
+    static let easeFrames = 6
+    static let dropLimit: Float = 0.03
 
     private struct Leg {
         let hip, knee, foot: Int

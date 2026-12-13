@@ -8,7 +8,7 @@ The [current pipeline](Engine.md) combines up to 64 BVH or glTF clips with match
 
 ### 0.2-P0-1 · Footskate cleanup
 
-**Source progress.** The [first implementation and fixture results](Engine.md#source-foot-cleanup) use an optional setting in the existing project. The operation journal and derived storage below remain planned.
+**Source progress.** The [first implementation and fixture results](Engine.md#source-foot-cleanup) use an optional setting in the existing project. `neural-motion derive` writes the operation journal and derived arrays below to a [derived store](Engine.md#derived-store) beside the project. The Clean action in the app still recalculates.
 
 Add a **Clean** action in Clips and `neural-motion clean`. Leave import unchanged. First build length-preserving two-bone leg IK and validate the detected and hand-edited intervals on clean procedural walks and runs. The current turning demo alone cannot establish a zero-slip baseline.
 
@@ -20,9 +20,9 @@ For each interval, project the contact-weighted mean foot position onto the infe
 
 ### 0.2-P0-2 · Retargeting between rigs
 
-The [whole-take study](Engine.md#whole-take-evaluation) covers independent poses and two changes in cadence. The opt-in tests use direct forward synthesis to check transfer, stance, knee motion and wrist error. A separate host steering test compares unplanned ankle capture with predictive placement using only the host gait clock and current travel. Recorded performers, different bind axes and visual acceptance remain open.
+The [whole-take study](Engine.md#whole-take-evaluation) covers independent poses and two changes in cadence. The opt-in tests use direct forward synthesis to check transfer, stance, knee motion and wrist error. A separate host steering test compares unplanned ankle capture with predictive placement using only the host gait clock and current travel. Recorded performers and visual acceptance remain open.
 
-**Source progress.** [Aligned-rig transfer](Engine.md#retarget-a-clip) now covers named chains, root scaling, plant correction and tagged wrists. The project embeds the mapping and target hash. The independent gait fixture passes the proposed bounds. The turning demo also meets the proposed drift goal with the [reach-aware stance fit](Engine.md#source-foot-cleanup). The [runtime comparison](Engine.md#controller-foot-locks) reports remaining pose and height changes. Bind-axis conversion and a persistent derived cache remain open.
+**Source progress.** [Aligned-rig transfer](Engine.md#retarget-a-clip) now covers named chains, root scaling, plant correction and tagged wrists. The project embeds the mapping and target hash. The independent gait fixture passes the proposed bounds. The turning demo also meets the proposed drift goal with the [reach-aware stance fit](Engine.md#source-foot-cleanup). The [runtime comparison](Engine.md#controller-foot-locks) reports remaining pose and height changes. [Version 2 rigs](Engine.md#reference-axes) state reference rotations for target and source joints, so rigs with different bind axes transfer through world-aligned frames. Seeded tests on rotated copies of each fixture reproduce the shared-axis result within 0.000002 m without constraints. Reading the rotations from a glTF rest pose automatically is not implemented. The [derived store](Engine.md#derived-store) keeps `retarget.json` and the transferred clip. Command-line readers reuse it while its key and hashes match, with byte-identical results in the tests. It saved no measurable time on the 360-frame sample.
 
 Establish an identity and uniform-scale retarget baseline before generalising the importer. Detect editable spine, neck, arm, leg and finger chains in Import. Interpolate rotations by spherical interpolation at normalised rest-chain arc lengths, preserving total bend. Scale root travel and stride length by the leg-length ratio. Preserve timing, reapply the P0-1 plant constraints and optionally pin tagged hand contacts in root space. List dropped chains and leave unmapped target joints at rest. Save mapping, options, target-relative path and SHA-256 in `retarget.json`. Cache the result as another derived clip.
 
@@ -46,7 +46,7 @@ The shared test host saw 1,000 ordered tickets from two senders. A separate test
 
 ### 0.2-S2 · Benchmark history
 
-**Shared benchmark preview.** The [local benchmark guide](Benchmarks.md) lists the implemented metrics and the remaining noise limitations. Each CLI can generate a combined offline board. Additional metrics and long-duration gates remain proposed.
+**Shared benchmark preview.** The [local benchmark guide](Benchmarks.md) lists the implemented metrics and the remaining noise limitations. Each CLI can generate a combined offline board. The `cpu` gate now also records cleanup deltas, per-target retarget errors, recovery time and the conditioned fit. A `long` gate records the holdout studies for both fits. The [identifiers](Benchmarks.md#metric-identifiers) carry the plan's bounds as thresholds. A GPU gate and soak-length runs remain proposed.
 
 Add `neural-motion bench [--gate cpu|gpu|long] [--out file]`. Record database and learned trajectory, facing, transition and contact errors from `Evaluation.swift`, held-out reconstruction, model size, timing, cleanup deltas, per-target retarget errors and recovery time. Document stable metric IDs in the README. Append one `studio.bench` schema 1 JSON record per metric to ignored `.bench/history.jsonl` with tool version, commit or `unknown`, dirty flag, UTC date, machine model, chip, memory, OS, gate, metric, value, unit, better direction, item, threshold and seed.
 

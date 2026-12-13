@@ -4,14 +4,14 @@ import simd
 final class MotionCache: @unchecked Sendable {
     private let lock = NSLock()
     private var saved: (Project,Database,MotionModel?)?
-    func read(_ project: Project, train: Bool, progress: TrainingProgress? = nil) throws -> (Database,MotionModel?) {
+    func read(_ project: Project, train: Bool, progress: TrainingProgress? = nil, derived: URL? = nil) throws -> (Database,MotionModel?) {
         try lock.withLock {
             var key = project
             for option in ["speed","turn","interval","trajectory","blend","learned","footPosition","footVelocity","hipVelocity","facing"] { key[option] = 0 }
             key.lockControllerFeet = false
             key.values["recoveryPreview"] = nil
             let hit = saved?.0 == key
-            let db = try hit ? saved!.1 : Database(project:project)
+            let db = try hit ? saved!.1 : Database(project:project,derived:derived)
             var model = hit ? saved!.2 : nil
             if train && (model == nil || progress != nil) {
                 model = try MotionModel(db,conditioned:project.conditionedFit,progress:progress)
@@ -42,6 +42,8 @@ public enum Engine {
     clean project --out cleaned.nmotionproject
     rig project --out rig.json
     retarget project rig.json --out adapted.nmotionproject [--no-plants] [--pin-hands]
+    derive project --out directory
+    derive project --check [directory]
     features project --out clip.nmotiondb
     match project [--frame N] [--lock-feet]
     lock-feet project --out locked.nmotionproject
@@ -97,8 +99,9 @@ public enum Engine {
         return Preview(mesh: mesh,metrics: [("Source","\(db.features.count) frames · \(db.clip.segments.count) clips"),("Skeleton","\(db.clip.names.count) joints"),("Match","Frame \(id)"),("Features","27 · 60 Hz")], curves: db.contacts, labels: ["Left foot","Right foot"],duration:Double(db.features.count) / 60)
     }
 
-    public static func export(_ project: Project, to url: URL) throws {
-        let (db,model) = try cache.read(project,train: project["learned"] > 0.5)
+    /// `source` is the project file. A current derived store beside it is used.
+    public static func export(_ project: Project, to url: URL, source: URL? = nil) throws {
+        let (db,model) = try cache.read(project,train: project["learned"] > 0.5,derived:source.flatMap(DerivedStore.sidecar))
         try db.pack(model: model).write(to: url,options: .atomic)
     }
 
@@ -126,6 +129,9 @@ public enum Engine {
             return "Imported \(clip.poses.count) frames at 60 Hz."
         }
         var p = try Project.read(Data(contentsOf: source))
+        if arguments[0] == "derive" { return try DerivedStore.command(p,source:source,Array(arguments.dropFirst(2))) }
+        // A current store beside the project supplies cleaned and retargeted poses.
+        let derived = DerivedStore.sidecar(source)
         if arguments[0] == "fit-mode" {
             guard arguments.count == 5, ["--conditioned","--original"].contains(arguments[2]),
                   arguments[3] == "--out" else { throw StudioError(help) }
@@ -221,7 +227,7 @@ public enum Engine {
             try reflected.encoded().write(to:out(),options:.atomic)
             return "Saved reflected project."
         }
-        let (db,model) = try cache.read(p,train: ["train","evaluate","networks"].contains(arguments[0]))
+        let (db,model) = try cache.read(p,train: ["train","evaluate","networks"].contains(arguments[0]),derived:derived)
         switch arguments[0] {
         case "networks":
             guard let model else { throw StudioError("No trained model.") }

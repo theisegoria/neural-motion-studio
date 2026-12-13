@@ -2,17 +2,56 @@ import CryptoKit
 import Foundation
 import simd
 
-/// A portable target describes neutral offsets in metres, in the source rig's local axes.
+/// Joint frames in a reference pose: the stance in which two rigs correspond.
+/// `world` accumulates the local reference rotations. The root keeps the world frame.
+struct ReferenceFrames: Sendable {
+    let parents: [Int]
+    let world: [Q]
+
+    /// All-identity rotations need no conversion and return nil.
+    init?(parents: [Int], local: [Q?]) {
+        guard local.contains(where: { $0 != nil }) else { return nil }
+        var frames = [Q]()
+        for (j,q) in local.enumerated() {
+            let own = q ?? identityQ
+            frames.append(j == 0 ? own : (frames[parents[j]]*own).normalized)
+        }
+        self.parents = parents
+        world = frames
+    }
+
+    /// Offsets as they point in the reference pose, in world axes.
+    func aligned(offsets: [V3]) -> [V3] {
+        offsets.indices.map { $0 == 0 ? offsets[0] : world[parents[$0]].act(offsets[$0]) }
+    }
+
+    /// Local rotations of the equivalent rig whose reference pose is all identity.
+    func aligned(_ q: [Q]) -> [Q] {
+        q.indices.map { $0 == 0 ? q[0]*world[0].inverse : world[parents[$0]]*q[$0]*world[$0].inverse }
+    }
+
+    /// The inverse of `aligned`: express world-aligned local rotations in the rig's own joint frames.
+    func native(_ q: [Q]) -> [Q] {
+        q.indices.map { $0 == 0 ? q[0]*world[0] : world[parents[$0]].inverse*q[$0]*world[$0] }
+    }
+}
+
+/// A portable target describes neutral offsets in metres. Version 1 shares the source rig's
+/// local axes. Version 2 may add the local rotation of each joint in the reference pose.
 struct RetargetRig: Codable, Sendable {
     struct Joint: Codable, Sendable {
         var name: String
         var parent: Int
         var offset: V3
+        /// XYZW local rotation in the reference pose. Absent means identity.
+        var rotation: SIMD4<Float>?
     }
     var version = 1
     var joints: [Joint]
     var chains: [String:[String]]
     var sourceChains: [String:[String]]?
+    /// XYZW local rotations of named source joints in the same reference pose.
+    var sourceRotations: [String:SIMD4<Float>]?
     var names: [String] { joints.map(\.name) }
     var parents: [Int] { joints.map(\.parent) }
 
@@ -47,8 +86,16 @@ struct RetargetRig: Codable, Sendable {
 
     /// Enforce parent-before-child ordering and disjoint connected chains before FK.
     func resolved() throws -> [String:[Int]] {
-        guard version == 1, (7...256).contains(joints.count), chains.count <= 128,
-              Set(names).count == joints.count else { throw StudioError("Expected a v1 rig with 7–256 uniquely named joints.") }
+        guard version == 1 || version == 2, (7...256).contains(joints.count), chains.count <= 128,
+              Set(names).count == joints.count else { throw StudioError("Expected a v1 or v2 rig with 7–256 uniquely named joints.") }
+        let rotations = joints.compactMap(\.rotation) + (sourceRotations.map { Array($0.values) } ?? [])
+        guard version == 2 || (rotations.isEmpty && sourceRotations == nil) else {
+            throw StudioError("Reference rotations require rig version 2.")
+        }
+        guard (sourceRotations?.count ?? 0) <= 256, rotations.allSatisfy({ Self.unit($0) != nil }),
+              joints[0].rotation.map({ Self.isIdentity($0) }) ?? true else {
+            throw StudioError("Use unit XYZW reference rotations. The root joint keeps the world axes.")
+        }
         var index = [String:Int]()
         for (j,bone) in joints.enumerated() {
             guard !bone.name.isEmpty, bone.name.utf8.count <= 256, simd_length(bone.offset) < 100,
@@ -88,6 +135,40 @@ struct RetargetRig: Codable, Sendable {
             }
         }
         return result
+    }
+}
+
+extension RetargetRig {
+    static func unit(_ v: SIMD4<Float>) -> Q? {
+        let length = simd_length(v)
+        guard length.isFinite, abs(length-1) <= 1e-3 else { return nil }
+        return Q(vector:v/length)
+    }
+
+    static func isIdentity(_ v: SIMD4<Float>) -> Bool {
+        guard let q = unit(v) else { return false }
+        return abs(q.real) >= 1-1e-6
+    }
+
+    /// The target's reference frames, or nil when every joint uses the shared axes.
+    func frames() -> ReferenceFrames? {
+        ReferenceFrames(parents:parents,local:joints.map { joint in
+            joint.rotation.flatMap { Self.isIdentity($0) ? nil : Self.unit($0) }
+        })
+    }
+
+    /// The source's reference frames from `sourceRotations`, matched by joint name.
+    func sourceFrames(_ clip: Clip) throws -> ReferenceFrames? {
+        guard let sourceRotations, !sourceRotations.isEmpty else { return nil }
+        var local = [Q?](repeating:nil,count:clip.names.count)
+        for (name,value) in sourceRotations {
+            guard let j = clip.names.firstIndex(of:name), let q = Self.unit(value),
+                  j > 0 || Self.isIdentity(value) else {
+                throw StudioError("sourceRotations names a missing source joint or rotates the root: \(name).")
+            }
+            if !Self.isIdentity(value) { local[j] = q }
+        }
+        return ReferenceFrames(parents:clip.parents,local:local)
     }
 }
 
@@ -199,6 +280,26 @@ enum Retarget {
         let names = target.names, parents = target.parents
         guard names.count*clip.poses.count < 2_000_000 else { throw StudioError("Trim the clip for this target rig.") }
         let offsets = source.joints.map(\.offset), rest = target.joints.map(\.offset)
+        // Compare and transfer in world-aligned reference frames. With no reference
+        // rotations both conversions are absent and the original arithmetic is untouched.
+        let sourceFrames = try target.sourceFrames(clip), targetFrames = target.frames()
+        let sourceAxes = sourceFrames?.aligned(offsets:offsets) ?? offsets
+        let targetAxes = targetFrames?.aligned(offsets:rest) ?? rest
+        if let sourceFrames, project["mirror"] > 0.5 {
+            // Reflection conjugates local rotations. That is only a mirrored pose
+            // when the paired joint frames are themselves reflections of each other.
+            var partner = Array(clip.names.indices)
+            for pair in project.mirrorPairs ?? MirrorPair.discover(clip.names)
+            where clip.names.indices.contains(pair.left) && clip.names.indices.contains(pair.right) {
+                partner[pair.left] = pair.right; partner[pair.right] = pair.left
+            }
+            for j in clip.names.indices {
+                let reflected = Q(vector:sourceFrames.world[partner[j]].vector*SIMD4<Float>(1,-1,-1,1))
+                guard abs(simd_dot(reflected.vector,sourceFrames.world[j].vector)) >= 1-1e-5 else {
+                    throw StudioError("Mirroring needs mirror-symmetric source joint frames. Turn Mirror off or bake the source axes first.")
+                }
+            }
+        }
         let roles = a.keys.filter { b[$0] != nil }.sorted()
         let maps = roles.map { ChainTransfer(a[$0]!,b[$0]!,offsets,rest) }
         var mapped = Set(maps.flatMap(\.source)+[0]), placed = Set(maps.flatMap(\.target)+[0])
@@ -221,15 +322,16 @@ enum Retarget {
                 throw StudioError("The source leg chains must end at the assigned feet.")
             }
         }
-        // Bind-axis conversion needs an explicit bind pose. Reject incompatible limb
-        // directions instead of treating a different basis as the same joint frame.
+        // Limb directions must agree in the reference pose. Version 2 rigs state that pose
+        // with reference rotations. Otherwise a different basis is rejected here
+        // instead of being treated as the same joint frame.
         for role in ["leftLeg","rightLeg","leftArm","rightArm"] {
             guard let from = a[role], let to = b[role], from.count == to.count else { continue }
             for (i,j) in zip(from.dropFirst(),to.dropFirst()) {
-                let u = offsets[i], v = rest[j]
+                let u = sourceAxes[i], v = targetAxes[j]
                 guard simd_length(u) > 1e-5, simd_length(v) > 1e-5,
                       simd_dot(simd_normalize(u),simd_normalize(v)) >= 0.95 else {
-                    throw StudioError("Use aligned nonzero limb offsets on both rigs.")
+                    throw StudioError("Use aligned nonzero limb offsets on both rigs, or give reference rotations in a version 2 rig.")
                 }
             }
         }
@@ -242,8 +344,11 @@ enum Retarget {
             }
             var next = Pose(t:rest,q:Array(repeating:identityQ,count:names.count))
             next.t[0] = pose.t[0]*scale
-            for (s,d) in copies { next.q[d] = pose.q[s] }
-            for map in maps { map.apply(pose.q,to:&next.q) }
+            let local = sourceFrames?.aligned(pose.q) ?? pose.q
+            for (s,d) in copies { next.q[d] = local[s] }
+            for map in maps { map.apply(local,to:&next.q) }
+            // Unmapped joints stay at identity in aligned frames, which is the reference pose.
+            if let targetFrames { next.q = targetFrames.native(next.q) }
             poses.append(next)
         }
         var rig = try Clip(names:names,parents:parents,poses:poses,segments:clip.segments)

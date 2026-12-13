@@ -12,7 +12,7 @@ Open `NeuralMotionStudio.xcodeproj` with Xcode 27 and run the app, or use `./scr
 
 Choose **Both** and adjust speed and turn. Scrub the clip while watching the foot contacts and target trajectory.
 
-The current source adds [footskate cleanup](docs/Engine.md#source-foot-cleanup) in **Clips**. Toggle **Clean planted feet** to compare horizontal drift and review unreachable frames. In **Import**, choose **Load Rig** and select [LongLegs.json](Examples/LongLegs.json) to try [retargeting](docs/Engine.md#retarget-a-clip). The target has a longer stride, shorter arms and an extra spine joint. Both tools are newer than the 0.1 preview.
+The current source adds [footskate cleanup](docs/Engine.md#source-foot-cleanup) in **Clips**. Toggle **Clean planted feet** to compare horizontal drift and review unreachable frames. In **Import**, choose **Load Rig** and select [LongLegs.json](Examples/LongLegs.json) to try [retargeting](docs/Engine.md#retarget-a-clip). The target has a longer stride, shorter arms and an extra spine joint. Both tools are newer than the 0.1 preview. A target or source with other joint axes states [reference rotations](docs/Engine.md#reference-axes) in a version 2 rig. `neural-motion derive` keeps the cleaned and retargeted poses with an operation journal in a [derived store](docs/Engine.md#derived-store). **Conditioned fit** in **Model** selects an optional [training method](docs/Engine.md#conditioned-fit). The original fit stays the default.
 
 In **Match**, try [Lock controller feet](docs/Engine.md#controller-foot-locks) to reduce sliding after a database or learned match. The switch defaults to off. The runtime host supplies contact timing and root travel.
 
@@ -78,7 +78,9 @@ To send an existing asset, substitute its path in `neural-motion link send Switc
 
 Run `neural-motion bench` to record a local measurement. The [benchmark guide](docs/Benchmarks.md) explains how to compare measurements, combine histories and interpret alerts.
 
-On the built-in switching trajectory, the CPU gate compares the database and learned controllers. It records payload bytes, trajectory RMSE, mean facing error, search-boundary displacement, foot drift, frame time and held-out pose error. The fitting stages use seeds 441–443.
+On the built-in switching trajectory, the CPU gate compares the database and learned controllers. It records payload bytes, trajectory RMSE, mean facing error, search-boundary displacement, foot drift, frame time and held-out pose error. The fitting stages use seeds 441–443. It also records the conditioned fit, source cleanup, three retarget targets and get-up recovery time. `neural-motion bench --gate long` records the holdout studies for both fits.
+
+Metric identifiers are stable: `motion.<name>` for the controller comparison, then `motion.conditioned.*`, `motion.cleanup.*`, `motion.retarget.<target>.*`, `motion.recovery.<start>.*` and `motion.holdout.<rig>.<study>.<partition>.*`. The [benchmark guide](docs/Benchmarks.md#metric-identifiers) lists each identifier with its unit and bound.
 
 ## Verification
 

@@ -54,3 +54,50 @@ private func observation(_ value: Double, day: Int = 1, machine: String = "one",
     #expect(renamed.markdown.contains("collecting"))
     #expect(throws: StudioError.self) { try StudioBench.board([before],aliases:["x":"y","y":"x"]) }
 }
+
+@Test func benchmarkQuickGateCoversCleanupRetargetRecoveryAndBothFits() throws {
+    let (rows,seed) = try StudioBench.measure("cpu")
+    #expect(seed == 441)
+    let values = Dictionary(uniqueKeysWithValues:rows.map { ($0.name,$0) })
+    #expect(values.count == rows.count)
+    #expect(rows.allSatisfy { $0.value.isFinite && $0.name.hasPrefix("motion.") && !$0.unit.isEmpty })
+    // Identifiers documented in the README. Earlier identifiers keep their names.
+    for name in ["motion.databaseBytes","motion.learnedBytes","motion.heldOutPoseMeanMeters",
+                 "motion.learnedTrajectoryRMSEMeters","motion.databasePlantSlipMetersPerSecond",
+                 "motion.conditioned.heldOutPoseMeanMeters","motion.conditioned.learnedTrajectoryRMSEMeters",
+                 "motion.cleanup.beforeMetersPerSecond","motion.cleanup.afterMetersPerSecond",
+                 "motion.cleanup.rootDropMeters","motion.cleanup.unreachableFrames",
+                 "motion.retarget.spine3Legs120Arms80.plantedMaxMeters","motion.retarget.spine5Legs120Arms120.driftMetersPerSecond",
+                 "motion.retarget.spine5Legs100Arms80.handMaxMeters","motion.retarget.spine3Legs120Arms80.handP95Meters",
+                 "motion.recovery.prone.secondsUntilNormal","motion.recovery.right.secondsUntilNormal"] {
+        #expect(values[name] != nil,"missing \(name)")
+    }
+    // Plan bounds travel with the records and hold on the fixtures.
+    let bounded = rows.filter { $0.threshold != nil }
+    #expect(bounded.count == 10)
+    for row in bounded {
+        #expect(row.better == "lower" && row.value <= row.threshold!,"\(row.name) \(row.value)")
+    }
+    #expect(values["motion.cleanup.afterMetersPerSecond"]!.value < 0.1*values["motion.cleanup.beforeMetersPerSecond"]!.value)
+    #expect(values["motion.conditioned.learnedBytes"]?.value == values["motion.learnedBytes"]?.value)
+    #expect(throws:StudioError.self) { try StudioBench.measure("gpu") }
+    print(rows.filter { $0.name.contains("cleanup") || $0.name.contains("retarget") || $0.name.contains("recovery") }
+        .map { "\($0.name) \($0.value) \($0.unit)" }.joined(separator:"\n"))
+}
+
+@Test(.enabled(if:ProcessInfo.processInfo.environment["MOTION_HOLDOUT_FULL"] == "1"))
+func benchmarkLongGateRecordsBothFitsOnEveryPartition() throws {
+    let (rows,seed) = try StudioBench.measure("long")
+    #expect(seed == 1001)
+    #expect(Set(rows.map(\.name)).count == rows.count && rows.allSatisfy { $0.value.isFinite })
+    // Two rigs, two studies of three partitions, two shared and six per-fit values, plus completion.
+    #expect(rows.count == 2*2*(3*8+2))
+    let values = Dictionary(uniqueKeysWithValues:rows.map { ($0.name,$0.value) })
+    for rig in ["spine5","spine3"] {
+        #expect(values["motion.holdout.\(rig).confirmation.original.playbackCompleted"] == 4)
+        let before = try #require(values["motion.holdout.\(rig).confirmation.turn.original.learnedMeters"])
+        let after = try #require(values["motion.holdout.\(rig).confirmation.turn.conditioned.learnedMeters"])
+        #expect(after < before)
+        #expect(values["motion.holdout.\(rig).synthetic.test.nearestMeters"] != nil)
+    }
+}

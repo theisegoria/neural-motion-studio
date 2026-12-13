@@ -26,6 +26,7 @@ neural-motion preview walk.nmotionproject
 neural-motion features walk.nmotionproject --out walk.nmotiondb
 neural-motion match walk.nmotionproject --frame 94
 neural-motion train walk.nmotionproject --out learned.nmotion
+neural-motion train walk.nmotionproject --out conditioned.nmotion --conditioned
 neural-motion evaluate walk.nmotionproject
 neural-motion export walk.nmotionproject --out classical.nmotion
 clang -std=c99 -O2 Runtime/example.c -o /tmp/nmotion-example
@@ -117,7 +118,7 @@ mkdir -p build
 
 The command writes a separate project and prints the measured contact speed, interval and pair counts, largest root drop and zero-based unresolved frame indices as JSON. Speed is the mean horizontal world-space displacement per second over adjacent planted pairs within each clip. With no such pairs the speed fields are absent. These are source measurements. Controller drift uses the separate steering comparison.
 
-The project keeps the original input bytes. The only new setting is optional `values.cleanFeet` equal to 1. Earlier readers ignore it and display uncorrected motion. Disabling the toggle removes the setting. No new project or NMOT version is required. The app recalculates the derived poses after trim, mirroring, foot assignment and contact edits. The viewport, feature extraction, training, evaluation and pose exports use those poses. The operation journal and persistent derived arrays remain future work.
+The project keeps the original input bytes. The only new setting is optional `values.cleanFeet` equal to 1. Earlier readers ignore it and display uncorrected motion. Disabling the toggle removes the setting. No new project or NMOT version is required. The app recalculates the derived poses after trim, mirroring, foot assignment and contact edits. The viewport, feature extraction, training, evaluation and pose exports use those poses. The command line can keep them with an operation journal in a [derived store](#derived-store).
 
 Each contiguous plant uses one fixed XYZ target. Its XZ coordinates are the contact mean. The lowest sampled ankle centre is the initial support height. An ankle centre sits above the sole and its lowest observed height can make the opposite end of a rolling stance unreachable. At the fixed XZ, the reach sphere of each leg supplies a minimum height for a 3 cm hip descent. Take the highest of these lower bounds across the stance, never raising the target beyond the measured mean ankle height. This gives the smallest constant adjustment within that interval. The inspector and `maximumSupportAdjustmentMeters` expose the rise above the low sample. This estimate does not establish the physical floor. A truly unreachable stance stays flagged.
 
@@ -154,12 +155,27 @@ The **rig** command extracts the source hierarchy and first-frame joint offsets.
 
 ### Chain mapping
 
-The standalone JSON uses `version` 1. Supply 7–256 uniquely named `joints` in parent-first order. Each record has a `name`, zero-based `parent` and local XYZ `offset` in metres. Joint zero has parent −1 and zero offset. The maximum file size is 256 KiB. Use a common local rotation basis and fixed non-root translations. The transfer rejects non-root offset changes over 0.1 mm and equal-count limb directions whose normalised dot product falls below 0.95. Bake any bind-axis changes into the source first.
+The standalone JSON uses `version` 1. Supply 7–256 uniquely named `joints` in parent-first order. Each record has a `name`, zero-based `parent` and local XYZ `offset` in metres. Joint zero has parent −1 and zero offset. The maximum file size is 256 KiB. Use fixed non-root translations. The transfer rejects non-root offset changes over 0.1 mm and equal-count limb directions whose normalised dot product falls below 0.95 in the reference pose. Version 1 rigs share one local rotation basis. Rigs with other joint axes use [version 2](#reference-axes).
 
 - Each entry of `chains` maps a role to a connected sequence of joint names, proximal first. A joint may occur in only one chain. Both `leftLeg` and `rightLeg` require a hip, knee and ankle. The source leg endpoints are the assigned feet. The importer also looks for spine, chest, neck, hands, wrists and named fingers. Review these guesses for unusual rigs.
 - To override source detection, add a `sourceChains` dictionary using the same roles and the source names. An empty list removes an optional detected role. Unassigned joints can still map by exact name. Missing source chains leave the corresponding target joints at identity rotation. The report lists both dropped and resting joints.
 - Equal-count chains copy local rotations in order. For differing counts, interpolate the cumulative quaternion product at normalised rest distances and take consecutive differences. This keeps the final bend, including twist. Mean leg length determines the root translation scale. The supported ratio is 0.1–10. Clip boundaries and the 60 Hz frame clock stay unchanged.
 - Mirroring, trimming, contact edits and optional source cleanup precede transfer. **Preserve plants** applies the existing two-bone correction to the target with the original contact intervals. Append `--no-plants` to the retarget command to inspect the direct result. **Pin tagged hands** or `--pin-hands` uses `hand.left` and `hand.right` ranges from Clips. Each arm must have shoulder, elbow and wrist joints. The solver aims for the source wrist position relative to the root, clamps to reach and reports misses above 0.1 mm. It applies constraints only within tagged frames. Abrupt tags can cause visible transitions.
+
+### Reference axes
+
+Set `version` to 2 when the joint axes of the two rigs differ. The reference pose is the stance in which both characters correspond, usually a T-pose. Offsets stay in each parent's own frame.
+
+```json
+{ "name": "LeftShin", "parent": 5, "offset": [0.5, 0, 0], "rotation": [0, 0, 0, 1] }
+```
+
+- A joint's optional `rotation` is its local XYZW unit quaternion in the reference pose. Absent means identity. For a glTF character use the rest rotation of each node. A rig whose bones run along local +X, or whose rest stance is an A-pose, states the rotations that bring it into the reference pose.
+- The optional `sourceRotations` dictionary maps source joint names to their local rotations in the same pose. Use it when the source clip has its own joint axes. Joints left out use identity.
+- Joint zero keeps the world axes on both rigs, +Y up and +Z forward, because the heading comes from the root rotation. A rotated root is rejected. Rotations must be finite with a length within 0.001 of one.
+- The transfer converts source rotations into world-aligned frames, maps chains as before and writes each target rotation in the target's own frame. Target joints without a source rest at their reference rotation. Limb directions are compared in the reference pose. Plants, pinned hands and the procedural get-ups work on world positions and need no further setting.
+- **Mirror** conjugates stored rotations. With `sourceRotations` it is accepted only when paired source joints have reflected frames and unpaired joints have symmetric ones. Otherwise turn Mirror off or bake the source axes first.
+- A version 1 reader rejects a version 2 rig instead of reading its offsets in the wrong basis. Version 1 files and projects are read and written unchanged.
 
 ### Retargeting checks
 
@@ -171,7 +187,45 @@ The analytic test synthesises a source and each comparison rig independently usi
 | 3 | 1.2 | 0.8 | 8.00e−7 | 6.67e−6 | 2.68e−7 |
 | 5 | 1.0 | 0.8 | 5.62e−7 | 4.40e−6 | 0 |
 
-On the turning sample, direct transfer to LongLegs previously left 25 unresolved frames at 1.10 cm/s. The revised fit reduced 68.05 cm/s to 0.00159 cm/s horizontally and 0.00229 cm/s in 3D. It retained all 140 pairs with no unresolved frames, up to 3 cm descent and a maximum 21.36 mm change in the estimated support height. This last value measures the change from one low sample. It is separate from the comparison against the independently generated target above. The test suite also checks identity transfer without IK, three-to-five arc interpolation, missing fingers, mirroring, unreachable wrists, malformed maps, integrity checks and motion matching. Capture data with different bind orientations and complex branching needs separate validation.
+On the turning sample, direct transfer to LongLegs previously left 25 unresolved frames at 1.10 cm/s. The revised fit reduced 68.05 cm/s to 0.00159 cm/s horizontally and 0.00229 cm/s in 3D. It retained all 140 pairs with no unresolved frames, up to 3 cm descent and a maximum 21.36 mm change in the estimated support height. This last value measures the change from one low sample. It is separate from the comparison against the independently generated target above. The test suite also checks identity transfer without IK, three-to-five arc interpolation, missing fingers, mirroring, unreachable wrists, malformed maps, integrity checks and motion matching.
+
+The [reference-axis tests](../Tests/KitTests/ReferenceFrameTests.swift) give every non-root joint a seeded rotation of up to about 120° and move the offsets into those frames. The motion is unchanged, so the result is compared with the shared-axis transfer of the same clip. These are Debug runs on one Apple silicon Mac.
+
+| Case | Largest joint difference |
+| --- | ---: |
+| Rotated target, three proportions, plants on | 1.02e−6 m and 0.000059° |
+| Rotated source, direct transfer | 5.14e−7 m |
+| Both rigs rotated, direct transfer | 5.87e−7 m |
+| Mirror, then transfer to a rotated target | 5.11e−7 m |
+| Rotated LongLegs on the turning sample, direct transfer | 9.85e−7 m |
+| Rotated LongLegs, planted ankles | 1.07e−6 m |
+| Rotated LongLegs, four procedural get-ups, 384 frames | 6.69e−7 m |
+
+With plants on, the rotated LongLegs differed by up to 0.42 mm at knees and by 0.000036 in the largest matching feature. A pinned wrist at full reach moved an elbow by 0.086 mm while the wrist and ankles stayed within 6.8e−7 m. A limb at full reach places its middle joint through the square root of the remaining slack, which magnifies rounding. A hand-calculated leg with bones along local +X, validation of versions, unit length and the root, and the mirror symmetry rule are covered too. The fixtures are procedural. Recorded motion with other bind orientations, automatic extraction of glTF rest rotations and complex branching need separate validation.
+
+## Derived store
+
+`derive` writes the cleaned and retargeted poses of a project to a directory, with a journal of the operations that produced them. The project and its embedded clips stay authoritative. Deleting the directory loses nothing.
+
+```sh
+"$cli" derive build/Long.nmotionproject --out build/Long.nmotionproject.derived
+"$cli" derive build/Long.nmotionproject --check
+"$cli" features build/Long.nmotionproject --out build/Long.nmotion
+```
+
+| File | Content |
+| --- | --- |
+| `derived.json` | Key, clip boundaries, stages, cleanup and retarget reports, size and SHA-256 of every other file |
+| `clip.<i>.ops.json` | Ordered operations for clip `i` with their parameters and seeds, its first frame and frame count |
+| `clip.<i>.clean.rotations.f32`, `clip.<i>.clean.root.f32` | Cleaned source poses, present with **Clean planted feet** |
+| `clip.<i>.retarget.rotations.f32`, `clip.<i>.retarget.root.f32` | Poses on the target rig, present with a target |
+| `retarget.json` | Target file name and SHA-256, plant and hand options, leg scale, the source and target joints of each chain, joints copied by name, dropped and resting joints |
+
+Arrays are little-endian Float32 in the layout of the `cloth` pose interchange: XYZW per joint per frame, and the root XYZ in metres per frame. Clips are numbered from zero in timeline order after trimming. Every operation is deterministic and records seed 0. Writing twice produces identical bytes. `--out` accepts a new directory, an empty one or an existing store. It replaces only the files listed above and refuses any other directory.
+
+A directory named after the project file with `.derived` appended is picked up by `features`, `train`, `match`, `evaluate`, `networks`, `cloth` and `export`. It is used only while it is current. The key is a SHA-256 over the store revision and the project with its name, training history and controller settings removed. Any other edit, including contact ranges, trim, mirror, feet, cleanup and the target, makes the store stale. A stale store, a missing index, a wrong size or a changed byte is ignored and the motion is recomputed. `--check` prints `current`, `stale`, `missing` or `damaged`. Only `derive` writes. The app recalculates and does not read the store.
+
+The [tests](../Tests/KitTests/DerivedStoreTests.swift) restore the sample with cleanup, with LongLegs, with both and a pinned hand, and a two-clip import. Poses, reports and the exported database were byte-identical to recomputing in each case. On the 360-frame sample in a Debug build, preparing motion took 6–13 ms fresh and 5–14 ms from the store while other builds were running, so the store saved no measurable time there. Longer takes have not been timed. Arrays written by one build configuration are returned as stored. Another configuration may round a few components differently when it recomputes.
 
 ## Controller foot locks
 
@@ -288,6 +342,26 @@ The generator evaluates each rotation’s half-angle sine and cosine as one Floa
 | 3 | 3002 | 30 | 3.45 | 14.31 | 20.68 | 86.68 |
 
 The database had lower mean error on every test take. The worst mean 60-tick learned rollout reached 157.30 mm. Across all 12 separate recordings the portable nearest index agreed on every sampled row and the peak learned component difference stayed below 0.000001. The independent cleanup and transfer tests on the four test seeds kept all stance pairs. Peak interior cleanup error was 14.66 mm and the largest extra knee step was 0.304°. These are procedural straight walks with related motion patterns. Independent performers, different bind axes and visual quality remain unverified.
+
+### Conditioned fit
+
+The original fit draws fixed random hidden weights for unit-scale inputs and regularizes every output weight, including the intercept. **Conditioned fit** keeps the same two dense layers and the same seeds 441–443. It scales each hidden direction by the spread of that input over the source rows, measured before steering augmentation, and ignores inputs that never vary. It centres hidden activations and targets, solves the ridge system without penalizing the intercept and folds the scaling and centring back into the stored weights. Constant targets such as bind offsets are then reproduced exactly on any request.
+
+Turn it on in **Model** or **Networks**, with `neural-motion fit-mode project --conditioned --out copy.nmotionproject`, or by appending `--conditioned` to `train`, `networks`, `evaluate` or `holdout`. The project stores optional `values.conditionedFit` equal to 1. An absent setting selects the original fit and its original bytes, and `fit-mode --original` removes it. The NMOT layout, payload size, Core ML and ONNX graphs and every reader are unchanged. The database export does not depend on the setting. The original fit stays the default.
+
+`holdout --confirmation` adds takes that neither fit was tuned on: two straight walks with seeds 5101–5102, four cadences from 17 to 31 frames per step and two walks bent into a sinusoidal turn. The table lists mean joint distance in millimetres for the original and the conditioned fit on one Apple silicon Release run. The database and the nearest-row results are identical between the two runs.
+
+| Study and partition | Takes | Learned, zero step | Learned, 60 ticks | Streaming learned | Streaming database |
+|---|---:|---:|---:|---:|---:|
+| Synthetic test | 4 | 5.46 → 1.14 | 116.28 → 5.74 | 93.92 → 63.44 | 61.35 |
+| Synthetic cadence | 4 | 18.77 → 3.47 | 115.81 → 70.60 | 88.89 → 39.98 | 43.31 |
+| Confirmation straight | 4 | 5.14 → 0.99 | 119.39 → 6.64 | 94.75 → 61.90 | 67.20 |
+| Confirmation cadence | 8 | 15.57 → 2.70 | 115.66 → 57.90 | 90.61 → 46.45 | 48.57 |
+| Confirmation turn | 4 | 56.06 → 1.62 | 107.62 → 36.81 | 87.25 → 40.96 | 49.80 |
+
+Counting the four development takes, zero-step and streaming learned error fell on all 28 takes. The 60-tick rollout improved on 27 and rose from 84.33 mm to 84.66 mm on the five-spine 17-frame cadence. The portable reader matched Swift within 0.000001 per component. In the support playback the five-spine learned capture run fell from 0.120 m/s of ankle travel and 40 limited ticks to 0.0000105 m/s and none. The three-spine capture run got worse, from 0.052 m/s and 13 limited ticks to 0.086 m/s and 24. Planned landings stayed near 0.00001 m/s for both fits. On the built-in sample the within-clip held-out pose error went from 10.75 mm to 7.59 mm, learned trajectory RMSE from 0.200 m to 0.128 m and mean facing error from 4.06° to 1.86° in a Debug run.
+
+These are procedural walks from one generator. Recorded performers, other gaits and visual quality are unverified. The [tests](../Tests/KitTests/ConditionedFitTests.swift) cover the layout, the portable reader, constant targets, input rescaling, the reversible setting and, with `MOTION_HOLDOUT_FULL=1`, the confirmation study.
 
 ### Host gait clock
 
