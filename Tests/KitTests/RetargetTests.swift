@@ -3,67 +3,6 @@ import Foundation
 import simd
 @testable import StudioKit
 
-/// Independent forward synthesis. The feet move along fixed world-space stance intervals.
-private func referenceStride(spine: Int, legs: Float, arms: Float, fingers: Bool) throws -> (Clip,[[Float]]) {
-    var names = ["Root"], parents = [-1], offsets = [V3.zero]
-    func add(_ name: String,_ parent: Int,_ offset: V3) {
-        names.append(name); parents.append(parent); offsets.append(offset)
-    }
-    let x = V3(1,0,0), y = V3(0,1,0)
-    for (side,sign) in [("Left",Float(-1)),("Right",Float(1))] {
-        let i = names.count
-        add(side+"Hip",0,x*sign*0.09)
-        add(side+"Knee",i,-y*(0.5*legs))
-        add(side+"Foot",i+1,-y*(0.5*legs))
-    }
-    for j in 0..<spine { add("Spine\(j)",j == 0 ? 0 : names.count-1,y*(0.48/Float(spine))) }
-    let chest = names.count-1
-    for (side,sign) in [("Left",Float(-1)),("Right",Float(1))] {
-        let i = names.count
-        add(side+"Shoulder",chest,x*sign*0.19)
-        add(side+"Elbow",i,-y*(0.31*arms))
-        add(side+"Hand",i+1,-y*(0.27*arms))
-    }
-    if fingers {
-        add("LeftIndex1",chest+3,-y*0.04)
-        add("LeftIndex2",names.count-1,-y*0.035)
-    } else {
-        add("Pack",chest,V3(0,0,-0.14))
-    }
-    var poses = [Pose](), mask: [[Float]] = [[],[]]
-    var seed: UInt32 = 181
-    var z: Float = 0
-    for step in 0..<8 {
-        seed = 1664525 &* seed &+ 1013904223
-        let stride = (0.25 + Float(seed%30)/300)*legs
-        for f in 0..<24 {
-            let u = Float(f)/23
-            let phase = Float.pi*(Float(step)+u)
-            var t = offsets, q = Array(repeating:identityQ,count:names.count)
-            t[0] = V3(0,0.85*legs,z+u*stride)
-            for j in 0..<spine { q[7+j] = Q(angle:0.21*sin(phase)/Float(spine),axis:y) }
-            for side in 0...1 {
-                let plant = side == step%2
-                mask[side].append(plant ? 1 : 0)
-                let ankle = plant ? 0.5 : -0.5+2*u*u*(3-2*u)
-                let dz = (ankle-u)*stride
-                let dy = (0.85-(plant ? 0 : 0.1*sin(.pi*u)))*legs
-                let angle = atan2(-dz,dy), knee = acos(hypot(dz,dy)/legs)
-                let hip = 1+3*side
-                q[hip] = Q(angle:angle-knee,axis:x)
-                q[hip+1] = Q(angle:2*knee,axis:x)
-                q[hip+2] = Q(angle:-angle-knee,axis:x)
-                let shoulder = chest+1+3*side
-                q[shoulder] = Q(angle:(side == 0 ? 0.3:-0.3)*cos(phase),axis:x)
-                q[shoulder+1] = Q(angle:-0.7,axis:x)
-            }
-            poses.append(Pose(t:t,q:q))
-        }
-        z += stride
-    }
-    return (try Clip(names:names,parents:parents,poses:poses),mask)
-}
-
 @Test func retargetArcLengthInterpolation() {
     let axis = V3(0,1,0)
     let from = [Float(10),20,30].map { Q(angle:$0 * .pi/180,axis:axis) }

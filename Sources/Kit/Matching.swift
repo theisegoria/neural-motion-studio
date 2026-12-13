@@ -230,7 +230,7 @@ struct Database: Sendable {
 struct MotionModel: Sendable {
     let projector, stepper, decompressor: Regressor
 
-    init(_ db: Database, progress: TrainingProgress? = nil) throws {
+    init(_ db: Database, audit: (([Int],[Int]) -> Void)? = nil, progress: TrainingProgress? = nil) throws {
         try progress?(0.03,"Building training samples",nil)
         let n = db.features.count
         let step = max(1,(n+2047)/2048)
@@ -256,6 +256,7 @@ struct MotionModel: Sendable {
         try progress?(0.11,"Augmenting steering queries",nil)
         var inputs = ids.map {db.standardized[$0]}
         var targets = states
+        var augmentedRows = [Int]()
         let count = min(ids.count, max(16, min(768, 2_000_000/n)))
         for i in 0..<count {
             if i.isMultiple(of:16) {
@@ -268,9 +269,11 @@ struct MotionModel: Sendable {
             request["turn"] = Double((i*29)%121)-60
             let q = db.query(frame:f,project:request)
             let selected = db.nearest(q,emphasis:0.9)
+            if audit != nil { augmentedRows.append(selected) }
             inputs.append(q)
             targets.append(db.standardized[selected] + latent(db.vector(selected)))
         }
+        audit?(ids,augmentedRows)
         func measure(_ net: Regressor,_ name: String,_ inputs: [[Float]],_ expected: [[Float]],_ start: Double) throws {
             guard let progress else { return }
             let n = min(inputs.count,48)

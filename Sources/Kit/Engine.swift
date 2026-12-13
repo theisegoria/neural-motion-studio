@@ -50,6 +50,8 @@ public enum Engine {
     recover model.nmotion --row N --out new-folder
     recover model.nmotion --state returned.nhof --out new-folder [--floor meters]
     evaluate project [--lock-feet]
+    holdout --synthetic
+    holdout fit.nmotionproject test.nmotionproject [additional-test.nmotionproject ...]
     networks project --out new-directory
     cloth project --out new-directory
     """
@@ -98,6 +100,7 @@ public enum Engine {
     }
 
     public static func run(_ args: [String]) throws -> String {
+        if args.first == "holdout" { return try MotionHoldout.command(Array(args.dropFirst())) }
         var arguments = args
         guard arguments.count >= 2 else { throw StudioError(help) }
         let source = URL(fileURLWithPath: arguments[1])

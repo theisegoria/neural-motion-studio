@@ -191,6 +191,25 @@ typedef struct nmotion_support {
    the captured anchor wins. */
 typedef struct nmotion_landing { float y, weight, advance_x, advance_z; } nmotion_landing;
 
+/* Optional causal cue for a host gait clock. stance_ticks includes touchdown.
+   ticks_until is zero during contact. Predict half the stance displacement
+   assuming the current motion request is held, then use the actual travel
+   after touchdown. No future poses or database contacts are required. */
+static inline int nmotion_plan_landing(nmotion_landing *out,float ankle_y,
+                                        unsigned stance_ticks,unsigned ticks_until,
+                                        float dx,float dz,float yaw) {
+    if (!out || !stance_ticks || stance_ticks>3600 || !isfinite(ankle_y) ||
+        !isfinite(dx) || !isfinite(dz) || !isfinite(yaw) || fabsf(yaw)>3.141593f) return 0;
+    float n=(float)(stance_ticks-1), a=0.5f*yaw;
+    float r=0.5f*(fabsf(a)<1.e-10f ? n:sinf(n*a)/sinf(a));
+    float c=cosf(a*(n-1)),s=sinf(a*(n-1));
+    float t=ticks_until>=7 ? 0.f:(7.f-(float)ticks_until)/7.f;
+    nmotion_landing cue={ankle_y,t*t*(3-2*t),r*(c*dx+s*dz),r*(c*dz-s*dx)};
+    if (!isfinite(cue.advance_x) || !isfinite(cue.advance_z)) return 0;
+    *out=cue;
+    return 1;
+}
+
 /* A learned decoder can scale constant offsets together when extrapolating.
    On a rigid skeleton, recover that common scale by a least-squares fit on
    nonroot offsets and re-bind those translations. Do not use for stretch rigs.

@@ -16,6 +16,8 @@ The current source adds [footskate cleanup](docs/Engine.md#source-foot-cleanup) 
 
 In **Match**, try [Lock controller feet](docs/Engine.md#controller-foot-locks) to reduce sliding after a database or learned match. The switch defaults to off. The runtime host supplies contact timing and root travel.
 
+Run `neural-motion holdout --synthetic` for a [whole-take evaluation](docs/Engine.md#whole-take-evaluation) across two rigs and three cadences. To compare your own recordings, pass a training project followed by separate test projects. The report separates reconstruction, continuous control and foot support.
+
 Drag to orbit, use the zoom slider to inspect details, and double-click to reset the camera. Save the project to preserve the inputs. Export creates a separate runtime artifact.
 
 ## Xcode

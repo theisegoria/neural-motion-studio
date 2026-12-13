@@ -33,7 +33,7 @@ clang -std=c99 -O2 Runtime/example.c -o /tmp/nmotion-example
 /tmp/nmotion-example learned.nmotion
 ```
 
-Use `neural-motion import walk.bvh turn.bvh --out captured.nmotionproject` for recorded clips on the same rig. The evaluation command measures held-out reconstruction using every seventh frame. Do not treat reconstruction accuracy on the synthetic demo as evidence for general motion-capture quality.
+Use `neural-motion import walk.bvh turn.bvh --out captured.nmotionproject` for recorded clips on the same rig. The existing `evaluate` command measures within-clip reconstruction on every seventh frame. Those frames still affect normalization and can contribute next-step targets and projector matches. Use [whole-take evaluation](#whole-take-evaluation) to measure generalization to other recordings.
 
 ## Runtime format
 
@@ -239,3 +239,63 @@ Each controller followed the same 360-frame request at 1.2 m/s and 28°/s. The 1
 These runs had no limited solves. The largest increase in peak step was 13.94 mm. A learned LongLegs joint moved up to **0.425 m** relative to the uncorrected pose and the root descended by up to **0.115 m**. Inspect leg placement and swing motion before using large corrections. Low drift alone does not certify natural motion, contact prediction, floor accuracy or production readiness.
 
 The [independent tests](../Tests/KitTests/PlantSupportTests.swift) integrate steering in fixed world coordinates across 0.8×, 1.0× and 1.2× leg lengths and include both ankle and toe markers. They cover 15°, 28° and −37° per second turns. Across the six real streaming runs the mean speed of each marker was below 0.000012 m/s and peak bone-length error was below 0.000001 m. Additional tests exercise simultaneous support during varying translation and yaw, long seeking, a deliberately impossible target, eight-tick release, an unmodified raw controller and disabled export equivalence.
+
+## Whole-take evaluation
+
+Use this command to fit the ordinary database and learned model once and measure separate recordings. It writes deterministic JSON to stdout. It reads only local files. No project, training history or exported model is modified.
+
+```sh
+swift build -c release -j 3 --product neural-motion
+cli=.build/release/neural-motion
+mkdir -p build
+"$cli" holdout --synthetic > build/Study.json
+MOTION_HOLDOUT_FULL=1 swift test -c release -j 3 --filter holdout
+```
+
+For your own recordings, keep each performer or recording session on one side of the split. Use one complete input per test project and up to 16 test projects. The fit project accepts the ordinary multi-clip import.
+
+```sh
+neural-motion import walk.bvh turn.bvh --out Fit.nmotionproject
+neural-motion import other-session.bvh --out Other.nmotionproject
+neural-motion holdout Fit.nmotionproject Other.nmotionproject > Study.json
+```
+
+Use locomotion projects with compatible joint names, hierarchy, foot assignments and first-frame nonroot offsets within 0.1 mm. The playback exercise needs disjoint hip–knee–ankle chains. Clear recovery tags first. Settings such as cleanup and transfer affect the prepared motion. Keep test preprocessing fixed and independent of the learned output. The command rejects repeated source bytes, variants of the built-in sample across partitions and duplicate prepared pose sequences. It cannot identify separate encodings or excerpts of the same performance reliably.
+
+### Reading the report
+
+- **Fit isolation.** [MotionHoldout.swift](../Sources/Kit/MotionHoldout.swift) freezes both NMOT payloads before loading each test partition. The audit hashes training rows, augmented matches, means and inverse scales, and the exact exports from the fit project. Per-take hashes cover the final local poses and contact masks. The [tests](../Tests/KitTests/MotionHoldoutTests.swift) change test height, pose, labels and travel, require the complete fit audit to stay identical and check that the measured errors respond. A second test compares the model hashes with independent `features` and `train` exports.
+- **Reconstruction.** Each test query uses its reference body features and future trajectory, normalized once with the fit statistics. `nearest` and `learned` compare zero-step output against the reference after removing root XZ and heading. Rotation errors use joint world orientation in that frame. Distances use every joint. Means and nearest-rank p95 values are in metres, angles in degrees, and worst target frames are zero-based. At most 600 evenly strided starts are scored. Every tenth sampled start also checks 10, 30 and 60 learned steps forward without crossing a cut. A horizon with no eligible start is omitted. The C99 comparison records nearest-row differences and peak zero-step learned component differences.
+- **Tracking.** `streamingDatabase` and `streamingLearned` follow the test root's horizontal travel and facing requests at 60 Hz, for up to the first 3,600 frames per input. At each cut the actor resets to the same starting body from the fit set. Subsequent queries use the actor’s own previous raw body and backward differences. Test poses and contacts supply no body features. The tests verify that changing knee motion, root height and contact labels while retaining the horizontal path leaves both streams byte-identical. Both actors use a 10-tick interval, 0.9 trajectory weight and a 2.5-tick half-life. These scores include phase differences from the recorded walk.
+- **Support.** The separate `playback` array uses host steering only. Each run covers 360 ticks at 1.2 m/s and three consecutive 120-tick turns at +28, −37 and 0 degrees/s. Feet alternate every 24 ticks. Both runs use the same raw pose feedback. `capture` plants the current ankle. `hostPlan` uses the host clock and an ankle-centre height estimated from training contacts, falling back to the fit pose height when no contacts exist. The floor residual is a proxy at the active ankle, with no sole geometry or collision test. Toe speed uses a virtual marker 0.15 m along local +Z. All speeds are 3D world-space path length divided by contact time. Joint steps use the facing frame.
+- **Incomplete trials.** Check `playbackComplete`, then the per-path `stopped`, `completedTicks`, `contactPairs` and `limitedTicks` fields. A failed support solve, including a learned output incompatible with a rigid bind, ends that trial. It reports its partial counts and omits the four speeds. Completion by itself provides no quality guarantee. `inSample` is a training-set comparison.
+
+### Measured synthetic results
+
+[GeneratedTakes.swift](../Sources/Kit/GeneratedTakes.swift) synthesizes eight steps per take on each rig separately. One rig has five spine joints. The second has three spine joints, 1.2× legs and 0.8× arms. Each model fits seeds 1001–1004 at 24 frames per step, with 768 frames total. Seeds 1005–1006 are reserved for development. The table shows the test and cadence-stress takes. Every value is a mean joint distance in millimetres on an Apple silicon Release run.
+
+| Spine joints | Seed | Frames per step | Nearest | Learned | Streaming database | Streaming learned |
+|---:|---:|---:|---:|---:|---:|---:|
+| 5 | 2001 | 24 | 0.55 | 4.79 | 61.83 | 88.42 |
+| 5 | 2002 | 24 | 0.64 | 5.51 | 67.03 | 94.02 |
+| 5 | 3001 | 18 | 3.49 | 25.59 | 67.83 | 87.91 |
+| 5 | 3002 | 30 | 3.12 | 11.45 | 22.44 | 73.80 |
+| 3 | 2001 | 24 | 0.77 | 5.46 | 56.04 | 106.63 |
+| 3 | 2002 | 24 | 0.90 | 6.09 | 60.49 | 86.62 |
+| 3 | 3001 | 18 | 3.95 | 23.73 | 62.30 | 107.17 |
+| 3 | 3002 | 30 | 3.45 | 14.31 | 20.68 | 86.68 |
+
+The database had lower mean error on every test take. The worst mean 60-tick learned rollout reached 157.30 mm. Across all 12 separate recordings the portable nearest index agreed on every sampled row and the peak learned component difference stayed below 0.000001. The independent cleanup and transfer tests on the four test seeds kept all stance pairs. Peak interior cleanup error was 14.66 mm and the largest extra knee step was 0.304°. These are procedural straight walks with related motion patterns. Independent performers, different bind axes and visual quality remain unverified.
+
+### Host gait clock
+
+For a host with a known stance duration, call `nmotion_plan_landing(&cue, ankle_y, stance_ticks, ticks_until, dx, dz, yaw)` from [nmotion_plants.h](../Runtime/nmotion_plants.h) for each foot. Supply the current request in the previous facing frame, in metres and radians per 60 Hz tick. Pass the ankle-centre height above the host origin, 1–3,600 stance ticks including touchdown and zero ticks until landing during contact. The function predicts half the stance displacement under constant steering. It eases the cue over the six preceding ticks. Pass the two cues to `nmotion_tick_supported`. After touchdown, measured travel controls the anchor. A zero return means discard the cue. Contact timing and ground estimates remain the host's responsibility.
+
+| Rig and controller | Raw ankle m/s | Capture m/s | Planned m/s | Limited ticks, capture → plan | Peak planned correction |
+|---|---:|---:|---:|---:|---:|
+| 5-spine database | 1.326 | 0.277 | 0.0000103 | 62 → 0 | 422 mm |
+| 5-spine learned | 1.527 | 0.120 | 0.0000106 | 40 → 0 | 417 mm |
+| 3-spine database | 1.202 | 0.132 | 0.0000128 | 34 → 0 | 463 mm |
+| 3-spine learned | 2.258 | 0.052 | 0.0000128 | 13 → 0 | 428 mm |
+
+All eight trials retained 345 adjacent plant pairs. Planned mean toe speed stayed below 0.000014 m/s. **Low drift has a pose cost.** The three-spine database's largest joint step rose from 37.9 mm raw to 99.6 mm planned. Check swing timing, root motion and foot placement before using a gait schedule on a new rig.
