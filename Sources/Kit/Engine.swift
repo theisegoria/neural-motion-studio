@@ -34,6 +34,7 @@ public enum Engine {
     public static let outputExtension = "nmotion"
     public static let help = """
     import clip.bvh|clip.glb|clip.gltf [additional-clips ...] --out scene.nmotionproject
+    mirror project --out reflected.nmotionproject
     features project --out clip.nmotiondb
     match project [--frame N]
     train project --out clip.nmotion
@@ -106,6 +107,13 @@ public enum Engine {
             return "Imported \(clip.poses.count) frames at 60 Hz."
         }
         let p = try Project.read(Data(contentsOf: source))
+        if arguments[0] == "mirror" {
+            var reflected = p
+            reflected["mirror"] = p["mirror"] > 0.5 ? 0:1
+            _ = try Clip.load(reflected)
+            try reflected.encoded().write(to:out(),options:.atomic)
+            return "Saved reflected project."
+        }
         let (db,model) = try cache.read(p,train: ["train","evaluate","networks"].contains(arguments[0]))
         switch arguments[0] {
         case "networks":

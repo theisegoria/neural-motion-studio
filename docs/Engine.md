@@ -81,3 +81,21 @@ The C and Swift adapters read the generated files. All three Core ML and ONNX mo
 - [glTF 2.0 animation and skin semantics](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html)
 - [Core ML model format](https://github.com/apple/coremltools/tree/main/mlmodel/format)
 - [ONNX graph format](https://github.com/onnx/onnx/blob/main/onnx/onnx.proto)
+
+## Editor workflow
+
+Use **Import** to load one or more compatible clips. **Mirror motion** swaps left/right siblings and reflects translations and rotations across the YZ plane. Automatic pairing recognizes Left/Right names and delimited L/R prefixes and suffixes. Remove a pairing, select two free joints and click **Add pair** to override it. The map must preserve parents and must use each joint at most once. Editing the map turns reflection off until you enable it again. Foot assignment is independent of the reflected joint pairs.
+
+```sh
+neural-motion mirror walk.nmotionproject --out reflected.nmotionproject
+```
+
+**Clips** supports trimming, tags and manual foot contacts. Select **Build Features** to move to Match. Run the timeline, drag to orbit and use WASD in the focused viewport or a connected gamepad for temporary steering. Use the five inspector weights to adjust the database query. **Both** shares the camera and steering between the two viewports. The three Train charts show measured prediction errors in diagnostic-sample order, not optimizer epochs.
+
+**Export** offers a controller file, database, Core ML and ONNX graphs, pose arrays, or the C99 and Swift runtime folder. Choose a new destination for folder exports.
+
+## Training records and recovery
+
+The project stores the twelve latest runs, including settings snapshots, chart points, measured comparison values and completion status. The snapshots exclude source-file bytes and earlier runs. Selecting a historical run displays its measurements. **Restore settings** restores its input parameters without replacing the source, and **Export Metrics** writes one JSON object per chart point.
+
+Pause and resume operate at computation boundaries. Cancellation wakes a paused worker. The app records progress in the document at intermediate stages, so a saved unfinished run appears as interrupted on reopening. **Restart run** restores its configuration and repeats the deterministic fit. It does not restore a process or optimizer state. Replacing the imported asset clears its history.

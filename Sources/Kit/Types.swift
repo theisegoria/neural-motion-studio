@@ -30,6 +30,8 @@ public struct Project: Codable, Sendable, Equatable {
     public var values: [String: Double]
     public var input: Data?
     public var inputName: String?
+    public var trainingHistory: [TrainingRecord]?
+    public var mirrorPairs: [MirrorPair]?
     public var annotations: [Annotation]?
     public var additionalClips: [ClipInput]?
     public init() {
@@ -52,8 +54,17 @@ public struct Project: Codable, Sendable, Equatable {
         guard (project.additionalClips?.count ?? 0) < 64, project.additionalClips == nil || project.input != nil else {
             throw StudioError("A project accepts at most 64 clips.")
         }
+        guard (project.mirrorPairs?.count ?? 0) <= 128,
+              Set(project.mirrorPairs ?? []).count == (project.mirrorPairs?.count ?? 0) else {
+            throw StudioError("Invalid mirror map.")
+        }
         guard project.marks.count <= 2000, project.marks.allSatisfy({ $0.valid }) else {
             throw StudioError("Invalid frame annotations.")
+        }
+        guard project.history.count <= 12, project.history.allSatisfy({ $0.valid }),
+              Set(project.history.map(\.id)).count == project.history.count,
+              project.values.values.allSatisfy({ $0.isFinite && abs($0) <= 1_000_000 }) else {
+            throw StudioError("Invalid training history or settings.")
         }
         for control in Engine.controls where !control.range.contains(project[control.key]) {
             throw StudioError("Out of range: \(control.title)")

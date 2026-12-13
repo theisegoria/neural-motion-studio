@@ -113,6 +113,9 @@ struct Clip: Sendable {
             }
             clip = try Clip(names:clip.names,parents:clip.parents,poses:poses,segments:cuts)
         }
+        if p["mirror"] > 0.5 {
+            clip = try clip.mirrored(p.mirrorPairs ?? MirrorPair.discover(clip.names))
+        }
         for (i,key) in ["leftFoot","rightFoot"].enumerated() {
             if let value = p.values[key] {
                 guard (0..<Double(clip.names.count)).contains(value) else { throw StudioError("Invalid foot assignment.") }

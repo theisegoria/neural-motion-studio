@@ -22,7 +22,7 @@ struct Editor: View {
     @State private var revision = 0
     @State private var time = 0.25
     @State private var playing = false
-    @State private var camera = Camera()
+    @State private var camera = Camera(yaw:-0.47,pitch:0.20)
     @State private var dragStart: Camera?
     @State private var importing = false
     @State private var failure: String?
@@ -42,7 +42,7 @@ struct Editor: View {
     @AppStorage("hints") private var hints = true
     private var exportingPage: Bool { page == Workspace.names.count-1 }
     private var request: Request {
-        var p = document.project
+        var p = document.project.withoutHistory
         if let stick, isMotion, page == 2 {
             p["turn"] = min(100,max(-100,stick.x*100))
             p["speed"] = min(3,max(0,stick.y*3))
@@ -117,7 +117,7 @@ struct Editor: View {
                 }.padding(10)
             }
             if page == 3 {
-                TrainingBoard(run:run)
+                TrainingBoard(run:run,document:document)
             } else if exportingPage {
                 ExportList(selection:$exportChoice)
             } else {
@@ -187,7 +187,8 @@ struct Editor: View {
             }
             if run.running || exporting || (busy && !playing) {
                 ProgressView().controlSize(.small)
-                if run.running { Text(LocalizedStringKey(run.status)).lineLimit(1) }
+                if run.running { Text(LocalizedStringKey(run.paused ? "Paused" : run.status)).lineLimit(1) }
+                else if exporting { Text("Saving…") }
                 Button("Cancel") { cancel() }.keyboardShortcut(".",modifiers:.command)
             } else if let output {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([output]) }
@@ -233,6 +234,7 @@ struct Editor: View {
 
     private func refresh(_ input: Request) async {
         guard input.page != 3 && input.page != Workspace.names.count-1 else { busy = false; return }
+        if Task.isCancelled { return }
         busy = true
         do {
             if !playing { try await Task.sleep(for:.milliseconds(55)) }
@@ -251,7 +253,7 @@ struct Editor: View {
     }
 
     private func save() {
-        let source = document.project
+        let source = document.project.withoutHistory
         let choice = exportChoice
         guard let item = Workspace.exports.first(where:{ $0.id == choice }) else { return }
         let panel = NSSavePanel()
@@ -293,7 +295,7 @@ struct Editor: View {
     private func performPrimary() {
         switch page {
         case 0: importing = true
-        case 3: run.train(document.project)
+        case 3: run.train(document,undo:undo)
         case 4: save()
         default: playing.toggle()
         }
@@ -388,6 +390,8 @@ struct Editor: View {
                 }
             }.value
             var next = source
+            next.trainingHistory = nil
+            next.mirrorPairs = nil; next["mirror"] = 0
             next.marks = []; next.input = imported[0].bytes; next.inputName = url.lastPathComponent
             next.additionalClips = imported.count == 1 ? nil : Array(imported.dropFirst())
             next.name = url.deletingPathExtension().lastPathComponent

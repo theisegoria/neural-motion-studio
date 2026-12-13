@@ -88,8 +88,10 @@ struct Controls: View {
             InspectorHeader("Skeleton")
             rows(["scale"])
             Picker("Up axis",selection:index("up")) { Text("Y").tag(0); Text("Z").tag(1) }.pickerStyle(.segmented)
+            InspectorHeader("Mirror map")
+            MirrorInspector(document:document,names:frame?.joints ?? [])
             if let frame, frame.feet.count == 2 {
-                InspectorHeader("Mirror map")
+                InspectorHeader("Foot joints")
                 ForEach(0..<2,id:\.self) { i in
                     Picker(LocalizedStringKey(i == 0 ? "Left foot":"Right foot"),selection:index(i == 0 ? "leftFoot":"rightFoot",initial:frame.feet[i])) {
                         ForEach(Array(frame.joints.enumerated()),id:\.offset) { j,name in Text(name).tag(j) }
@@ -289,5 +291,55 @@ struct ContactTimeline: View {
             .onKeyPress(.leftArrow) { time = max(0,time-1/Double(frame.count)); return .handled }
             .onKeyPress(.rightArrow) { time = min(1,time+1/Double(frame.count)); return .handled }
             .accessibilityLabel("Clip timeline at frame \(cursor)")
+    }
+}
+
+private struct MirrorInspector: View {
+    let document: StudioDocument
+    let names: [String]
+    @Environment(\.undoManager) private var undo
+    @State private var left = -1
+    @State private var right = -1
+    private var pairs: [MirrorPair] { document.project.mirrorPairs ?? MirrorPair.discover(names) }
+    private var available: [Int] {
+        let used = Set(pairs.flatMap { [$0.left,$0.right] })
+        return names.indices.filter { $0 != 0 && !used.contains($0) }
+    }
+    private func apply(_ edits: [MirrorPair]?) {
+        var p = document.project
+        p.mirrorPairs = edits
+        p["mirror"] = 0
+        document.change(p,undo:undo,name:studioString("Edit mirror map"))
+    }
+    private func jointName(_ i: Int) -> String { names.indices.contains(i) ? names[i]:"—" }
+    private func picker(_ title: LocalizedStringKey, selection: Binding<Int>) -> some View {
+        Picker(title,selection:selection) {
+            Text("Select a joint").tag(-1)
+            ForEach(available,id:\.self) { i in Text(names[i]).tag(i) }
+        }.controlSize(.small)
+    }
+    var body: some View {
+        InspectorToggle(document:document,key:"mirror",label:"Mirror motion")
+        if !names.isEmpty {
+            ForEach(pairs) { pair in
+                HStack(spacing:5) {
+                    Text(jointName(pair.left)).lineLimit(1)
+                    Image(systemName:"arrow.left.arrow.right").foregroundStyle(.secondary)
+                    Text(jointName(pair.right)).lineLimit(1)
+                    Spacer(minLength:2)
+                    Button("Remove pair",systemImage:"minus.circle") { apply(pairs.filter { $0 != pair }) }
+                        .labelStyle(.iconOnly).buttonStyle(.borderless)
+                }.font(.caption)
+            }
+            if available.count >= 2 {
+                picker("Left",selection:$left)
+                picker("Right",selection:$right)
+                Button("Add pair") {
+                    apply(pairs+[MirrorPair(left,right)])
+                    left = -1; right = -1
+                }.disabled(left == right || !available.contains(left) || !available.contains(right))
+            }
+        }
+        Button("Auto-pair joints") { apply(nil); left = -1; right = -1 }.controlSize(.small)
     }
 }

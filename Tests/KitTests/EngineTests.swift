@@ -159,3 +159,46 @@ import simd
     #expect(data.starts(with:"NMOT".utf8))
     try FileManager.default.removeItem(at:dir)
 }
+
+@Test func sagittalMirroringIsInvolutive() throws {
+    let source = try Clip.demo()
+    let pairs = MirrorPair.discover(source.names)
+    #expect(pairs.count == 7)
+    let mirrored = try source.mirrored(pairs)
+    #expect(mirrored.poses[40].t[0].x == -source.poses[40].t[0].x)
+    #expect(mirrored.poses[12].t[5].x == -source.poses[12].t[9].x)
+    let restored = try mirrored.mirrored(pairs)
+    #expect(restored.poses[56].vector == source.poses[56].vector)
+    #expect(throws: StudioError.self) { try source.mirrored([MirrorPair(7,11)]) }
+    #expect(throws: StudioError.self) { try source.mirrored([MirrorPair(1,2),MirrorPair(2,3)]) }
+    var p = Project()
+    p["mirror"] = 1; p.mirrorPairs = pairs
+    #expect(try Clip.load(Project.read(p.encoded())).poses[88].vector == mirrored.poses[88].vector)
+}
+
+@Test func trainingRecordsSurviveReopenAndRestore() throws {
+    var p = Project()
+    let key = Engine.controls[0].key
+    let initial = p[key]
+    var record = try TrainingRecord(project:p)
+    record.state = .cancelled
+    record.fraction = 0.3
+    record.samples = [Measurement(name:"Measured",step:1,value:0.125)]
+    p.record(record)
+    p[key] = Engine.controls[0].range.lowerBound
+    let loaded = try Project.read(p.encoded())
+    #expect(loaded.history == [record])
+    let restored = try loaded.restoring(record)
+    #expect(restored[key] == initial)
+    #expect(restored.history == loaded.history)
+    let metrics = try record.metricsJSONL()
+    #expect(try JSONDecoder().decode(StudioKit.Measurement.self,from:metrics).value == 0.125)
+    for _ in 0..<15 { p.record(try TrainingRecord(project:p)) }
+    #expect(p.history.count == 12)
+    #expect(p.history[0].number == 16)
+    let gate = TrainingGate()
+    gate.append(record.samples[0])
+    #expect(gate.samples == record.samples)
+    gate.pause(true); gate.cancel()
+    #expect(throws: CancellationError.self) { try gate.check() }
+}

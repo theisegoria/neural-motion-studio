@@ -72,25 +72,47 @@ struct ExportList: View {
     var running = false
     var error: String?
     var iteration = 0
+    var selected: UUID?
     private var gate = TrainingGate()
     private var operation: Task<Void,Never>?
 
-    func train(_ p: Project) {
+    func train(_ document: StudioDocument, undo: UndoManager?) {
         guard !running else { return }
+        let p = document.project
+        var record: TrainingRecord
+        do { record = try TrainingRecord(project:p) }
+        catch { self.error = error.localizedDescription; return }
         gate = TrainingGate()
         let handle = gate
         fraction = 0; samples = []; report = [:]; error = nil; paused = false
-        iteration += 1; running = true; status = "Preparing run"
+        selected = nil
+        iteration = record.number; running = true; status = "Preparing run"
         let run = iteration
+        let recordID = record.id
+        // Save the intent to run before computing. Recovery restarts the deterministic
+        // fit from this exact configuration, with the last recorded chart still visible.
+        var initial = p
+        initial.record(record)
+        document.change(initial,undo:undo,name:studioString("Start Run"))
         let receive: @MainActor @Sendable (Double,String,StudioKit.Measurement?) -> Void = { [weak self] progress,title,sample in
-            guard let self, self.iteration == run else { return }
+            guard let self, self.iteration == run, self.running, self.gate === handle else { return }
+            guard progress >= self.fraction else { return }
             self.fraction = progress
-            if self.running { self.status = title }
-            if let sample { self.samples.append(sample) }
+            self.status = title
+            if sample != nil { self.samples = handle.samples }
+            if var checkpoint = document.project.history.first(where:{ $0.id == recordID }),
+               progress >= checkpoint.fraction + 0.25, progress < 1 {
+                checkpoint.samples = self.samples
+                checkpoint.fraction = progress
+                var snapshot = document.project
+                snapshot.record(checkpoint)
+                document.change(snapshot,undo:undo,name:studioString("Training checkpoint"))
+            }
         }
         let worker = Task.detached(priority:.userInitiated) {
-            try Engine.train(p) { fraction,title,sample in
+            try Engine.train(p.withoutHistory) { fraction,title,sample in
                 try handle.check()
+                if let sample { handle.append(sample) }
                 Task { @MainActor in receive(fraction,title,sample) }
             }
         }
@@ -101,10 +123,17 @@ struct ExportList: View {
                     handle.cancel(); worker.cancel()
                 }
                 try Task.checkCancellation()
-                status = "Evaluation complete"
+                status = "Evaluation complete"; record.state = .completed
                 fraction = 1
-            } catch is CancellationError { status = "Cancelled" }
-            catch { status = "Run failed"; self.error = error.localizedDescription }
+            } catch is CancellationError { status = "Cancelled"; record.state = .cancelled }
+            catch { status = "Run failed"; record.state = .failed; self.error = error.localizedDescription }
+            guard document.project.history.contains(where: { $0.id == record.id }) else { return }
+            samples = handle.samples
+            record.samples = samples; record.report = report; record.fraction = fraction
+            var saved = document.project
+            saved.record(record)
+            document.change(saved,undo:undo,name:studioString("Training results"))
+            selected = record.id
         }
     }
 
@@ -113,19 +142,65 @@ struct ExportList: View {
 }
 
 struct TrainingBoard: View {
-    let run: TrainingRun
+    @Bindable var run: TrainingRun
+    let document: StudioDocument
+    @Environment(\.undoManager) private var undo
+    private var record: TrainingRecord? {
+        guard !run.running else { return nil }
+        let records = document.project.history
+        return records.first { $0.id == run.selected } ?? records.first
+    }
+    private var measurements: [StudioKit.Measurement] { record?.samples ?? run.samples }
+    private var scores: [String:Double] { record?.report ?? run.report }
+
+    @discardableResult private func restore(_ record: TrainingRecord) -> Bool {
+        do {
+            let recovered = try document.project.restoring(record)
+            document.change(recovered,undo:undo,name:studioString("Restore settings"))
+            return true
+        } catch { run.error = error.localizedDescription; return false }
+    }
+
+    private func saveMetrics(_ record: TrainingRecord) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "metrics.jsonl"
+        guard panel.runModal() == .OK,let url = panel.url else { return }
+        do { try record.metricsJSONL().write(to:url,options:.atomic) }
+        catch { run.error = error.localizedDescription }
+    }
+
+    @ViewBuilder private var historyBar: some View {
+        if let record {
+            Picker("Run history",selection:Binding(get:{record.id},set:{run.selected = $0})) {
+                ForEach(document.project.history) { entry in
+                    Text("#\(entry.number)  \(entry.started.formatted(date:.abbreviated,time:.shortened)) · \(studioString(entry.state.rawValue))").tag(entry.id)
+                }
+            }
+            HStack {
+                Button("Restore settings") { _ = restore(record) }
+                if record.state != .completed {
+                    Button("Restart run") { if restore(record) { run.train(document,undo:undo) } }
+                }
+                Spacer()
+                Button("Export Metrics…") { saveMetrics(record) }.disabled(record.samples.isEmpty)
+            }.controlSize(.small)
+            Divider()
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:14) {
+                historyBar
                 HStack {
-                    Label("Run \(max(1,run.iteration))",systemImage:"chart.line.uptrend.xyaxis").font(.headline)
+                    Label("Run \(record?.number ?? max(1,run.iteration))",systemImage:"chart.line.uptrend.xyaxis").font(.headline)
                     Spacer()
-                    Text(LocalizedStringKey(run.paused ? "Paused":run.status)).foregroundStyle(.secondary)
+                    Text(LocalizedStringKey(record?.state.rawValue ?? (run.paused ? "Paused":run.status))).foregroundStyle(.secondary)
                 }
-                ProgressView(value:run.fraction).accessibilityLabel("Training progress")
-                if let error = run.error { Label(error,systemImage:"exclamationmark.triangle").foregroundStyle(.secondary) }
+                ProgressView(value:record?.fraction ?? run.fraction).accessibilityLabel("Training progress")
+                if let error = run.error { Label(studioString(error),systemImage:"exclamationmark.triangle").foregroundStyle(.secondary) }
                 ForEach(Workspace.series,id:\.self) { key in
-                    let series = run.samples.filter { $0.name == key }
+                    let series = measurements.filter { $0.name == key }
                     VStack(alignment:.leading,spacing:4) {
                         HStack {
                             Text(LocalizedStringKey(key)).font(.subheadline.weight(.semibold))
@@ -145,14 +220,14 @@ struct TrainingBoard: View {
                 }
                 Divider()
                 Text("Evaluation").font(.headline)
-                if run.report.isEmpty { Text("—").foregroundStyle(.secondary) }
+                if scores.isEmpty { Text("—").foregroundStyle(.secondary) }
                 else {
                     Grid(alignment:.leading,horizontalSpacing:20,verticalSpacing:7) {
-                        ForEach(run.report.keys.sorted(),id:\.self) { key in
+                        ForEach(scores.keys.sorted(),id:\.self) { key in
                             GridRow {
                                 Text(LocalizedStringKey("metric."+key))
                                     .foregroundStyle(.secondary)
-                                Text(String(format:"%.6g",run.report[key] ?? 0)).monospacedDigit().textSelection(.enabled)
+                                Text(String(format:"%.6g",scores[key] ?? 0)).monospacedDigit().textSelection(.enabled)
                             }
                         }
                     }.font(.callout)

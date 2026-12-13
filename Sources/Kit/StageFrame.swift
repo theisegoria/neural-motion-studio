@@ -22,6 +22,14 @@ public final class TrainingGate: @unchecked Sendable {
     private let condition = NSCondition()
     private var paused = false
     private var cancelled = false
+    private var log: [Measurement] = []
+    public func append(_ measurement: Measurement) {
+        condition.lock(); log.append(measurement); condition.unlock()
+    }
+    public var samples: [Measurement] {
+        condition.lock(); defer { condition.unlock() }
+        return log
+    }
     public init() {}
     public func pause(_ paused: Bool) {
         condition.lock(); self.paused = paused; condition.broadcast(); condition.unlock()
@@ -39,7 +47,7 @@ public final class TrainingGate: @unchecked Sendable {
     }
 }
 
-public struct Measurement: Identifiable, Sendable, Codable {
+public struct Measurement: Identifiable, Sendable, Codable, Equatable {
     public var id: String { "\(name)-\(step)" }
     public let name: String
     public let step: Int
