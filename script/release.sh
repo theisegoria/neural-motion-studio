@@ -95,7 +95,7 @@ tool="$stage/Command Line/$cli"
 image="$work/$file"
 mkdir -p "$stage/Command Line" "$stage/Examples" "$stage/Runtime" "$stage/docs"
 
-xcodebuild -quiet -project "$project" -scheme "$scheme" -configuration Release -enableCodeCoverage NO \
+xcodebuild -quiet -project "$project" -scheme "$scheme" -configuration Release \
     -destination 'platform=macOS,arch=arm64' -derivedDataPath "$work/Xcode" \
     CODE_SIGNING_ALLOWED=NO ENABLE_HARDENED_RUNTIME=YES ENABLE_DEBUG_DYLIB=NO \
     COMPILER_INDEX_STORE_ENABLE=NO build

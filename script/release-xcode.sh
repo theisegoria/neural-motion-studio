@@ -81,7 +81,7 @@ if [[ "$mode" != --resume ]]; then
     else
         signing=(CODE_SIGN_STYLE=Automatic "DEVELOPMENT_TEAM=$DEVELOPMENT_TEAM" -allowProvisioningUpdates)
     fi
-    xcodebuild -quiet -project "$root/$scheme.xcodeproj" -scheme "$scheme" -configuration Release -enableCodeCoverage NO \
+    xcodebuild -quiet -project "$root/$scheme.xcodeproj" -scheme "$scheme" -configuration Release \
         -destination 'generic/platform=macOS' -archivePath "$archive" -derivedDataPath "$work/Xcode" \
         ARCHS=arm64 ENABLE_HARDENED_RUNTIME=YES ENABLE_DEBUG_DYLIB=NO COMPILER_INDEX_STORE_ENABLE=NO \
         "${signing[@]}" archive
