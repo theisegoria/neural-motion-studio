@@ -2,6 +2,12 @@ import Foundation
 import simd
 
 extension GLTF {
+    // TRS decomposition in Blender can leave a few millionths of scale on an unscaled
+    // bone. Actual scale cannot be represented by a rigid-pose runtime.
+    static func isUnitScale(_ values: [Float]) -> Bool {
+        values.allSatisfy { abs($0 - 1) <= 0.000005 }
+    }
+
     /// One rig of TRS joints, parents before children, with its rest pose.
     struct Skeleton {
         let ids: [Int]
@@ -20,15 +26,34 @@ extension GLTF {
             while v >= 0, used.insert(v).inserted { v = parents[v] }
         }
         guard !used.isEmpty else { throw StudioError("This glTF has no skin or animation that names rig joints.") }
-        let ids = order.filter(used.contains)
-        guard (3...256).contains(ids.count), ids.filter({ parents[$0] < 0 }).count == 1 else {
+        var ids = order.filter(used.contains)
+        guard ids.filter({ parents[$0] < 0 }).count == 1 else {
+            throw StudioError("Select one animated rig with 3–256 bones.")
+        }
+        // A static identity armature object above a single skin root has no influence on
+        // any position. Keeping it as joint zero loses locomotion on the moving hips.
+        let joints = Set(skins.first?.joints ?? [])
+        let animated = Set(animation?.channels.compactMap { $0.target.node } ?? [])
+        if let firstJoint = ids.firstIndex(where: joints.contains), firstJoint > 0 {
+            let wrappers = ids.prefix(firstJoint)
+            let neutral = wrappers.allSatisfy { id in
+                let node = nodes[id]
+                let q = node.rotation ?? [0,0,0,1]
+                return !animated.contains(id) && node.matrix == nil && node.mesh == nil && node.skin == nil
+                    && (node.translation ?? [0,0,0]) == [0,0,0] && Self.isUnitScale(node.scale ?? [1,1,1])
+                    && q[0] == 0 && q[1] == 0 && q[2] == 0 && abs(q[3]) == 1
+                    && (node.children ?? []).filter(used.contains).count == 1
+            }
+            if neutral { ids.removeFirst(firstJoint) }
+        }
+        guard (3...256).contains(ids.count) else {
             throw StudioError("Select one animated rig with 3–256 bones.")
         }
         let slots = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
         var rest = Pose(t: [],q: [])
         for id in ids {
             let node = nodes[id]
-            guard node.matrix == nil, (node.scale ?? [1,1,1]) == [1,1,1] else { throw StudioError("Bake scale and use TRS joints before importing.") }
+            guard node.matrix == nil, Self.isUnitScale(node.scale ?? [1,1,1]) else { throw StudioError("Bake scale and use TRS joints before importing.") }
             let t = node.translation ?? [0,0,0], q = node.rotation ?? [0,0,0,1]
             rest.t.append(V3(t[0], t[1], t[2]))
             let r = SIMD4<Float>(q[0],q[1],q[2],q[3])

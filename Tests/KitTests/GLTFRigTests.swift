@@ -55,6 +55,87 @@ private func close(_ a: SIMD4<Float>?, _ b: Q?) -> Bool {
     return abs(simd_dot(a,b.vector)) > 1-1e-6
 }
 
+private let blenderRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .deletingLastPathComponent().deletingLastPathComponent()
+
+@Test func blenderWalkMatchesEvaluatedWorldPositionsAndTransfers() throws {
+    let data = try Data(contentsOf: blenderRoot.appendingPathComponent("Examples/Blender/Walk.glb"))
+    let expected = try JSONDecoder().decode([Int: [String: V3]].self, from:
+        Data(contentsOf: blenderRoot.appendingPathComponent("Tests/Blender/WalkReference.json")))
+    let g = try GLTF(data)
+    let rig = try RetargetRig(gltf: g)
+    let input = try Clip.gltf(g)
+    // Blender's scene starts at frame 1. The first animation key is at 1/60 s, with
+    // the initial pose held over tick zero. Do not move other curves to a new origin.
+    try #require(input.names.count == 17 && input.names.first == "Hips" && input.poses.count == 122)
+    #expect(rig.names == input.names && !input.names.contains("Armature"))
+    #expect(rig.chains["leftLeg"] == ["Thigh.L", "Shin.L", "Foot.L"])
+    #expect(rig.chains["rightArm"] == ["UpperArm.R", "Forearm.R", "Hand.R"])
+    #expect(input.poses[0].t == input.poses[1].t)
+    var p = project(data)
+    try p.setTarget(data, filename: "Walk.glb")
+    let db = try Database(project: p)
+    let result = try #require(db.retarget)
+    #expect(result.dropped.isEmpty && result.atRest.isEmpty)
+    try #require(db.clip.names == input.names && db.clip.poses.count == input.poses.count)
+    var peak: Float = 0, transferred: Float = 0
+    try #require(expected.count == 11)
+    for (tick, sample) in expected {
+        try #require(input.poses.indices.contains(tick + 1) && sample.count == input.names.count)
+        let source = input.poses[tick + 1].world(input.parents).t
+        let target = db.clip.poses[tick + 1].world(db.clip.parents).t
+        for (joint, name) in input.names.enumerated() {
+            let reference = try #require(sample[name])
+            peak = max(peak, simd_distance(reference, source[joint]))
+            transferred = max(transferred, simd_distance(reference, target[joint]))
+        }
+    }
+    print("Blender walk maximum world error in metres: import \(peak), transfer \(transferred)")
+    #expect(peak < 0.00002)
+    #expect(transferred < 0.00002)
+    #expect(simd_distance(input.poses[1].t[0], input.poses[121].t[0]) > 2)
+}
+
+@Test func blenderScaleChecksAndWrapperSelection() throws {
+    let data = try Data(contentsOf: blenderRoot.appendingPathComponent("Examples/Blender/Walk.glb"))
+    let size = data.withUnsafeBytes { Int(UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: 12, as: UInt32.self))) }
+    let json = try #require(JSONSerialization.jsonObject(with: data[20..<20+size]) as? [String: Any])
+    let payload = Data(data[(28+size)...])
+    func scene(nodes: [[String: Any]], bytes: Data) throws -> GLTF {
+        var result = json
+        result["nodes"] = nodes
+        result["buffers"] = [["uri": "data:application/octet-stream;base64," + bytes.base64EncodedString(),
+                               "byteLength": bytes.count]]
+        return try GLTF(JSONSerialization.data(withJSONObject: result))
+    }
+    let original = try #require(json["nodes"] as? [[String: Any]])
+    let wrapper = try #require(original.firstIndex { ($0["name"] as? String) == "Armature" })
+    var translated = original
+    translated[wrapper]["translation"] = [1, 0, 0]
+    let preserved = try scene(nodes: translated, bytes: payload).skeleton()
+    #expect(preserved.names.first == "Armature" && preserved.rest.t[0] == V3(1, 0, 0))
+    var scaled = original
+    scaled[wrapper]["scale"] = [1, 1.001, 1]
+    let stretched = try scene(nodes: scaled, bytes: payload)
+    #expect(throws: StudioError.self) { try stretched.skeleton() }
+    // Modify one scale sample in the export. The reader must inspect every component.
+    let source = try GLTF(data)
+    let anim = try #require(source.animation)
+    let index = try #require(anim.channels.first { $0.target.path == "scale" }?.sampler)
+    let accessors = try #require(json["accessors"] as? [[String: Any]])
+    let accessor = accessors[anim.samplers[index].output]
+    let views = try #require(json["bufferViews"] as? [[String: Any]])
+    let view = views[try #require(accessor["bufferView"] as? Int)]
+    let offset = (view["byteOffset"] as? Int ?? 0) + (accessor["byteOffset"] as? Int ?? 0)
+    var keys = payload
+    try #require(offset + 12 <= keys.count)
+    withUnsafeBytes(of: Float(0.99).bitPattern.littleEndian) {
+        keys.replaceSubrange((offset+8)..<(offset+12), with: $0)
+    }
+    let animated = try scene(nodes: original, bytes: keys)
+    #expect(throws: StudioError.self) { try Clip.gltf(animated) }
+}
+
 @Test func gltfRestRotationsFillBothRigs() throws {
     let (input,_) = try referenceStride(spine:5,legs:1,arms:1,fingers:true)
     let (expected,_) = try referenceStride(spine:3,legs:1.2,arms:0.8,fingers:false)

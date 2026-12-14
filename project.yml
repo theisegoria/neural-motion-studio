@@ -11,6 +11,7 @@ fileGroups:
   - docs
   - Examples
   - Tests/Runtime
+  - Tests/Blender
   - script
   - Package.swift
   - project.yml

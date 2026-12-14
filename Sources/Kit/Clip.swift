@@ -301,6 +301,7 @@ extension Clip {
         let ids = skeleton.ids, rest = skeleton.rest
         let slots = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
         var tracks: [(Int, Bool, Bool, [Float],[Float])] = []
+        var properties = Set<String>()
         var duration: Float = 0
         var total = 0
         for channel in animation.channels {
@@ -308,7 +309,14 @@ extension Clip {
             let sampler = animation.samplers[channel.sampler]
             if channel.target.path == "weights" { continue }
             let rotation = channel.target.path == "rotation"
-            guard rotation || channel.target.path == "translation", ["LINEAR","STEP"].contains(sampler.interpolation ?? "LINEAR") else { throw StudioError("Use linear or step translation and rotation curves.") }
+            let scale = channel.target.path == "scale"
+            guard rotation || channel.target.path == "translation" || scale,
+                  ["LINEAR","STEP"].contains(sampler.interpolation ?? "LINEAR") else {
+                throw StudioError("Use linear or step translation and rotation curves.")
+            }
+            guard properties.insert("\(id).\(channel.target.path)").inserted else {
+                throw StudioError("A glTF node has more than one curve for the same property.")
+            }
             let times = try g.read(sampler.input, "SCALAR")
             let values = try g.read(sampler.output, rotation ? "VEC4" : "VEC3")
             total += values.count
@@ -316,10 +324,16 @@ extension Clip {
                   values.count == times.count * (rotation ? 4 : 3), total < 16_000_000,
                   values.allSatisfy({abs($0) < 100_000}) else { throw StudioError("Invalid glTF curve data.") }
             duration = max(duration, times.last!)
+            if scale {
+                guard GLTF.isUnitScale(values) else {
+                    throw StudioError("Bake animated scale before importing \(skeleton.names[j]).")
+                }
+                continue
+            }
             tracks.append((j,rotation,sampler.interpolation == "STEP",times,values))
         }
         let count = Int((duration*60).rounded()) + 1
-        guard count >= 2, count * ids.count < 2_000_000, tracks.count <= ids.count * 2 else { throw StudioError("Invalid or oversized animation.") }
+        guard count >= 2, !tracks.isEmpty, count * ids.count < 2_000_000, tracks.count <= ids.count * 2 else { throw StudioError("Invalid or oversized animation.") }
         var poses = Array(repeating: rest, count: count)
         for (j, rotation, step, times, values) in tracks {
             var a = 0

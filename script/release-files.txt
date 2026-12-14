@@ -1,4 +1,5 @@
 CONTRIBUTING.md
+Examples/Blender/Walk.glb
 Examples/History.nmotionproject
 Examples/LongLegs.json
 Examples/Recovery.nmotionproject

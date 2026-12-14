@@ -292,6 +292,7 @@
 		47D048230ED7FA3C7159A13C /* NOTICE */ = {isa = PBXFileReference; path = NOTICE; sourceTree = "<group>"; };
 		4A6F7001EE18BFF1F5E7F31E /* MotionTake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionTake.swift; sourceTree = "<group>"; };
 		4D8ADF76B132C3FBE78F67EA /* WorkspaceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceEngine.swift; sourceTree = "<group>"; };
+		4E9D57BBEDA6E36C64B8A3E1 /* author_walk.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = author_walk.py; sourceTree = "<group>"; };
 		528B929DDDAF82BC19D47BE2 /* StageFrame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StageFrame.swift; sourceTree = "<group>"; };
 		53603CF3E91E0E636FD353D7 /* libNeuralMotionStudioCompanionFormat.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libNeuralMotionStudioCompanionFormat.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		5568B5AC927C1E676FDBC14E /* HANDOFF.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = HANDOFF.md; sourceTree = "<group>"; };
@@ -347,6 +348,7 @@
 		A256E159F58725317B9F0C57 /* neural-motion */ = {isa = PBXFileReference; includeInIndex = 0; path = "neural-motion"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A2D3FEF2F62E74532AA402A0 /* build_and_run.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = build_and_run.sh; sourceTree = "<group>"; };
 		A314680642585678D5C2EC09 /* Release.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Release.md; sourceTree = "<group>"; };
+		A536A1FD2EF9A43B49C98480 /* WalkReference.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = WalkReference.json; sourceTree = "<group>"; };
 		A64525527969CD5D5C766E7F /* THIRD_PARTY_NOTICES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = THIRD_PARTY_NOTICES.md; sourceTree = "<group>"; };
 		A8B2778768056B9492B757EC /* ThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeTests.swift; sourceTree = "<group>"; };
 		A8D130321F0221A324AE6D85 /* Controls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Controls.swift; sourceTree = "<group>"; };
@@ -395,6 +397,7 @@
 		F862D2F8324955D8F0693CD2 /* StudioDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioDocument.swift; sourceTree = "<group>"; };
 		F908622C11A526FE4A1B5A14 /* CompanionLinkUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionLinkUI.swift; sourceTree = "<group>"; };
 		F9413ABE17BF4B51AA142937 /* BenchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BenchTests.swift; sourceTree = "<group>"; };
+		F971EC8C34F8C61B86A1DD9C /* Walk.glb */ = {isa = PBXFileReference; path = Walk.glb; sourceTree = "<group>"; };
 		F9A085ACDFFD88859369CA44 /* Sample.nmotionproject */ = {isa = PBXFileReference; path = Sample.nmotionproject; sourceTree = "<group>"; };
 		FABA137AAB2EF81E771EEE50 /* test_release_inputs.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = test_release_inputs.sh; sourceTree = "<group>"; };
 		FEB4CAC59AFAE19BD114E78C /* CaptureQualityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureQualityView.swift; sourceTree = "<group>"; };
@@ -653,6 +656,7 @@
 		8525F6CD5671373065B41D79 /* Tests */ = {
 			isa = PBXGroup;
 			children = (
+				A2545E3F99545BED81A7E49B /* Blender */,
 				01A55D54F8BFD0331DE37AF1 /* CompanionFormatTests */,
 				53908861F74858C4A5AEF4C5 /* CompanionLinkTests */,
 				57F791BA078C6D7D34517D9E /* KitTests */,
@@ -714,6 +718,23 @@
 			);
 			sourceTree = "<group>";
 		};
+		A2545E3F99545BED81A7E49B /* Blender */ = {
+			isa = PBXGroup;
+			children = (
+				4E9D57BBEDA6E36C64B8A3E1 /* author_walk.py */,
+				A536A1FD2EF9A43B49C98480 /* WalkReference.json */,
+			);
+			path = Blender;
+			sourceTree = "<group>";
+		};
+		B84E203879E29C2705CF26D9 /* Blender */ = {
+			isa = PBXGroup;
+			children = (
+				F971EC8C34F8C61B86A1DD9C /* Walk.glb */,
+			);
+			path = Blender;
+			sourceTree = "<group>";
+		};
 		E2C30075722912714E9329C2 /* App */ = {
 			isa = PBXGroup;
 			children = (
@@ -748,6 +769,7 @@
 				15262B9CF5AED938C584165C /* recovery.c */,
 				2735CA2F12F37C103EEB7CC2 /* Recovery.nmotionproject */,
 				F9A085ACDFFD88859369CA44 /* Sample.nmotionproject */,
+				B84E203879E29C2705CF26D9 /* Blender */,
 			);
 			path = Examples;
 			sourceTree = "<group>";

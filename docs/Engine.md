@@ -4,7 +4,7 @@ The generated Switchback scene has a 19-joint rig and 360 frames of changing str
 
 ## Inputs
 
-Import up to 64 BVH, embedded glTF 2.0 or GLB clips together. All clips must share joint names, parent order and units. The project embeds its source. BVH defaults to centimetres and supports channel-ordered Euler rotations, positions and end sites. Set the scale to 1 for metre units. The glTF reader selects the first animation, handles STEP and LINEAR translation and rotation, and includes rig ancestors. Bake scale into joint offsets before export. Multiple disconnected skeletons, sparse accessors, network buffers and cubic curves are unsupported. Keep each clip below 72,000 frames and two million joint samples. The first joint defines the root and positive Z faces forward.
+Import up to 64 BVH, embedded glTF 2.0 or GLB clips together. All clips must share joint names, parent order and units. The project embeds its source. BVH defaults to centimetres and supports channel-ordered Euler rotations, positions and end sites. Set the scale to 1 for metre units. The glTF reader selects the first animation, handles STEP and LINEAR translation and rotation, and includes rig ancestors except for static identity wrappers above a single skinned root. Bake scale into joint offsets before export. Multiple disconnected skeletons, sparse accessors, network buffers and cubic curves are unsupported. Keep each clip below 72,000 frames and two million joint samples. The first joint defines the root and positive Z faces forward.
 
 The importer recognizes foot, ankle and toe names. For unusual naming it uses the two lowest non-root joints. Foot clearance and vertical speed determine initial contact flags.
 
@@ -194,7 +194,24 @@ Both fields can be read from glTF rest poses, so nothing is typed.
 - The root joint must rest at identity. A rotated root, for example an armature node turned to change the up axis, is rejected with the joint's name for either rig. Apply that rotation in the authoring tool, or state the rotations in the rig JSON.
 - All clips of a project must share one rest pose. A clip that rests differently from the first is named in the error.
 - Mirroring keeps its rule. Asymmetric rest frames are rejected when the motion is prepared, with the message to turn Mirror off or bake the source axes.
-- Node scale and matrix transforms are rejected, as in clip import. Joint names of a target must be unique.
+- Node scale and scale keys must be within 0.000005 of unity on every axis. The importer checks all LINEAR and STEP scale samples before ignoring numerical noise from TRS decomposition. Bake deliberate stretch into a supported rig. Joint matrices remain unsupported and target joint names must be unique.
+
+### Blender walk
+
+[Walk.glb](../Examples/Blender/Walk.glb) is an original 17-bone exercise exported from Blender 5.2.1. It contains a skinned mesh, mirrored limb rolls, an animated pelvis and an unanimated armature object. The import strips the outer node only when it is an identity transform with one relevant child, no animation, no mesh and no skin of its own. A translated or animated parent is retained. Check any manual foot indices when reopening a clip whose outer armature has been removed. Derived cache revision 2 invalidates earlier results.
+
+The animation keys start at 1/60 s and end at 121/60 s. Motion holds the first pose at tick zero for 122 samples in total. The fixture test compares 17 joint centres at 11 times with the positions Blender evaluated before export. The largest error measured was 0.00104 mm or less through both import and transfer onto the same rig without plant locking. This measures transform fidelity on an authored rig. It does not establish the quality of recorded locomotion.
+
+```sh
+swift build --product neural-motion
+cli="$(swift build --show-bin-path)/neural-motion"
+walk="$(mktemp -d)"
+"$cli" import Examples/Blender/Walk.glb --out "$walk/Input.nmotionproject"
+"$cli" retarget "$walk/Input.nmotionproject" Examples/Blender/Walk.glb --out "$walk/Transfer.nmotionproject" --no-plants
+"$cli" export "$walk/Transfer.nmotionproject" --out "$walk/Walk.nmotion"
+```
+
+To regenerate independent test data, run a new headless Blender process with `--background --factory-startup --python-exit-code 1 --python Tests/Blender/author_walk.py -- /path/to/a/new/folder`. It creates Walk.glb and WalkReference.json. The native tests read the committed files and need no Blender installation.
 
 ### Retargeting checks
 
@@ -233,7 +250,7 @@ The [glTF rig tests](../Tests/KitTests/GLTFRigTests.swift) write binary glTF fil
 | Both rigs, plants on: every joint | 7.75e−7 m |
 | Mirror with symmetric rest frames | 7.75e−7 m |
 
-The tests use the bounds of the reference-axis tests: 1e−5 m without constraints, 2e−5 m at planted feet and 1e−3 m at interior joints with plants. They also check that a version 1 rig and a rig with stated `sourceRotations` keep their bytes, that a rotated root on either rig, clips with different rest poses and asymmetric frames under Mirror fail with the messages above, and the `rig` and `retarget` commands on skeleton files. The fixtures are procedural and written by this tool's own glTF writer. Files from authoring tools, recorded motion with other bind orientations and complex branching need separate validation.
+The tests use the bounds of the reference-axis tests: 1e−5 m without constraints, 2e−5 m at planted feet and 1e−3 m at interior joints with plants. They also check that a version 1 rig and a rig with stated `sourceRotations` keep their bytes, that a rotated root on either rig, clips with different rest poses and asymmetric frames under Mirror fail with the messages above, and the `rig` and `retarget` commands on skeleton files. Those analytic fixtures use the studio's own glTF writer. The separate Blender walk above covers one external exporter. Recorded motion with other bind orientations and complex branching still need validation.
 
 ## Derived store
 
