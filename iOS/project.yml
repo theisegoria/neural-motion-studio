@@ -1,0 +1,80 @@
+name: MotionCapture
+options:
+  deploymentTarget:
+    iOS: "27.0"
+  xcodeVersion: "27.2"
+  createIntermediateGroups: true
+  developmentLanguage: en
+packages:
+  Studio:
+    path: ..
+fileGroups:
+  - docs
+  - project.yml
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "27.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGNING_ALLOWED: NO
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+targets:
+  MotionCapture:
+    type: application
+    platform: iOS
+    productName: "Motion Capture"
+    sources:
+      - path: App
+        excludes: ["Info.plist"]
+      - path: Fixtures/walk.motioncapture
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: Studio
+        product: CompanionFormat
+      - package: Studio
+        product: CompanionLink
+      - package: Studio
+        product: MotionCaptureCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neuralmotionstudio.capture
+        PRODUCT_NAME: "Motion Capture"
+        PRODUCT_MODULE_NAME: MotionCapture
+        INFOPLIST_FILE: App/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+    scheme:
+      testTargets: [MotionCaptureTests, MotionCaptureUITests]
+      gatherCoverageData: false
+  MotionCaptureTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: MotionCapture
+      - package: Studio
+        product: CompanionFormat
+      - package: Studio
+        product: CompanionLink
+      - package: Studio
+        product: MotionCaptureCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neuralmotionstudio.capture.tests
+        GENERATE_INFOPLIST_FILE: YES
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Motion Capture.app/Motion Capture"
+  MotionCaptureUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: MotionCapture
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neuralmotionstudio.capture.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: MotionCapture

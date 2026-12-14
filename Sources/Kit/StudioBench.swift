@@ -308,24 +308,31 @@ public enum StudioBench {
             return "\(result.count) records, \(result.regressions) regressions · \(output.path)"
         }
         let destination = output ?? URL(fileURLWithPath:".bench/history.jsonl")
+        let count = try append(gate:gate,item:"0.2-S2",to:destination) { try measure(gate) }
+        return "\(count) records · \(destination.path)"
+    }
+
+    /// Appends one run to a history file. The machine, revision and date are read before measuring.
+    static func append(gate: String, item: String, to destination: URL,
+                       _ measure: () throws -> ([BenchMetric],Int)) throws -> Int {
         let (machine,revision,dirty) = try metadata()
         let runID = UUID()
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime,.withFractionalSeconds]
         let date = formatter.string(from:Date())
-        let (measurements,seed) = try measure(gate)
+        let (measurements,seed) = try measure()
         var data = Data()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys,.withoutEscapingSlashes]
-        for item in measurements {
+        for metric in measurements {
             let record = Record(runID:runID,format:"studio.bench",schemaVersion:1,tool:Studio.cli,toolVersion:"0.1.0",
-                gitCommit:revision,dirty:dirty,date:date,machine:machine,gate:gate,metric:item.name,value:item.value,
-                unit:item.unit,better:item.better,item:"0.2-S2",threshold:item.threshold,seed:seed,hash:item.hash)
+                gitCommit:revision,dirty:dirty,date:date,machine:machine,gate:gate,metric:metric.name,value:metric.value,
+                unit:metric.unit,better:metric.better,item:item,threshold:metric.threshold,seed:seed,hash:metric.hash)
             try record.validate()
             data.append(try encoder.encode(record))
             data.append(10)
         }
         try save(data,to:destination)
-        return "\(measurements.count) records · \(destination.path)"
+        return measurements.count
     }
 }

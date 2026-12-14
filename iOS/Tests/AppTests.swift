@@ -1,0 +1,156 @@
+import ARKit
+import CompanionFormat
+import CompanionLink
+import Foundation
+import MotionCaptureCore
+import Testing
+import Vision
+@testable import MotionCapture
+
+private func scratch() -> URL {
+    FileManager.default.temporaryDirectory.appendingPathComponent("motion-capture-tests-\(UUID().uuidString)", isDirectory: true)
+}
+
+private func defaults() throws -> UserDefaults {
+    let name = "motion-capture-tests-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defaults.removePersistentDomain(forName: name)
+    return defaults
+}
+
+@MainActor private func wait(_ seconds: Double = 10, until condition: () -> Bool) async -> Bool {
+    let end = ContinuousClock.now + .seconds(seconds)
+    while ContinuousClock.now < end {
+        if condition() { return true }
+        try? await Task.sleep(for: .milliseconds(20))
+    }
+    return condition()
+}
+
+@Test func jointNamesMatchTheSDK() {
+    // The rig's chains and the whole-body check use these names. The SDK's constants agree.
+    #expect(ARSkeleton.JointName.root.rawValue == "root")
+    #expect(ARSkeleton.JointName.head.rawValue == "head_joint")
+    #expect(ARSkeleton.JointName.leftHand.rawValue == "left_hand_joint" && ARSkeleton.JointName.rightHand.rawValue == "right_hand_joint")
+    #expect(ARSkeleton.JointName.leftFoot.rawValue == "left_foot_joint" && ARSkeleton.JointName.rightFoot.rawValue == "right_foot_joint")
+    #expect(ARSkeleton.JointName.leftShoulder.rawValue == "left_shoulder_1_joint" && ARSkeleton.JointName.rightShoulder.rawValue == "right_shoulder_1_joint")
+    let named = Set(BodyExtent.names(.arkit))
+    #expect(named.isSuperset(of: [ARSkeleton.JointName.head, .leftHand, .rightHand, .leftFoot, .rightFoot].map(\.rawValue)))
+    #expect(ARKitBody.chains["leftShoulder"] == [ARSkeleton.JointName.leftShoulder.rawValue])
+    #expect(ARKitBody.chains["head"] == [ARSkeleton.JointName.head.rawValue])
+    #expect(VisionPoseSource.joints.count == VisionBody.names.count && Set(VisionPoseSource.joints.map(\.rawValue)).count == 17)
+    #expect(VisionPoseSource.joints[0] == .root && VisionPoseSource.joints[11] == .leftHip && VisionBody.names[11] == "leftHip")
+}
+
+@Test func skeletonDefinitionIsReadWhereARKitHasOne() throws {
+    #if targetEnvironment(simulator)
+    // The simulator's ARKit has no body skeleton, so the app replays the fixture there.
+    #expect(ARKitBodySource.definition() == nil && !ARKitBodySource.supported)
+    #expect(LaunchOptions(arguments: []).replay)
+    #else
+    guard ARKitBodySource.supported else { return }
+    let skeleton = try #require(ARKitBodySource.definition())
+    #expect(skeleton.names.count == 91 && skeleton.names.contains(ARKitBody.root))
+    for joints in ARKitBody.chains.values { #expect(joints.allSatisfy(skeleton.names.contains)) }
+    #endif
+}
+
+@Test func visionPointsLandInAFilledView() {
+    // A 3:4 image fills a 9:19.5 view by height, so the sides are cut off.
+    let narrow = VisionPoseSource.viewPoint(SIMD2(0.5, 0.25), imageAspect: 0.75, viewAspect: 0.4615)
+    #expect(abs(narrow.x - 0.5) < 1e-6 && abs(narrow.y - 0.75) < 1e-6)
+    let edge = VisionPoseSource.viewPoint(SIMD2(0, 1), imageAspect: 0.75, viewAspect: 0.375)
+    #expect(abs(edge.x + 0.5) < 1e-6 && abs(edge.y) < 1e-6)
+    let wide = VisionPoseSource.viewPoint(SIMD2(1, 0), imageAspect: 0.5, viewAspect: 1)
+    #expect(abs(wide.x - 1) < 1e-6 && abs(wide.y - 1.5) < 1e-6)
+    // The portrait camera's right is the sensor's up.
+    let right = VisionPoseSource.portraitCamera * SIMD4<Float>(1, 0, 0, 0)
+    #expect(abs(right.y - 1) < 1e-6 && abs(right.x) < 1e-6)
+}
+
+@Test func settingsAndLaunchOptions() throws {
+    let store = try defaults()
+    #expect(CaptureSettings.load(store) == CaptureSettings())
+    #expect(!CaptureSettings().referenceVideo && CaptureSettings().frameRate == 60 && !CaptureSettings().filterEnabled)
+    var settings = CaptureSettings()
+    settings.referenceVideo = true
+    settings.frameRate = 30
+    settings.filterEnabled = true
+    settings.filterMinCutoff = 2
+    settings.forceVision = true
+    settings.performer = "walk 1"
+    settings.save(store)
+    #expect(CaptureSettings.load(store) == settings && settings.filter == FilterSettings(enabled: true, minCutoff: 2))
+    store.set(45.0, forKey: "capture.frameRate")
+    #expect(CaptureSettings.load(store).frameRate == 60)
+
+    let options = LaunchOptions(arguments: ["app", "-replay-empty", "-countdown", "0", "-reset"])
+    #expect(options.replay && options.replayEmpty && options.reset && options.countdown == 0)
+    #expect(LaunchOptions(arguments: ["app", "-countdown", "99"]).countdown == 3)
+}
+
+@MainActor @Test func aReplayedTakeIsRecordedReviewedAndDeleted() async throws {
+    let folder = scratch()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let model = AppModel(options: LaunchOptions(arguments: ["-replay", "-countdown", "0"]), defaults: try defaults(), folder: folder)
+    model.settings.performer = "Replay, walk 1"
+    let capture = model.capture
+    capture.start()
+    #expect(await wait { capture.status.wholeBody })
+    #expect(capture.replaying && capture.sourceName == "ARKit body tracking · Replay" && capture.bodyNote == "Whole body in view")
+    #expect(capture.status.message == nil && !capture.status.switched && capture.failure == nil)
+    capture.toggle()
+    #expect(await wait { capture.phase == .recording })
+    #expect(await wait { capture.status.frames >= 20 })
+    capture.mark()
+    #expect(await wait { capture.status.markers == 1 && capture.status.frames >= 60 })
+    capture.toggle()
+    #expect(await wait { capture.saved != nil && capture.phase == .idle })
+    let entry = try #require(capture.saved)
+    #expect(model.entries.map(\.id) == [entry.id] && model.storageBytes == entry.bytes)
+    #expect(entry.manifest.studio.source == "arkit" && entry.manifest.studio.frameCount >= 55 && entry.manifest.studio.markers?.count == 1)
+    #expect(entry.manifest.studio.performer == "Replay, walk 1" && entry.manifest.device.capabilities.contains("replay"))
+    #expect(entry.manifest.app.name == "Motion Capture" && !entry.hasVideo)
+    _ = try CaptureBundle.open(entry.url)
+    #if !targetEnvironment(simulator)
+    let protection = try entry.url.appendingPathComponent("raw.bin").resourceValues(forKeys: [.fileProtectionKey]).fileProtection
+    #expect(protection == .complete)
+    #endif
+    capture.stop()
+    model.deleteAll()
+    #expect(model.entries.isEmpty && model.storageBytes == 0)
+}
+
+@MainActor @Test func emptyBodyAnchorsSwitchTheAppToCameraPose() async throws {
+    let folder = scratch()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let model = AppModel(options: LaunchOptions(arguments: ["-replay-empty", "-countdown", "0"]), defaults: try defaults(), folder: folder)
+    let capture = model.capture
+    capture.start()
+    #expect(await wait { capture.status.switched && capture.status.wholeBody })
+    #expect(capture.status.message == "Body tracking returns no joints on this iOS build; switching to camera pose")
+    #expect(capture.sourceName == "Camera pose (Vision) · Replay" && capture.status.overlay.count == 17)
+    capture.toggle()
+    #expect(await wait { capture.status.frames >= 30 })
+    capture.toggle()
+    #expect(await wait { capture.saved != nil })
+    let entry = try #require(capture.saved)
+    #expect(entry.manifest.studio.source == "vision" && entry.manifest.studio.twist == "unknown")
+    #expect(entry.manifest.file(role: "rig")?.path == "vision-rig.json")
+    capture.stop()
+}
+
+@MainActor @Test func pairingCodesAreCheckedBeforeAMacIsTrusted() throws {
+    let link = LinkModel(store: MemorySecretStore())
+    #expect(link.macs.isEmpty && !link.canSend)
+    #expect(!link.accept(scanned: "not a code") && link.failure != nil && link.macs.isEmpty)
+    let code = PairingCode(leafSHA256: String(repeating: "ab", count: 32), token: CompanionLink.randomToken(),
+                           expires: Date().addingTimeInterval(200), instance: UUID().uuidString, name: "Test Mac", studio: "neural-motion")
+    let text = String(decoding: try code.encoded(), as: UTF8.self)
+    #expect(link.accept(scanned: "  \(text)\n") && link.canSend && link.macs.map(\.name) == ["Test Mac"] && link.failure == nil)
+    let old = PairingCode(leafSHA256: String(repeating: "cd", count: 32), token: CompanionLink.randomToken(), expires: Date().addingTimeInterval(-5))
+    #expect(!link.accept(scanned: String(decoding: try old.encoded(), as: UTF8.self)) && link.macs.count == 1)
+    link.stopBrowsing()
+    link.revoke(link.macs[0])
+    #expect(link.macs.isEmpty && !link.canSend)
+}

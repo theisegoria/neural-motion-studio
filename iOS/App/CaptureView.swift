@@ -1,0 +1,126 @@
+import MotionCaptureCore
+import SwiftUI
+
+struct CaptureView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        let capture = model.capture
+        NavigationStack {
+            ZStack {
+                Color.black.ignoresSafeArea()
+                GeometryReader { geometry in
+                    ZStack {
+                        if !capture.replaying { CameraPreview(feed: capture.feed) }
+                        SkeletonOverlay(points: capture.status.overlay, parents: capture.status.parents)
+                    }
+                    .onAppear { capture.setViewport(geometry.size) }
+                    .onChange(of: geometry.size) { _, size in capture.setViewport(size) }
+                }
+                .ignoresSafeArea(edges: .top)
+                VStack(spacing: 8) {
+                    header(capture)
+                    Spacer()
+                    if case .countdown(let seconds) = capture.phase {
+                        Text("\(seconds)")
+                            .font(.system(size: 120, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .accessibilityIdentifier("countdown")
+                    }
+                    Spacer()
+                    controls(capture)
+                }
+                .padding()
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(item: Binding(get: { capture.saved }, set: { capture.saved = $0 })) { entry in
+                ReviewView(entry: entry)
+            }
+        }
+        .onAppear { if model.firstRunDone { capture.start() } }
+        .onDisappear { capture.stop() }
+        .onChange(of: model.firstRunDone) { _, done in if done { capture.start() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { if model.firstRunDone { capture.start() } } else { capture.stop() }
+        }
+        .onChange(of: model.settings.forceVision) { _, _ in
+            capture.stop()
+            capture.start()
+        }
+    }
+
+    private func header(_ capture: CaptureController) -> some View {
+        VStack(spacing: 6) {
+            HStack {
+                Label(capture.sourceName, systemImage: "dot.radiowaves.left.and.right")
+                    .accessibilityIdentifier("source-name")
+                Spacer()
+                Label(capture.bodyNote, systemImage: capture.status.wholeBody ? "checkmark.circle.fill" : "exclamationmark.circle")
+                    .foregroundStyle(capture.status.wholeBody ? .green : .yellow)
+                    .accessibilityIdentifier("body-note")
+            }
+            .font(.footnote.weight(.medium))
+            if let message = capture.status.message {
+                Text(message)
+                    .font(.footnote)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("source-message")
+            }
+            if let failure = capture.failure {
+                Text(failure)
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("capture-failure")
+            }
+            if capture.status.full {
+                Text("The take reached its length limit. Stop to save it.").font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(10)
+        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func controls(_ capture: CaptureController) -> some View {
+        HStack {
+            Text(AppModel.length(capture.phase == .recording ? capture.status.seconds : 0))
+                .font(.title3.monospacedDigit())
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel("Take length")
+                .accessibilityValue(AppModel.length(capture.phase == .recording ? capture.status.seconds : 0))
+                .accessibilityIdentifier("take-length")
+            Button { capture.toggle() } label: {
+                ZStack {
+                    Circle().stroke(.white, lineWidth: 4).frame(width: 76, height: 76)
+                    if capture.phase == .idle {
+                        Circle().fill(.red).frame(width: 62, height: 62)
+                    } else if capture.phase == .saving {
+                        ProgressView().tint(.white)
+                    } else {
+                        RoundedRectangle(cornerRadius: 6).fill(.red).frame(width: 32, height: 32)
+                    }
+                }
+            }
+            .disabled(capture.phase == .saving)
+            .accessibilityLabel(capture.phase == .idle ? "Record" : capture.phase == .recording ? "Stop" : "Cancel")
+            .accessibilityIdentifier("record")
+            Button { capture.mark() } label: {
+                Label("Clap \(capture.status.markers)", systemImage: "hands.clap")
+                    .font(.subheadline.weight(.medium))
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(.white.opacity(0.2), in: Capsule())
+                    .foregroundStyle(.white)
+            }
+            .disabled(capture.phase != .recording)
+            .opacity(capture.phase == .recording ? 1 : 0.4)
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel("Clap marker")
+            .accessibilityValue("\(capture.status.markers)")
+            .accessibilityIdentifier("marker")
+        }
+        .padding(.bottom, 8)
+    }
+}

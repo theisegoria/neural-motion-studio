@@ -47,6 +47,9 @@ targets:
         buildPhase: resources
     dependencies:
       - target: NeuralMotionStudioKit
+      - target: NeuralMotionStudioCompanionFormat
+      - target: NeuralMotionStudioCompanionLink
+      - target: NeuralMotionStudioCaptureCore
       - target: NeuralMotionStudioCLI
         embed: true
         codeSign: true
@@ -61,7 +64,7 @@ targets:
         PRODUCT_NAME: "Neural Motion Studio"
         INFOPLIST_FILE: App/Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        OTHER_SWIFT_FLAGS: "$(inherited) -module-alias StudioKit=NeuralMotionStudioKit"
+        OTHER_SWIFT_FLAGS: "$(inherited) -module-alias StudioKit=NeuralMotionStudioKit -module-alias CompanionFormat=NeuralMotionStudioCompanionFormat -module-alias CompanionLink=NeuralMotionStudioCompanionLink"
     scheme:
       testTargets: [NeuralMotionStudioTests]
       gatherCoverageData: false
@@ -70,10 +73,56 @@ targets:
     platform: macOS
     sources:
       - path: Sources/Kit
+    dependencies:
+      - target: NeuralMotionStudioCompanionFormat
+        link: false
     settings:
       base:
         SKIP_INSTALL: YES
         PRODUCT_MODULE_NAME: NeuralMotionStudioKit
+        OTHER_SWIFT_FLAGS: "$(inherited) -module-alias CompanionFormat=NeuralMotionStudioCompanionFormat"
+        DEFINES_MODULE: YES
+        SWIFT_INSTALL_OBJC_HEADER: NO
+  NeuralMotionStudioCompanionFormat:
+    type: library.static
+    platform: macOS
+    sources:
+      - path: Sources/CompanionFormat
+    settings:
+      base:
+        SKIP_INSTALL: YES
+        PRODUCT_NAME: NeuralMotionStudioCompanionFormat
+        PRODUCT_MODULE_NAME: NeuralMotionStudioCompanionFormat
+        DEFINES_MODULE: YES
+        SWIFT_INSTALL_OBJC_HEADER: NO
+  NeuralMotionStudioCompanionLink:
+    type: library.static
+    platform: macOS
+    sources:
+      - path: Sources/CompanionLink
+    settings:
+      base:
+        SKIP_INSTALL: YES
+        PRODUCT_NAME: NeuralMotionStudioCompanionLink
+        PRODUCT_MODULE_NAME: NeuralMotionStudioCompanionLink
+        DEFINES_MODULE: YES
+        SWIFT_INSTALL_OBJC_HEADER: NO
+  NeuralMotionStudioCaptureCore:
+    type: library.static
+    platform: macOS
+    sources:
+      - path: Sources/MotionCaptureCore
+    dependencies:
+      - target: NeuralMotionStudioCompanionFormat
+        link: false
+      - target: NeuralMotionStudioCompanionLink
+        link: false
+    settings:
+      base:
+        SKIP_INSTALL: YES
+        PRODUCT_NAME: MotionCaptureCore
+        PRODUCT_MODULE_NAME: MotionCaptureCore
+        OTHER_SWIFT_FLAGS: "$(inherited) -module-alias CompanionFormat=NeuralMotionStudioCompanionFormat -module-alias CompanionLink=NeuralMotionStudioCompanionLink"
         DEFINES_MODULE: YES
         SWIFT_INSTALL_OBJC_HEADER: NO
   NeuralMotionStudioCLI:
@@ -83,6 +132,7 @@ targets:
     sources: [Sources/CLI]
     dependencies:
       - target: NeuralMotionStudioKit
+      - target: NeuralMotionStudioCompanionFormat
     settings:
       base:
         PRODUCT_NAME: "neural-motion"
@@ -90,7 +140,7 @@ targets:
         SKIP_INSTALL: YES
         GENERATE_INFOPLIST_FILE: YES
         CREATE_INFOPLIST_SECTION_IN_BINARY: YES
-        OTHER_SWIFT_FLAGS: "$(inherited) -module-alias StudioKit=NeuralMotionStudioKit"
+        OTHER_SWIFT_FLAGS: "$(inherited) -module-alias StudioKit=NeuralMotionStudioKit -module-alias CompanionFormat=NeuralMotionStudioCompanionFormat -module-alias CompanionLink=NeuralMotionStudioCompanionLink"
     scheme:
       commandLineArguments:
         '--help': true
@@ -99,15 +149,18 @@ targets:
   NeuralMotionStudioTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [Tests/KitTests]
+    sources: [Tests/KitTests, Tests/CompanionFormatTests, Tests/CompanionLinkTests, Tests/MotionCaptureCoreTests]
     dependencies:
       - target: NeuralMotionStudioKit
+      - target: NeuralMotionStudioCompanionFormat
+      - target: NeuralMotionStudioCompanionLink
+      - target: NeuralMotionStudioCaptureCore
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neuralmotionstudio.tests
         GENERATE_INFOPLIST_FILE: YES
         SKIP_INSTALL: YES
-        OTHER_SWIFT_FLAGS: "$(inherited) -module-alias StudioKit=NeuralMotionStudioKit"
+        OTHER_SWIFT_FLAGS: "$(inherited) -module-alias StudioKit=NeuralMotionStudioKit -module-alias CompanionFormat=NeuralMotionStudioCompanionFormat -module-alias CompanionLink=NeuralMotionStudioCompanionLink"
     scheme:
       testTargets: [NeuralMotionStudioTests]
       gatherCoverageData: true

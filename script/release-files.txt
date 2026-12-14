@@ -26,6 +26,7 @@ THIRD_PARTY_NOTICES.md
 docs/Benchmarks.md
 docs/Engine.md
 docs/HANDOFF.md
+docs/MOTION_CAPTURE.md
 docs/NMOTION_FORMAT.md
 docs/Release.md
 docs/Roadmap.md

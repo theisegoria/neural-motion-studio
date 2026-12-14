@@ -1,0 +1,102 @@
+# Motion capture bundles
+
+Motion Capture is the iPhone companion app in `iOS/`. It records a performer's body and writes each take as a
+`.motioncapture` bundle. The studio imports a bundle as a clip with the rig that came with it.
+
+This page describes bundle format version 1, the two commands that read it, and how a take reaches the Mac.
+
+## The bundle
+
+A bundle is a folder with the extension `.motioncapture` and the type `io.github.theisegoria.motioncapture`.
+
+| File | Role | Contents |
+|---|---|---|
+| `manifest.json` | | Lists every other file with its size and SHA-256 |
+| `take.bvh` | `motion` | The take as BVH, in centimetres, rotation order ZXY |
+| `arkit-rig.json` or `vision-rig.json` | `rig` | The same skeleton as a version 2 rig file, in metres |
+| `raw.bin` | `raw` | Every captured frame as it arrived, before resampling or filtering |
+| `skeleton.json` | `skeleton` | Names, parents and neutral pose of the joints in `raw.bin` |
+| `reference.mov` | `video` | Optional HEVC movie of the camera |
+
+A reader checks `formatVersion` first. If it is higher than the reader knows, the reader stops with a message that
+names both versions. It then checks the size and SHA-256 of every listed file. A bundle is at most 1 GiB.
+
+`manifest.json` holds `format`, `formatVersion`, `captureId` (a UUID), `createdAt` (RFC 3339, UTC), `app`, `device`
+(hardware model, system version and capabilities; nothing that names the owner), `clock`, `files`, optional `notes`,
+and a `studio` block:
+
+| Field | Meaning |
+|---|---|
+| `source` | `arkit` (body tracking, 91 joints with rotations) or `vision` (17 joint positions) |
+| `frameRate`, `frameCount`, `jointCount` | What `take.bvh` holds |
+| `estimatedScale` | The source's estimate of the performer's size against its default skeleton, if it gave one |
+| `filter` | One Euro settings, and whether the filter was applied to `take.bvh` |
+| `performer`, `action` | Free labels typed in the app |
+| `twist` | `unknown` for `vision`: positions do not say how a bone turns about its own axis |
+| `restAxes` | `world`: every joint's rest frame is aligned with the world axes |
+| `untrackedJoints` | `neutral` (kept at rest) or `dropped` (left out of the BVH and the rig) |
+| `untrackedFrames` | Frames without a tracked body. They hold the last tracked pose |
+| `markers` | BVH frames where the clap marker was pressed |
+| `rawRange` | First and last raw frame the BVH covers, after a trim |
+| `part` | The part number when a long take was split |
+
+### take.bvh and the rig
+
+The BVH root is the hips. The skeleton faces +Z with +Y up and the performer's left on +X. The whole take is turned
+about the vertical axis so that the hips face +Z on average over the first second. Rest offsets come from the neutral
+pose, and the neutral pose's joint rotations are folded into the motion, so the rig needs no rest rotations.
+
+Frames are resampled to a constant rate from the capture timestamps. The studio's importer keeps
+`round(duration × 60) + 1` frames. It accepts at most 72,000 frames and fewer than two million joint samples per file,
+so the app splits a longer take into parts. With ARKit's joints a part is about six minutes at 60 Hz.
+
+The rig file lists `chains` and the same `sourceChains`: legs and arms of three joints, spine, neck, head, one role
+per clavicle, and fingers when the source has them.
+
+### raw.bin
+
+Little-endian. `MCAP`, then UInt32 version 1, UInt32 frame count, UInt32 joint count J, and one byte for the source
+(0 ARKit, 1 Vision). Each frame is a Float64 timestamp in seconds, a UInt32 of flags (1 body tracked, 2 camera
+tracking normal, 4 clap marker, 8 height measured with depth), the body's world transform as sixteen Float32 values
+in column order, then for each joint its local transform in the same layout and one byte that is 1 when the joint was
+tracked. A Vision frame stores each joint's offset from its parent with no rotation.
+
+## Commands
+
+```
+neural-motion import-capture take.motioncapture [--project scene.nmotionproject]
+neural-motion capture-report take.motioncapture [--out history.jsonl]
+```
+
+`import-capture` verifies the bundle and transfers the clip onto its own rig as a check. With `--project` it also
+writes the project. A new project takes the clip as its input. An existing project gains the clip as a further clip,
+which needs the same joints. The bundle is copied to `captures/` beside the project, and the project's suite block
+gets a reference of kind `capture` with the SHA-256 of the bundle's `manifest.json`. A bundle that fails a check
+changes nothing.
+
+`capture-report` prints the share of frames with a tracked body, the longest gap, the number of foot contacts found
+by the studio's contact detector, and the variance of each bone's length in `raw.bin`. It appends the numbers to a
+bench history file under the gate `capture-quality`. Without `--out` that file is `.bench/history.jsonl`.
+
+In the Mac app, **File > Check Capture Quality…** reads a bundle without writing files. The window shows the proportion of tracked frames, the longest gap, foot contacts and the standard deviation of each bone length in millimetres. Each row needs at least two tracked samples. The window and CLI use the same inclusive raw trim as the BVH. For example, a 60 Hz recording trimmed to frames 30 through 90 contributes 61 raw frames, even if the BVH has 31 frames at 30 Hz.
+
+**File > Import Capture…** creates a new project and opens it. Choose an unused file name. Only the CLI can append to an existing project. Both paths check the raw clock, trim, skeleton, BVH time step and frame count before saving. The copied bundle still contains the complete original recording, including frames outside the trim and any reference movie. Review it before sharing.
+
+## End-to-end check
+
+From a source checkout, run `./script/check_capture.sh` to import the [synthetic walk](../iOS/docs/FIXTURES.md), verify the history link, and check for 120 tracked frames and five contacts. The check trains a conditioned model locally and reads both exports with the C99 and Swift runtimes. It also checks all three networks against Core ML on the CPU. The fixture's skeleton is a stand-in for a camera recording.
+
+## Getting a take to the Mac
+
+- **Share sheet.** The app shares the bundle folder. AirDrop it to the Mac and use **File > Import Capture…**.
+- **Local link.** Choose **File > Pair iPhone…** in the studio and scan the code with the app's Macs tab. The phone
+  then sends a take over TLS on the local network, and the Mac asks once before it accepts. A code allows one
+  transfer or one live preview and lasts five minutes. The transport is the shared `CompanionLink` module, pinned by
+  `script/companion-link-1.0.sha256`. Close the pairing window to stop listening. The next time it opens, unimported transfers appear under **Received**. **New Code** invalidates earlier unused codes.
+- **Live preview.** With the option on, the phone streams joint positions while it records and the pairing window
+  draws them. Events use the format `io.github.theisegoria.motioncapture.live`: a `skeleton` event with names and
+  parents, then `pose` events with three world coordinates per joint in metres.
+
+## What has not been checked on a device
+
+Seven unit tests and two screen tests passed using an iPhone 17 Pro simulator with iOS 27.0. The screens exercised a synthetic recording, marker, playback, filter, labels, library, rejection of a malformed pairing code, settings, deletion and the switch to Vision after empty ARKit frames. The local transfer tests use loopback. A physical iPhone, camera tracking, real Wi-Fi transfers, live preview and a recorded performer still need the checks in [Device checks](../iOS/docs/DEVICE_CHECKS.md).

@@ -74,6 +74,12 @@ Use **Send to Game** (⌥⌘L) to publish a snapshot into a local development ch
 
 To send an existing asset, substitute its path in `neural-motion link send Switchback.nmotion --channel preview --id sample`. Use the returned sequence number with `neural-motion link status --channel preview --seq 1`. Run `./script/check_link.sh` for an isolated sender and C99 receiver check. The inspection receiver deliberately rejects updates.
 
+## Capture on iPhone
+
+`iOS/` holds Motion Capture, an iPhone app that records a performer's body with ARKit body tracking, or with Vision's 3D pose where ARKit delivers no joints. Each take is a `.motioncapture` bundle with a BVH file and a matching rig. Bring a take in with **File > Import Capture…** or `neural-motion import-capture take.motioncapture --project Walk.nmotionproject`, and measure it with `neural-motion capture-report take.motioncapture`. **File > Pair iPhone…** receives takes over the local network. Use **File > Check Capture Quality…** to review a trim before importing. The [capture guide](docs/MOTION_CAPTURE.md) describes the bundle and both commands. Run `./script/check_capture.sh` to take the synthetic walk through training, export and playback checks.
+
+The app has been built and tested only in the simulator with a generated walk. The [device checks](iOS/docs/DEVICE_CHECKS.md) list what still needs an iPhone.
+
 ## Local benchmarks
 
 Run `neural-motion bench` to record a local measurement. The [benchmark guide](docs/Benchmarks.md) explains how to compare measurements, combine histories and interpret alerts.

@@ -1,0 +1,669 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1AD6A1027DB9A374A765C490 /* MotionCaptureCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5C5CD7F882FFE6B0D6003953 /* MotionCaptureCore */; };
+		2ADBEBCDB049244D14C9332D /* StickFigure.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A8FD0166D08BCA240E43BD2 /* StickFigure.swift */; };
+		4E955D761B5C95771C8E6919 /* MotionCaptureCore in Frameworks */ = {isa = PBXBuildFile; productRef = 12237ED5D7430F0916EBBD6F /* MotionCaptureCore */; };
+		4F2C3A8318B6F36DE1EFB116 /* MacsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5841BF02E6C31A82C132971 /* MacsView.swift */; };
+		5D3892C06FBF76B19D02CBB5 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69F104DFEC4A848D29A8B0D0 /* LibraryView.swift */; };
+		5EEA073C8576CABAADEA9C09 /* LinkModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200E1DE21F911B5E5859AEA7 /* LinkModel.swift */; };
+		5FB41C7A9A1567B817DCD149 /* AppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FBF2CB09A5EDE569973338D /* AppTests.swift */; };
+		6509DA9417D601ADBBA4807D /* CaptureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E9099F14D5B6A96C731573D /* CaptureView.swift */; };
+		66236A4D6DB7F87AB88FCEF0 /* ReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0784CE8F4AF6B8F02CDD2A23 /* ReviewView.swift */; };
+		6D5B79EC4EA8A9EC41673C83 /* FirstRunView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4ECBD52EA2543222D54EFE7 /* FirstRunView.swift */; };
+		6E0DF39DADBDCBE3AA163148 /* LiveSources.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A2A528B7CA866E7027A10F /* LiveSources.swift */; };
+		790E254BDB7FDBE497AB4B2D /* MotionCaptureApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F97D6F285EAF7D1696E9CD0B /* MotionCaptureApp.swift */; };
+		7C19410E4D817D3439E5A44C /* CompanionLink in Frameworks */ = {isa = PBXBuildFile; productRef = 7E1AE80CA553600CC7A96574 /* CompanionLink */; };
+		919ADF76980D22E860F7D450 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCEE4C35255E9CEC1259ECF6 /* AppModel.swift */; };
+		B67535A16C7B24F9E4F434C0 /* CameraFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 594651F8832B7CCA9A7C0ED9 /* CameraFeed.swift */; };
+		B9F5448240CFA89482B1B1D9 /* CompanionLink in Frameworks */ = {isa = PBXBuildFile; productRef = 18DB3FB79366A9BD559BDF77 /* CompanionLink */; };
+		BFE0207D7536026E66158727 /* walk.motioncapture in Resources */ = {isa = PBXBuildFile; fileRef = D7FA61FF812E0F008A72A23D /* walk.motioncapture */; };
+		CACB6590D1A9877F9FEE3688 /* CaptureController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8630185E746E85ED14DA9A6 /* CaptureController.swift */; };
+		DA51E442874AC103856182D1 /* ScreensUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD9F564F7354845C2AA0C936 /* ScreensUITests.swift */; };
+		ED581D0D17BA4487915FE0DE /* CompanionFormat in Frameworks */ = {isa = PBXBuildFile; productRef = 56BFFCBE122C9C5C663EBF86 /* CompanionFormat */; };
+		F1FCB97657BDCA1E7DC8E809 /* CompanionFormat in Frameworks */ = {isa = PBXBuildFile; productRef = 5FC5DC6CE470E0618FC371F8 /* CompanionFormat */; };
+		F878B36299F45DD4926F0B77 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFA933E66DB80D2AD0E4DD2A /* SettingsView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		BFEFB910EE5CC4B9F19691E4 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6CCF2CD4DCF68EB2E5F9562E /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A7A27D1896796A75A9DDFED0;
+			remoteInfo = MotionCapture;
+		};
+		CE62FD8FAD415B9C64D5BE8B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6CCF2CD4DCF68EB2E5F9562E /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A7A27D1896796A75A9DDFED0;
+			remoteInfo = MotionCapture;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		0784CE8F4AF6B8F02CDD2A23 /* ReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewView.swift; sourceTree = "<group>"; };
+		173EA3E9B94E43A8444FA597 /* MotionCaptureTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MotionCaptureTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		18762FDB09417FEB81420671 /* Neural Motion Studio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "Neural Motion Studio"; path = ..; sourceTree = SOURCE_ROOT; };
+		1FBF2CB09A5EDE569973338D /* AppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTests.swift; sourceTree = "<group>"; };
+		200E1DE21F911B5E5859AEA7 /* LinkModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkModel.swift; sourceTree = "<group>"; };
+		3A8FD0166D08BCA240E43BD2 /* StickFigure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickFigure.swift; sourceTree = "<group>"; };
+		594651F8832B7CCA9A7C0ED9 /* CameraFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraFeed.swift; sourceTree = "<group>"; };
+		69F104DFEC4A848D29A8B0D0 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
+		6E9099F14D5B6A96C731573D /* CaptureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureView.swift; sourceTree = "<group>"; };
+		7346CA3B3373F39CB1C855E4 /* project.yml */ = {isa = PBXFileReference; lastKnownFileType = text.yaml; path = project.yml; sourceTree = "<group>"; };
+		8008197C84994D67EF6A10D0 /* MotionCaptureUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MotionCaptureUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		8C4F3FD1D56FFD74F42F51BD /* Motion Capture.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Motion Capture.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A5841BF02E6C31A82C132971 /* MacsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacsView.swift; sourceTree = "<group>"; };
+		B7A2A528B7CA866E7027A10F /* LiveSources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveSources.swift; sourceTree = "<group>"; };
+		D7FA61FF812E0F008A72A23D /* walk.motioncapture */ = {isa = PBXFileReference; lastKnownFileType = folder; name = walk.motioncapture; path = Fixtures/walk.motioncapture; sourceTree = SOURCE_ROOT; };
+		D8630185E746E85ED14DA9A6 /* CaptureController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureController.swift; sourceTree = "<group>"; };
+		DCEE4C35255E9CEC1259ECF6 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		E4ECBD52EA2543222D54EFE7 /* FirstRunView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunView.swift; sourceTree = "<group>"; };
+		EFA933E66DB80D2AD0E4DD2A /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		F97D6F285EAF7D1696E9CD0B /* MotionCaptureApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionCaptureApp.swift; sourceTree = "<group>"; };
+		FD9F564F7354845C2AA0C936 /* ScreensUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreensUITests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		F149DEA7E1CA6A8DE998DBB9 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ED581D0D17BA4487915FE0DE /* CompanionFormat in Frameworks */,
+				B9F5448240CFA89482B1B1D9 /* CompanionLink in Frameworks */,
+				1AD6A1027DB9A374A765C490 /* MotionCaptureCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F1DECC5652CB65B9C34A02DD /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F1FCB97657BDCA1E7DC8E809 /* CompanionFormat in Frameworks */,
+				7C19410E4D817D3439E5A44C /* CompanionLink in Frameworks */,
+				4E955D761B5C95771C8E6919 /* MotionCaptureCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		5717DDB10C6B536FB39AD863 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				18762FDB09417FEB81420671 /* Neural Motion Studio */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		6EB5F818D9ABCE5BEF255598 /* Fixtures */ = {
+			isa = PBXGroup;
+			children = (
+				D7FA61FF812E0F008A72A23D /* walk.motioncapture */,
+			);
+			path = Fixtures;
+			sourceTree = "<group>";
+		};
+		9F3ADF4C1C0614B44D235381 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				1FBF2CB09A5EDE569973338D /* AppTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		B7C4D1243097AE1A8FB2C162 = {
+			isa = PBXGroup;
+			children = (
+				7346CA3B3373F39CB1C855E4 /* project.yml */,
+				E763E38418CA18764B4A07C3 /* App */,
+				E961B29A57AFD7DE1857EFDD /* docs */,
+				6EB5F818D9ABCE5BEF255598 /* Fixtures */,
+				5717DDB10C6B536FB39AD863 /* Packages */,
+				9F3ADF4C1C0614B44D235381 /* Tests */,
+				E077BF8ACEFDD28E4924997D /* UITests */,
+				BD1442160AEF8BD4D3E590CD /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		BD1442160AEF8BD4D3E590CD /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				8C4F3FD1D56FFD74F42F51BD /* Motion Capture.app */,
+				173EA3E9B94E43A8444FA597 /* MotionCaptureTests.xctest */,
+				8008197C84994D67EF6A10D0 /* MotionCaptureUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		E077BF8ACEFDD28E4924997D /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				FD9F564F7354845C2AA0C936 /* ScreensUITests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		E763E38418CA18764B4A07C3 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				DCEE4C35255E9CEC1259ECF6 /* AppModel.swift */,
+				594651F8832B7CCA9A7C0ED9 /* CameraFeed.swift */,
+				D8630185E746E85ED14DA9A6 /* CaptureController.swift */,
+				6E9099F14D5B6A96C731573D /* CaptureView.swift */,
+				E4ECBD52EA2543222D54EFE7 /* FirstRunView.swift */,
+				69F104DFEC4A848D29A8B0D0 /* LibraryView.swift */,
+				200E1DE21F911B5E5859AEA7 /* LinkModel.swift */,
+				B7A2A528B7CA866E7027A10F /* LiveSources.swift */,
+				A5841BF02E6C31A82C132971 /* MacsView.swift */,
+				F97D6F285EAF7D1696E9CD0B /* MotionCaptureApp.swift */,
+				0784CE8F4AF6B8F02CDD2A23 /* ReviewView.swift */,
+				EFA933E66DB80D2AD0E4DD2A /* SettingsView.swift */,
+				3A8FD0166D08BCA240E43BD2 /* StickFigure.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		E961B29A57AFD7DE1857EFDD /* docs */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = docs;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		1A9FCD1E8E1D7963E4A1164F /* MotionCaptureTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 469286F74DC53FA801A1495E /* Build configuration list for PBXNativeTarget "MotionCaptureTests" */;
+			buildPhases = (
+				E0D690899BC62CD249B9CF98 /* Sources */,
+				F1DECC5652CB65B9C34A02DD /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				D8F136AA98D15CCA5003DE64 /* PBXTargetDependency */,
+			);
+			name = MotionCaptureTests;
+			packageProductDependencies = (
+				5FC5DC6CE470E0618FC371F8 /* CompanionFormat */,
+				7E1AE80CA553600CC7A96574 /* CompanionLink */,
+				12237ED5D7430F0916EBBD6F /* MotionCaptureCore */,
+			);
+			productName = MotionCaptureTests;
+			productReference = 173EA3E9B94E43A8444FA597 /* MotionCaptureTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		7C929076C7DBBE494350B09D /* MotionCaptureUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9356883FB89A6EAB6FD94F32 /* Build configuration list for PBXNativeTarget "MotionCaptureUITests" */;
+			buildPhases = (
+				8C042661C2162CEF407B737D /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				779746D7B642095915AC2D08 /* PBXTargetDependency */,
+			);
+			name = MotionCaptureUITests;
+			packageProductDependencies = (
+			);
+			productName = MotionCaptureUITests;
+			productReference = 8008197C84994D67EF6A10D0 /* MotionCaptureUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		A7A27D1896796A75A9DDFED0 /* MotionCapture */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6DE538B593AAAD70BB5374F7 /* Build configuration list for PBXNativeTarget "MotionCapture" */;
+			buildPhases = (
+				62D52FE5A36BB46DFC38110F /* Sources */,
+				F9B94409EEC63D1A062B1621 /* Resources */,
+				F149DEA7E1CA6A8DE998DBB9 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MotionCapture;
+			packageProductDependencies = (
+				56BFFCBE122C9C5C663EBF86 /* CompanionFormat */,
+				18DB3FB79366A9BD559BDF77 /* CompanionLink */,
+				5C5CD7F882FFE6B0D6003953 /* MotionCaptureCore */,
+			);
+			productName = MotionCapture;
+			productReference = 8C4F3FD1D56FFD74F42F51BD /* Motion Capture.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		6CCF2CD4DCF68EB2E5F9562E /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+					1A9FCD1E8E1D7963E4A1164F = {
+						DevelopmentTeam = "";
+					};
+					7C929076C7DBBE494350B09D = {
+						DevelopmentTeam = "";
+						TestTargetID = A7A27D1896796A75A9DDFED0;
+					};
+					A7A27D1896796A75A9DDFED0 = {
+						DevelopmentTeam = "";
+					};
+				};
+			};
+			buildConfigurationList = 9C6F41E30F4DF3BE0906B375 /* Build configuration list for PBXProject "MotionCapture" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = B7C4D1243097AE1A8FB2C162;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				78112671F6BD2F3D24C8CE47 /* XCLocalSwiftPackageReference ".." */,
+			);
+			preferredProjectObjectVersion = 77;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A7A27D1896796A75A9DDFED0 /* MotionCapture */,
+				1A9FCD1E8E1D7963E4A1164F /* MotionCaptureTests */,
+				7C929076C7DBBE494350B09D /* MotionCaptureUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		F9B94409EEC63D1A062B1621 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BFE0207D7536026E66158727 /* walk.motioncapture in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		62D52FE5A36BB46DFC38110F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				919ADF76980D22E860F7D450 /* AppModel.swift in Sources */,
+				B67535A16C7B24F9E4F434C0 /* CameraFeed.swift in Sources */,
+				CACB6590D1A9877F9FEE3688 /* CaptureController.swift in Sources */,
+				6509DA9417D601ADBBA4807D /* CaptureView.swift in Sources */,
+				6D5B79EC4EA8A9EC41673C83 /* FirstRunView.swift in Sources */,
+				5D3892C06FBF76B19D02CBB5 /* LibraryView.swift in Sources */,
+				5EEA073C8576CABAADEA9C09 /* LinkModel.swift in Sources */,
+				6E0DF39DADBDCBE3AA163148 /* LiveSources.swift in Sources */,
+				4F2C3A8318B6F36DE1EFB116 /* MacsView.swift in Sources */,
+				790E254BDB7FDBE497AB4B2D /* MotionCaptureApp.swift in Sources */,
+				66236A4D6DB7F87AB88FCEF0 /* ReviewView.swift in Sources */,
+				F878B36299F45DD4926F0B77 /* SettingsView.swift in Sources */,
+				2ADBEBCDB049244D14C9332D /* StickFigure.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8C042661C2162CEF407B737D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DA51E442874AC103856182D1 /* ScreensUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E0D690899BC62CD249B9CF98 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5FB41C7A9A1567B817DCD149 /* AppTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		779746D7B642095915AC2D08 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A7A27D1896796A75A9DDFED0 /* MotionCapture */;
+			targetProxy = BFEFB910EE5CC4B9F19691E4 /* PBXContainerItemProxy */;
+		};
+		D8F136AA98D15CCA5003DE64 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A7A27D1896796A75A9DDFED0 /* MotionCapture */;
+			targetProxy = CE62FD8FAD415B9C64D5BE8B /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		75A16DF338BA9D1248E848A7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.theisegoria.neuralmotionstudio.capture.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Motion Capture.app/Motion Capture";
+			};
+			name = Debug;
+		};
+		8E25F5793A3CC44DD50F5AEC /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.theisegoria.neuralmotionstudio.capture;
+				PRODUCT_MODULE_NAME = MotionCapture;
+				PRODUCT_NAME = "Motion Capture";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A9CF382E972F1023155282CF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.theisegoria.neuralmotionstudio.capture.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = MotionCapture;
+			};
+			name = Release;
+		};
+		B17C288A41BA86840C53CD12 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.theisegoria.neuralmotionstudio.capture.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Motion Capture.app/Motion Capture";
+			};
+			name = Release;
+		};
+		BC4BC5315C98ECB6F2915F66 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		CC4823541E59C35BB4D40652 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.theisegoria.neuralmotionstudio.capture;
+				PRODUCT_MODULE_NAME = MotionCapture;
+				PRODUCT_NAME = "Motion Capture";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		D11A9CE54FE93FAD07D9BA41 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		F806659366DC3B0978084C76 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.theisegoria.neuralmotionstudio.capture.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = MotionCapture;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		469286F74DC53FA801A1495E /* Build configuration list for PBXNativeTarget "MotionCaptureTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				75A16DF338BA9D1248E848A7 /* Debug */,
+				B17C288A41BA86840C53CD12 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		6DE538B593AAAD70BB5374F7 /* Build configuration list for PBXNativeTarget "MotionCapture" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CC4823541E59C35BB4D40652 /* Debug */,
+				8E25F5793A3CC44DD50F5AEC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		9356883FB89A6EAB6FD94F32 /* Build configuration list for PBXNativeTarget "MotionCaptureUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F806659366DC3B0978084C76 /* Debug */,
+				A9CF382E972F1023155282CF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		9C6F41E30F4DF3BE0906B375 /* Build configuration list for PBXProject "MotionCapture" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BC4BC5315C98ECB6F2915F66 /* Debug */,
+				D11A9CE54FE93FAD07D9BA41 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		78112671F6BD2F3D24C8CE47 /* XCLocalSwiftPackageReference ".." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ..;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		12237ED5D7430F0916EBBD6F /* MotionCaptureCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MotionCaptureCore;
+		};
+		18DB3FB79366A9BD559BDF77 /* CompanionLink */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CompanionLink;
+		};
+		56BFFCBE122C9C5C663EBF86 /* CompanionFormat */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CompanionFormat;
+		};
+		5C5CD7F882FFE6B0D6003953 /* MotionCaptureCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MotionCaptureCore;
+		};
+		5FC5DC6CE470E0618FC371F8 /* CompanionFormat */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CompanionFormat;
+		};
+		7E1AE80CA553600CC7A96574 /* CompanionLink */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CompanionLink;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 6CCF2CD4DCF68EB2E5F9562E /* Project object */;
+}

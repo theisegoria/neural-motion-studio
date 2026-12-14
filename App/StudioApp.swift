@@ -11,6 +11,15 @@ import StudioKit
         } makeDocument: { configuration, _ in StudioDocument(configuration: configuration) }
         .defaultSize(width: 1000, height: 640)
         .commands { InspectorCommands(); StudioCommands() }
+        Window("Pair iPhone", id: "pair-iphone") { CompanionLinkView() }
+            .windowResizability(.contentSize)
+            .restorationBehavior(.disabled)
+        WindowGroup("Capture Quality", for: CaptureSelection.self) { $selection in
+            CaptureQualityView(selection: selection)
+        }
+        .defaultSize(width: 610, height: 490)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
         Settings {
             Form {
                 Toggle("Show viewport metrics", isOn: $showMetrics)

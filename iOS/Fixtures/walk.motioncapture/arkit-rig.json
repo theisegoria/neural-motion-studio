@@ -1,0 +1,1043 @@
+{
+  "chains" : {
+    "head" : [
+      "head_joint"
+    ],
+    "leftArm" : [
+      "left_arm_joint",
+      "left_forearm_joint",
+      "left_hand_joint"
+    ],
+    "leftIndex" : [
+      "left_handIndexStart_joint",
+      "left_handIndex_1_joint",
+      "left_handIndex_2_joint",
+      "left_handIndex_3_joint",
+      "left_handIndexEnd_joint"
+    ],
+    "leftLeg" : [
+      "left_upLeg_joint",
+      "left_leg_joint",
+      "left_foot_joint"
+    ],
+    "leftMiddle" : [
+      "left_handMidStart_joint",
+      "left_handMid_1_joint",
+      "left_handMid_2_joint",
+      "left_handMid_3_joint",
+      "left_handMidEnd_joint"
+    ],
+    "leftPinky" : [
+      "left_handPinkyStart_joint",
+      "left_handPinky_1_joint",
+      "left_handPinky_2_joint",
+      "left_handPinky_3_joint",
+      "left_handPinkyEnd_joint"
+    ],
+    "leftRing" : [
+      "left_handRingStart_joint",
+      "left_handRing_1_joint",
+      "left_handRing_2_joint",
+      "left_handRing_3_joint",
+      "left_handRingEnd_joint"
+    ],
+    "leftShoulder" : [
+      "left_shoulder_1_joint"
+    ],
+    "leftThumb" : [
+      "left_handThumbStart_joint",
+      "left_handThumb_1_joint",
+      "left_handThumb_2_joint",
+      "left_handThumbEnd_joint"
+    ],
+    "neck" : [
+      "neck_1_joint",
+      "neck_2_joint",
+      "neck_3_joint",
+      "neck_4_joint"
+    ],
+    "rightArm" : [
+      "right_arm_joint",
+      "right_forearm_joint",
+      "right_hand_joint"
+    ],
+    "rightIndex" : [
+      "right_handIndexStart_joint",
+      "right_handIndex_1_joint",
+      "right_handIndex_2_joint",
+      "right_handIndex_3_joint",
+      "right_handIndexEnd_joint"
+    ],
+    "rightLeg" : [
+      "right_upLeg_joint",
+      "right_leg_joint",
+      "right_foot_joint"
+    ],
+    "rightMiddle" : [
+      "right_handMidStart_joint",
+      "right_handMid_1_joint",
+      "right_handMid_2_joint",
+      "right_handMid_3_joint",
+      "right_handMidEnd_joint"
+    ],
+    "rightPinky" : [
+      "right_handPinkyStart_joint",
+      "right_handPinky_1_joint",
+      "right_handPinky_2_joint",
+      "right_handPinky_3_joint",
+      "right_handPinkyEnd_joint"
+    ],
+    "rightRing" : [
+      "right_handRingStart_joint",
+      "right_handRing_1_joint",
+      "right_handRing_2_joint",
+      "right_handRing_3_joint",
+      "right_handRingEnd_joint"
+    ],
+    "rightShoulder" : [
+      "right_shoulder_1_joint"
+    ],
+    "rightThumb" : [
+      "right_handThumbStart_joint",
+      "right_handThumb_1_joint",
+      "right_handThumb_2_joint",
+      "right_handThumbEnd_joint"
+    ],
+    "spine" : [
+      "spine_1_joint",
+      "spine_2_joint",
+      "spine_3_joint",
+      "spine_4_joint",
+      "spine_5_joint",
+      "spine_6_joint",
+      "spine_7_joint"
+    ]
+  },
+  "joints" : [
+    {
+      "name" : "hips_joint",
+      "offset" : [
+        0,
+        0,
+        0
+      ],
+      "parent" : -1
+    },
+    {
+      "name" : "left_upLeg_joint",
+      "offset" : [
+        0.089999999999999997,
+        -0.050000000000000003,
+        0
+      ],
+      "parent" : 0
+    },
+    {
+      "name" : "left_leg_joint",
+      "offset" : [
+        -0,
+        -0.41999999999999998,
+        0
+      ],
+      "parent" : 1
+    },
+    {
+      "name" : "left_foot_joint",
+      "offset" : [
+        0,
+        -0.40999999999999998,
+        0
+      ],
+      "parent" : 2
+    },
+    {
+      "name" : "left_toes_joint",
+      "offset" : [
+        0,
+        -0.059999999999999998,
+        0.13
+      ],
+      "parent" : 3
+    },
+    {
+      "name" : "left_toesEnd_joint",
+      "offset" : [
+        0,
+        0,
+        0.070000000000000007
+      ],
+      "parent" : 4
+    },
+    {
+      "name" : "right_upLeg_joint",
+      "offset" : [
+        -0.089999999999999997,
+        -0.050000000000000003,
+        0
+      ],
+      "parent" : 0
+    },
+    {
+      "name" : "right_leg_joint",
+      "offset" : [
+        -0,
+        -0.41999999999999998,
+        0
+      ],
+      "parent" : 6
+    },
+    {
+      "name" : "right_foot_joint",
+      "offset" : [
+        0,
+        -0.40999999999999998,
+        0
+      ],
+      "parent" : 7
+    },
+    {
+      "name" : "right_toes_joint",
+      "offset" : [
+        0,
+        -0.059999999999999998,
+        0.13
+      ],
+      "parent" : 8
+    },
+    {
+      "name" : "right_toesEnd_joint",
+      "offset" : [
+        0,
+        0,
+        0.070000000000000007
+      ],
+      "parent" : 9
+    },
+    {
+      "name" : "spine_1_joint",
+      "offset" : [
+        0,
+        0.059999999999999998,
+        0
+      ],
+      "parent" : 0
+    },
+    {
+      "name" : "spine_2_joint",
+      "offset" : [
+        -0,
+        0.055,
+        0
+      ],
+      "parent" : 11
+    },
+    {
+      "name" : "spine_3_joint",
+      "offset" : [
+        0,
+        0.055,
+        0
+      ],
+      "parent" : 12
+    },
+    {
+      "name" : "spine_4_joint",
+      "offset" : [
+        0,
+        0.055,
+        0
+      ],
+      "parent" : 13
+    },
+    {
+      "name" : "spine_5_joint",
+      "offset" : [
+        0,
+        0.055,
+        0
+      ],
+      "parent" : 14
+    },
+    {
+      "name" : "spine_6_joint",
+      "offset" : [
+        0,
+        0.055,
+        0
+      ],
+      "parent" : 15
+    },
+    {
+      "name" : "spine_7_joint",
+      "offset" : [
+        0,
+        0.055,
+        0
+      ],
+      "parent" : 16
+    },
+    {
+      "name" : "left_shoulder_1_joint",
+      "offset" : [
+        0.029999999999999999,
+        0.029999999999999999,
+        0
+      ],
+      "parent" : 17
+    },
+    {
+      "name" : "left_arm_joint",
+      "offset" : [
+        0.13,
+        -0,
+        0
+      ],
+      "parent" : 18
+    },
+    {
+      "name" : "left_forearm_joint",
+      "offset" : [
+        0.27000000000000002,
+        -0,
+        -0
+      ],
+      "parent" : 19
+    },
+    {
+      "name" : "left_hand_joint",
+      "offset" : [
+        0.25,
+        -0,
+        -0
+      ],
+      "parent" : 20
+    },
+    {
+      "name" : "left_handIndexStart_joint",
+      "offset" : [
+        0.029999999999999999,
+        0,
+        0.029999999999999999
+      ],
+      "parent" : 21
+    },
+    {
+      "name" : "left_handIndex_1_joint",
+      "offset" : [
+        0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 22
+    },
+    {
+      "name" : "left_handIndex_2_joint",
+      "offset" : [
+        0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 23
+    },
+    {
+      "name" : "left_handIndex_3_joint",
+      "offset" : [
+        0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 24
+    },
+    {
+      "name" : "left_handIndexEnd_joint",
+      "offset" : [
+        0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 25
+    },
+    {
+      "name" : "left_handMidStart_joint",
+      "offset" : [
+        0.029999999999999999,
+        0,
+        0.01
+      ],
+      "parent" : 21
+    },
+    {
+      "name" : "left_handMid_1_joint",
+      "offset" : [
+        0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 27
+    },
+    {
+      "name" : "left_handMid_2_joint",
+      "offset" : [
+        0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 28
+    },
+    {
+      "name" : "left_handMid_3_joint",
+      "offset" : [
+        0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 29
+    },
+    {
+      "name" : "left_handMidEnd_joint",
+      "offset" : [
+        0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 30
+    },
+    {
+      "name" : "left_handPinkyStart_joint",
+      "offset" : [
+        0.029999999999999999,
+        0,
+        -0.029999999999999999
+      ],
+      "parent" : 21
+    },
+    {
+      "name" : "left_handPinky_1_joint",
+      "offset" : [
+        0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 32
+    },
+    {
+      "name" : "left_handPinky_2_joint",
+      "offset" : [
+        0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 33
+    },
+    {
+      "name" : "left_handPinky_3_joint",
+      "offset" : [
+        0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 34
+    },
+    {
+      "name" : "left_handPinkyEnd_joint",
+      "offset" : [
+        0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 35
+    },
+    {
+      "name" : "left_handRingStart_joint",
+      "offset" : [
+        0.029999999999999999,
+        0,
+        -0.01
+      ],
+      "parent" : 21
+    },
+    {
+      "name" : "left_handRing_1_joint",
+      "offset" : [
+        0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 37
+    },
+    {
+      "name" : "left_handRing_2_joint",
+      "offset" : [
+        0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 38
+    },
+    {
+      "name" : "left_handRing_3_joint",
+      "offset" : [
+        0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 39
+    },
+    {
+      "name" : "left_handRingEnd_joint",
+      "offset" : [
+        0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 40
+    },
+    {
+      "name" : "left_handThumbStart_joint",
+      "offset" : [
+        0.029999999999999999,
+        0,
+        0.044999999999999998
+      ],
+      "parent" : 21
+    },
+    {
+      "name" : "left_handThumb_1_joint",
+      "offset" : [
+        0.029999999999999999,
+        0,
+        0
+      ],
+      "parent" : 42
+    },
+    {
+      "name" : "left_handThumb_2_joint",
+      "offset" : [
+        0.029999999999999999,
+        0,
+        0
+      ],
+      "parent" : 43
+    },
+    {
+      "name" : "left_handThumbEnd_joint",
+      "offset" : [
+        0.029999999999999999,
+        0,
+        0
+      ],
+      "parent" : 44
+    },
+    {
+      "name" : "neck_1_joint",
+      "offset" : [
+        0,
+        0.050000000000000003,
+        0
+      ],
+      "parent" : 17
+    },
+    {
+      "name" : "neck_2_joint",
+      "offset" : [
+        0,
+        0.025000000000000001,
+        0
+      ],
+      "parent" : 46
+    },
+    {
+      "name" : "neck_3_joint",
+      "offset" : [
+        0,
+        0.025000000000000001,
+        0
+      ],
+      "parent" : 47
+    },
+    {
+      "name" : "neck_4_joint",
+      "offset" : [
+        0,
+        0.025000000000000001,
+        0
+      ],
+      "parent" : 48
+    },
+    {
+      "name" : "head_joint",
+      "offset" : [
+        0,
+        0.029999999999999999,
+        0
+      ],
+      "parent" : 49
+    },
+    {
+      "name" : "jaw_joint",
+      "offset" : [
+        0,
+        0,
+        0.02
+      ],
+      "parent" : 50
+    },
+    {
+      "name" : "chin_joint",
+      "offset" : [
+        -0,
+        -0.050000000000000003,
+        0.070000000000000007
+      ],
+      "parent" : 51
+    },
+    {
+      "name" : "left_eye_joint",
+      "offset" : [
+        0.029999999999999999,
+        0.059999999999999998,
+        0.080000000000000002
+      ],
+      "parent" : 50
+    },
+    {
+      "name" : "left_eyeLowerLid_joint",
+      "offset" : [
+        -0,
+        -0.01,
+        0.01
+      ],
+      "parent" : 53
+    },
+    {
+      "name" : "left_eyeUpperLid_joint",
+      "offset" : [
+        0,
+        0.01,
+        0.01
+      ],
+      "parent" : 53
+    },
+    {
+      "name" : "left_eyeball_joint",
+      "offset" : [
+        0,
+        0,
+        0.01
+      ],
+      "parent" : 53
+    },
+    {
+      "name" : "nose_joint",
+      "offset" : [
+        0,
+        0.029999999999999999,
+        0.10000000000000001
+      ],
+      "parent" : 50
+    },
+    {
+      "name" : "right_eye_joint",
+      "offset" : [
+        -0.029999999999999999,
+        0.059999999999999998,
+        0.080000000000000002
+      ],
+      "parent" : 50
+    },
+    {
+      "name" : "right_eyeLowerLid_joint",
+      "offset" : [
+        -0,
+        -0.01,
+        0.01
+      ],
+      "parent" : 58
+    },
+    {
+      "name" : "right_eyeUpperLid_joint",
+      "offset" : [
+        0,
+        0.01,
+        0.01
+      ],
+      "parent" : 58
+    },
+    {
+      "name" : "right_eyeball_joint",
+      "offset" : [
+        0,
+        0,
+        0.01
+      ],
+      "parent" : 58
+    },
+    {
+      "name" : "right_shoulder_1_joint",
+      "offset" : [
+        -0.029999999999999999,
+        0.029999999999999999,
+        0
+      ],
+      "parent" : 17
+    },
+    {
+      "name" : "right_arm_joint",
+      "offset" : [
+        -0.13,
+        0,
+        -0
+      ],
+      "parent" : 62
+    },
+    {
+      "name" : "right_forearm_joint",
+      "offset" : [
+        -0.27000000000000002,
+        0,
+        -0
+      ],
+      "parent" : 63
+    },
+    {
+      "name" : "right_hand_joint",
+      "offset" : [
+        -0.25,
+        0,
+        -0
+      ],
+      "parent" : 64
+    },
+    {
+      "name" : "right_handIndexStart_joint",
+      "offset" : [
+        -0.029999999999999999,
+        0,
+        0.029999999999999999
+      ],
+      "parent" : 65
+    },
+    {
+      "name" : "right_handIndex_1_joint",
+      "offset" : [
+        -0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 66
+    },
+    {
+      "name" : "right_handIndex_2_joint",
+      "offset" : [
+        -0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 67
+    },
+    {
+      "name" : "right_handIndex_3_joint",
+      "offset" : [
+        -0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 68
+    },
+    {
+      "name" : "right_handIndexEnd_joint",
+      "offset" : [
+        -0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 69
+    },
+    {
+      "name" : "right_handMidStart_joint",
+      "offset" : [
+        -0.029999999999999999,
+        0,
+        0.01
+      ],
+      "parent" : 65
+    },
+    {
+      "name" : "right_handMid_1_joint",
+      "offset" : [
+        -0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 71
+    },
+    {
+      "name" : "right_handMid_2_joint",
+      "offset" : [
+        -0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 72
+    },
+    {
+      "name" : "right_handMid_3_joint",
+      "offset" : [
+        -0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 73
+    },
+    {
+      "name" : "right_handMidEnd_joint",
+      "offset" : [
+        -0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 74
+    },
+    {
+      "name" : "right_handPinkyStart_joint",
+      "offset" : [
+        -0.029999999999999999,
+        0,
+        -0.029999999999999999
+      ],
+      "parent" : 65
+    },
+    {
+      "name" : "right_handPinky_1_joint",
+      "offset" : [
+        -0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 76
+    },
+    {
+      "name" : "right_handPinky_2_joint",
+      "offset" : [
+        -0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 77
+    },
+    {
+      "name" : "right_handPinky_3_joint",
+      "offset" : [
+        -0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 78
+    },
+    {
+      "name" : "right_handPinkyEnd_joint",
+      "offset" : [
+        -0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 79
+    },
+    {
+      "name" : "right_handRingStart_joint",
+      "offset" : [
+        -0.029999999999999999,
+        0,
+        -0.01
+      ],
+      "parent" : 65
+    },
+    {
+      "name" : "right_handRing_1_joint",
+      "offset" : [
+        -0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 81
+    },
+    {
+      "name" : "right_handRing_2_joint",
+      "offset" : [
+        -0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 82
+    },
+    {
+      "name" : "right_handRing_3_joint",
+      "offset" : [
+        -0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 83
+    },
+    {
+      "name" : "right_handRingEnd_joint",
+      "offset" : [
+        -0.025000000000000001,
+        0,
+        0
+      ],
+      "parent" : 84
+    },
+    {
+      "name" : "right_handThumbStart_joint",
+      "offset" : [
+        -0.029999999999999999,
+        0,
+        0.044999999999999998
+      ],
+      "parent" : 65
+    },
+    {
+      "name" : "right_handThumb_1_joint",
+      "offset" : [
+        -0.029999999999999999,
+        0,
+        0
+      ],
+      "parent" : 86
+    },
+    {
+      "name" : "right_handThumb_2_joint",
+      "offset" : [
+        -0.029999999999999999,
+        0,
+        0
+      ],
+      "parent" : 87
+    },
+    {
+      "name" : "right_handThumbEnd_joint",
+      "offset" : [
+        -0.029999999999999999,
+        0,
+        0
+      ],
+      "parent" : 88
+    }
+  ],
+  "sourceChains" : {
+    "head" : [
+      "head_joint"
+    ],
+    "leftArm" : [
+      "left_arm_joint",
+      "left_forearm_joint",
+      "left_hand_joint"
+    ],
+    "leftIndex" : [
+      "left_handIndexStart_joint",
+      "left_handIndex_1_joint",
+      "left_handIndex_2_joint",
+      "left_handIndex_3_joint",
+      "left_handIndexEnd_joint"
+    ],
+    "leftLeg" : [
+      "left_upLeg_joint",
+      "left_leg_joint",
+      "left_foot_joint"
+    ],
+    "leftMiddle" : [
+      "left_handMidStart_joint",
+      "left_handMid_1_joint",
+      "left_handMid_2_joint",
+      "left_handMid_3_joint",
+      "left_handMidEnd_joint"
+    ],
+    "leftPinky" : [
+      "left_handPinkyStart_joint",
+      "left_handPinky_1_joint",
+      "left_handPinky_2_joint",
+      "left_handPinky_3_joint",
+      "left_handPinkyEnd_joint"
+    ],
+    "leftRing" : [
+      "left_handRingStart_joint",
+      "left_handRing_1_joint",
+      "left_handRing_2_joint",
+      "left_handRing_3_joint",
+      "left_handRingEnd_joint"
+    ],
+    "leftShoulder" : [
+      "left_shoulder_1_joint"
+    ],
+    "leftThumb" : [
+      "left_handThumbStart_joint",
+      "left_handThumb_1_joint",
+      "left_handThumb_2_joint",
+      "left_handThumbEnd_joint"
+    ],
+    "neck" : [
+      "neck_1_joint",
+      "neck_2_joint",
+      "neck_3_joint",
+      "neck_4_joint"
+    ],
+    "rightArm" : [
+      "right_arm_joint",
+      "right_forearm_joint",
+      "right_hand_joint"
+    ],
+    "rightIndex" : [
+      "right_handIndexStart_joint",
+      "right_handIndex_1_joint",
+      "right_handIndex_2_joint",
+      "right_handIndex_3_joint",
+      "right_handIndexEnd_joint"
+    ],
+    "rightLeg" : [
+      "right_upLeg_joint",
+      "right_leg_joint",
+      "right_foot_joint"
+    ],
+    "rightMiddle" : [
+      "right_handMidStart_joint",
+      "right_handMid_1_joint",
+      "right_handMid_2_joint",
+      "right_handMid_3_joint",
+      "right_handMidEnd_joint"
+    ],
+    "rightPinky" : [
+      "right_handPinkyStart_joint",
+      "right_handPinky_1_joint",
+      "right_handPinky_2_joint",
+      "right_handPinky_3_joint",
+      "right_handPinkyEnd_joint"
+    ],
+    "rightRing" : [
+      "right_handRingStart_joint",
+      "right_handRing_1_joint",
+      "right_handRing_2_joint",
+      "right_handRing_3_joint",
+      "right_handRingEnd_joint"
+    ],
+    "rightShoulder" : [
+      "right_shoulder_1_joint"
+    ],
+    "rightThumb" : [
+      "right_handThumbStart_joint",
+      "right_handThumb_1_joint",
+      "right_handThumb_2_joint",
+      "right_handThumbEnd_joint"
+    ],
+    "spine" : [
+      "spine_1_joint",
+      "spine_2_joint",
+      "spine_3_joint",
+      "spine_4_joint",
+      "spine_5_joint",
+      "spine_6_joint",
+      "spine_7_joint"
+    ]
+  },
+  "version" : 2
+}

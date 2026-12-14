@@ -1,0 +1,60 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(AppModel.self) private var model
+    @State private var confirming = false
+
+    var body: some View {
+        @Bindable var model = model
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Frame rate", selection: $model.settings.frameRate) {
+                        Text("30 Hz").tag(30.0)
+                        Text("60 Hz").tag(60.0)
+                    }
+                    .accessibilityIdentifier("frame-rate")
+                    Toggle("Reference video", isOn: $model.settings.referenceVideo).accessibilityIdentifier("reference-video-setting")
+                    Toggle("Use camera pose (Vision) always", isOn: $model.settings.forceVision).accessibilityIdentifier("force-vision")
+                    Toggle("Leave out joints that were never tracked", isOn: $model.settings.dropUntracked)
+                    TextField("Default label, such as walk 1", text: $model.settings.performer).accessibilityIdentifier("default-performer")
+                } header: {
+                    Text("Capture")
+                } footer: {
+                    Text("The reference video is an HEVC movie of the camera, stored inside the take. It is off unless you turn it on.")
+                }
+                Section {
+                    Toggle("Smooth new takes", isOn: $model.settings.filterEnabled).accessibilityIdentifier("filter-default")
+                    LabeledContent("Minimum cutoff") {
+                        Slider(value: $model.settings.filterMinCutoff, in: 0.5...10)
+                        Text(String(format: "%.1f Hz", model.settings.filterMinCutoff)).monospacedDigit()
+                    }
+                    LabeledContent("Speed response") {
+                        Slider(value: $model.settings.filterBeta, in: 0...2)
+                        Text(String(format: "%.2f", model.settings.filterBeta)).monospacedDigit()
+                    }
+                } header: {
+                    Text("One Euro filter")
+                } footer: {
+                    Text("A lower cutoff smooths more when the body is still. A higher speed response follows fast moves more closely.")
+                }
+                Section("Storage") {
+                    LabeledContent("Takes", value: "\(model.entries.count)").accessibilityIdentifier("take-count")
+                    LabeledContent("Used", value: AppModel.size(model.storageBytes)).accessibilityIdentifier("storage-used")
+                    Button("Delete all takes", role: .destructive) { confirming = true }
+                        .disabled(model.entries.isEmpty)
+                        .accessibilityIdentifier("delete-all")
+                }
+                Section {
+                    Button("Show the first-run notes") { model.firstRunDone = false }
+                }
+            }
+            .navigationTitle("Settings")
+            .onAppear { model.refresh() }
+            .confirmationDialog("Delete every take on this phone? This cannot be undone.", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Delete all takes", role: .destructive) { model.deleteAll() }
+                    .accessibilityIdentifier("delete-all-confirm")
+            }
+        }
+    }
+}

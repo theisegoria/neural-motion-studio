@@ -138,6 +138,12 @@ struct Clip: Sendable {
         return clip
     }
 
+    /// Check the capture clock before resampling loses the source frame count and time step.
+    static func captureBVH(_ data: Data, scale: Float, frameCount: Int, frameRate: Double) throws -> Clip {
+        var parser = try BVH(data: data)
+        return try parser.read(scale: scale, capture: (frameCount, frameRate))
+    }
+
     private static func concatenate(_ p: Project) throws -> Clip {
         guard let data = p.input else { return try demo() }
         func parse(_ data: Data,_ name: String) throws -> Clip {
@@ -251,12 +257,17 @@ private struct BVH {
             }
         }
     }
-    mutating func read(scale: Float) throws -> Clip {
+    mutating func read(scale: Float, capture: (count: Int, rate: Double)? = nil) throws -> Clip {
         try expect("HIERARCHY"); try expect("ROOT"); try joint(-1)
         try expect("MOTION"); try expect("Frames")
         guard let count = Int(try next()), (2...72_000).contains(count), count * names.count < 2_000_000 else { throw StudioError("Invalid BVH frame count.") }
         try expect("Frame"); try expect("Time")
         let dt = try number()
+        if let capture {
+            guard count == capture.count, abs(Double(dt) * capture.rate - 1) <= 1e-5 else {
+                throw StudioError("The BVH frame count or time step does not match the capture manifest.")
+            }
+        }
         let duration = Float(count-1) * dt
         guard dt > 0, duration <= 1200, duration * 60 * Float(names.count) < 1_999_000, scale > 0, scale <= 10 else { throw StudioError("Invalid BVH scale, duration or time step.") }
         var poses = [Pose]()
@@ -270,6 +281,9 @@ private struct BVH {
                 } else { t[j][axis] += v }
             }
             poses.append(Pose(t: t.map { $0 * scale }, q: q))
+        }
+        if capture != nil && i != tokens.count {
+            throw StudioError("Unexpected data after the last capture frame.")
         }
         var output = [Pose]()
         for f in 0...Int((duration * 60).rounded()) {

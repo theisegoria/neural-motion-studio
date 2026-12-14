@@ -13,6 +13,7 @@ let usage = """
 \(StudioBench.soakUsage)
 \(StudioLink.usage)
 \(HistoryCommand.usage)
+\(CaptureImport.usage)
 """
 
 func read(_ path: String) throws -> Project {
@@ -27,6 +28,7 @@ func execute() throws -> String {
         }
     }
     if args.first == "link" { return try StudioLink.run(Array(args.dropFirst()),tool:Studio.cli) }
+    if ["import-capture","capture-report"].contains(args.first) { return try CaptureImport.run(args) }
     if args.first == "bench" { return try StudioBench.command(Array(args.dropFirst())) }
     switch args.first {
     case nil, "-h", "help", "--help":
