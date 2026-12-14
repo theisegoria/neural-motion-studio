@@ -1,4 +1,4 @@
-// Vendored studio.bench v1. This file is identical across the seven standalone tools.
+// Shared studio.bench v1 report core with Motion-specific command and writer support.
 import Foundation
 import CryptoKit
 import Darwin
@@ -273,6 +273,10 @@ public enum StudioBench {
     }
 
     public static func run(_ arguments: [String]) throws -> String {
+        try run(arguments, measuring: measure)
+    }
+
+    static func run(_ arguments: [String], measuring: (String) throws -> ([BenchMetric], Int)) throws -> String {
         let fm = FileManager.default
         var args = arguments
         let report = args.first == "report"
@@ -308,7 +312,7 @@ public enum StudioBench {
             return "\(result.count) records, \(result.regressions) regressions · \(output.path)"
         }
         let destination = output ?? URL(fileURLWithPath:".bench/history.jsonl")
-        let count = try append(gate:gate,item:"0.2-S2",to:destination) { try measure(gate) }
+        let count = try append(gate:gate,item:"0.2-S2",to:destination) { try measuring(gate) }
         return "\(count) records · \(destination.path)"
     }
 

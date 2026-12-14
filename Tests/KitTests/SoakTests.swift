@@ -103,3 +103,23 @@ private let full = ProcessInfo.processInfo.environment["MOTION_HOLDOUT_FULL"] ==
     let ticks = records.first { $0.metric == "motion.soak.learned.completedTicks" }
     #expect(ticks?.value == 36_000)
 }
+
+@Test func nestedLongBenchmarksKeepIndependentMeasurements() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let outer = folder.appendingPathComponent("soak.jsonl")
+    let inner = folder.appendingPathComponent("holdout.jsonl")
+    _ = try StudioBench.run(["--gate", "long", "--out", outer.path]) { outerGate in
+        #expect(outerGate == "long")
+        _ = try StudioBench.run(["--gate", "long", "--out", inner.path]) { innerGate in
+            #expect(innerGate == "long")
+            return ([BenchMetric("motion.holdout.example", 2, "m")], 1001)
+        }
+        return ([BenchMetric("motion.soak.example", 1, "m")], StudioBench.soakSeed)
+    }
+    let soak = try StudioBench.read(Data(contentsOf: outer))
+    let holdout = try StudioBench.read(Data(contentsOf: inner))
+    #expect(soak.map(\.seed) == [7001] && soak.map(\.metric) == ["motion.soak.example"])
+    #expect(holdout.map(\.seed) == [1001] && holdout.map(\.metric) == ["motion.holdout.example"])
+}
