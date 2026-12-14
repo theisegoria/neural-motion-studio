@@ -1,6 +1,7 @@
 import CompanionFormat
 import CryptoKit
 import Foundation
+import simd
 
 /// A finished take that could not be published to the library. The recovery
 /// directory is private to the phone. This is not a new interchange format.
@@ -20,6 +21,45 @@ public struct PendingTake: Sendable {
         self.movie = movie
         self.date = date
         self.expectedMovie = expectedMovie || movie != nil
+    }
+}
+
+public extension PendingTake {
+    struct Pose: Sendable {
+        public let frame: Int
+        public let joints: [SIMD2<Float>]
+        public let parents: [Int]
+    }
+
+    /// Three tracked samples for identification. Do not feed a tracking gap
+    /// or a malformed skeleton to the drawing code while recovering a take.
+    var previewPoses: [Pose] {
+        let raw = recording.raw
+        let parents: [Int]
+        switch raw.source {
+        case .arkit:
+            guard let skeleton = recording.skeleton, (try? skeleton.validate()) != nil else { return [] }
+            parents = skeleton.parents
+        case .vision:
+            parents = VisionBody.parents
+        }
+        guard parents.count == raw.jointCount,
+              let first = raw.frames.firstIndex(where: { $0.flags.contains(.bodyTracked) }),
+              let last = raw.frames.lastIndex(where: { $0.flags.contains(.bodyTracked) }) else { return [] }
+        let middle = (first + last)/2
+        let centre = (first...last).lazy.filter { raw.frames[$0].flags.contains(.bodyTracked) }
+            .min { abs($0 - middle) < abs($1 - middle) } ?? first
+        return [first, centre, last].enumerated().compactMap { i, index in
+            let frame = raw.frames[index]
+            guard frame.local.count == parents.count else { return nil }
+            let transforms = MotionSkeleton.model(frame.local, parents:parents)
+            let joints = transforms.map {
+                let point = $0.position
+                return SIMD2(i == 1 ? point.z : -point.x, point.y)
+            }
+            guard joints.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return nil }
+            return Pose(frame:index,joints:joints,parents:parents)
+        }
     }
 }
 

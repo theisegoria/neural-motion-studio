@@ -489,3 +489,21 @@ func recoveryRoundTripsRawTakeAndOriginalOptions(useVision: Bool) throws {
     _ = try CaptureBundle.open(first[0].url)
     _ = try CaptureBundle.open(first[2].url)
 }
+
+@Test(arguments: [false, true])
+func recoveryPreviewSkipsTrackingHolesAndShowsSourceJoints(useVision: Bool) throws {
+    let original = try pendingFixture(useVision:useVision)
+    var recording = original.recording
+    for i in [0,1,57,58,59,60,118,119] { recording.raw.frames[i].flags.remove(.bodyTracked) }
+    let take = PendingTake(recording:recording,options:original.options,movie:nil,date:original.date)
+    let samples = take.previewPoses
+    #expect(samples.map(\.frame) == [2,61,117])
+    #expect(samples.allSatisfy { $0.joints.count == (useVision ? 17:91) && $0.parents.count == $0.joints.count })
+    for (i,sample) in samples.enumerated() {
+        #expect(recording.raw.frames[sample.frame].flags.contains(.bodyTracked))
+        let positions = MotionSkeleton.model(recording.raw.frames[sample.frame].local,parents:sample.parents)
+        #expect(sample.joints == positions.map { SIMD2(i == 1 ? $0.position.z : -$0.position.x, $0.position.y) })
+    }
+    for i in recording.raw.frames.indices { recording.raw.frames[i].flags.remove(.bodyTracked) }
+    #expect(PendingTake(recording:recording,options:original.options,movie:nil,date:original.date).previewPoses.isEmpty)
+}

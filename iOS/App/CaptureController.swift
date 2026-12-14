@@ -41,7 +41,7 @@ import UIKit
     @ObservationIgnored private let finishVideo: @MainActor (ReferenceVideo?) async -> URL?
     @ObservationIgnored private var pipeline: CapturePipeline?
     @ObservationIgnored private var sourceID = UUID()
-    private var pending: PendingTake?
+    private(set) var pending: PendingTake?
     @ObservationIgnored private var live = [LiveSource]()
     @ObservationIgnored private var video: ReferenceVideo? { didSet { tap.set(video) } }
     @ObservationIgnored private let tap = VideoTap()

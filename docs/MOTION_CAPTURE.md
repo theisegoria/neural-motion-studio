@@ -11,7 +11,7 @@ Leaving **Capture** or switching away from the app cancels a countdown. During a
 live preview and asks iOS for time to save the take. Check **Library** when you return. A usable take needs
 at least two frames and a tracked body in at least one frame.
 
-When a library write fails, return to **Capture**. Look at the recovery message before closing the app.
+When a library write fails, return to **Capture**. Identify the pending take by its performer, date, frame count and duration. If tracking data is available, the preview shows the first and last tracked poses from the front and a pose near the midpoint from the side. It skips gaps in tracking. Read the recovery message before closing the app.
 
 - **A protected copy is on this phone.** Open Capture again after restarting the app. Unlock the phone, check available space and choose **Retry Save**.
 - **Motion can be recovered after reopening.** The private copy has the motion only. Keep the app open to retry with the original movie. If the movie is unavailable after restarting, choose **Save Without Video…** and confirm.

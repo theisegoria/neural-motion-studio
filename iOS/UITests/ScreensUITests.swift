@@ -158,6 +158,8 @@ final class ScreensUITests: XCTestCase {
         app.launch()
         let retry = element(app, "retry-save")
         XCTAssertTrue(retry.waitForExistence(timeout: 20))
+        XCTAssertTrue(element(app, "recovery-poses").exists)
+        XCTAssertFalse(element(app, "body-note").exists)
         XCTAssertFalse(element(app, "record").exists)
         let second = XCTAttachment(screenshot: app.screenshot())
         second.name = "Recovered after relaunch"
