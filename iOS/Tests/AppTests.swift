@@ -191,6 +191,9 @@ private func defaults() throws -> UserDefaults {
     capture.stop()
     model.settings.performer = "Another performer"
     try #require(await wait { capture.phase == .saveFailed })
+    #expect(!capture.canSaveWithoutVideo)
+    capture.retrySave(withoutVideo: true)
+    #expect(capture.phase == .saveFailed)
     capture.stop()
     capture.start()
     capture.toggle()
@@ -203,6 +206,67 @@ private func defaults() throws -> UserDefaults {
     try #require(await wait { capture.phase == .idle && capture.saved != nil })
     #expect(model.entries.count == 1 && capture.failure == nil)
     #expect(capture.saved?.manifest.studio.performer == "Original")
+}
+
+enum VideoRecovery: CaseIterable, Sendable {
+    case motionOnly, withVideo, discard
+}
+
+@MainActor @Test(arguments: VideoRecovery.allCases)
+func failedVideoWritePreservesTheOriginalUntilResolved(_ recovery: VideoRecovery) async throws {
+    let directory = scratch()
+    let folder = directory.appendingPathComponent("captures")
+    let movie = directory.appendingPathComponent("reference.mov")
+    let manager = FileManager.default
+    try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? manager.removeItem(at: directory) }
+    // The bundle treats a finished movie as opaque bytes. Exercise its lifetime
+    // without invoking a camera or a hardware encoder in the simulator.
+    let videoBytes = Data("synthetic reference payload".utf8)
+    try videoBytes.write(to: movie)
+    try Data([1]).write(to: folder)
+    let model = AppModel(options: LaunchOptions(arguments: ["-replay", "-countdown", "0"]), defaults: try defaults(), folder: folder)
+    model.settings.performer = "Interrupted"
+    model.settings.referenceVideo = true
+    let capture = CaptureController(options: model.options) { _ in movie }
+    capture.model = model
+    capture.start()
+    defer { capture.stop() }
+    capture.toggle()
+    try #require(await wait { capture.status.frames >= 20 })
+    capture.stop()
+    try #require(await wait { capture.phase == .saveFailed })
+    #expect(capture.canSaveWithoutVideo)
+    model.settings.performer = "Changed after recording"
+    capture.retrySave(withoutVideo: true)
+    #expect(capture.phase == .saving)
+    capture.discardPending()
+    try #require(await wait { capture.phase == .saveFailed })
+    #expect(capture.canSaveWithoutVideo && model.entries.isEmpty)
+    #expect(try Data(contentsOf: movie) == videoBytes)
+    #expect(try Data(contentsOf: folder) == Data([1]))
+
+    if recovery == .discard {
+        capture.discardPending()
+        #expect(capture.phase == .idle && capture.saved == nil && model.entries.isEmpty)
+    } else {
+        try manager.removeItem(at: folder)
+        capture.retrySave(withoutVideo: recovery == .motionOnly)
+        try #require(await wait { capture.phase == .idle && capture.saved != nil })
+        let entry = try #require(capture.saved)
+        #expect(entry.manifest.studio.performer == "Interrupted")
+        #expect(try model.store.load(entry).raw.frames.count >= 20)
+        #expect(model.entries.count == 1)
+        let bundle = try CaptureBundle.open(entry.url)
+        if recovery == .withVideo {
+            #expect(entry.hasVideo)
+            #expect(try bundle.data(role: "video") == videoBytes)
+        } else {
+            #expect(!entry.hasVideo && bundle.manifest.file(role: "video") == nil)
+            #expect(!manager.fileExists(atPath: entry.url.appendingPathComponent("reference.mov").path))
+        }
+    }
+    #expect(!capture.canSaveWithoutVideo && !manager.fileExists(atPath: movie.path))
 }
 
 @MainActor @Test func explicitDiscardReleasesAnUnsavedTake() async throws {

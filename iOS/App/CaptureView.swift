@@ -6,6 +6,7 @@ struct CaptureView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var visible = false
     @State private var confirmDiscard = false
+    @State private var confirmWithoutVideo = false
 
     var body: some View {
         let capture = model.capture
@@ -37,6 +38,16 @@ struct CaptureView: View {
                             .multilineTextAlignment(.center)
                         Button("Retry Save") { capture.retrySave() }
                             .buttonStyle(.borderedProminent)
+                        if capture.canSaveWithoutVideo {
+                            Button("Save Without Video…") { confirmWithoutVideo = true }
+                                .foregroundStyle(.white)
+                                .confirmationDialog("Save this take without its reference video?",
+                                                    isPresented: $confirmWithoutVideo, titleVisibility: .visible) {
+                                    Button("Save Without Video", role: .destructive) { capture.retrySave(withoutVideo: true) }
+                                } message: {
+                                    Text("If the save succeeds, the take will contain only motion data and the temporary movie will be deleted. If it fails, you can still retry with the video.")
+                                }
+                        }
                         Button("Discard…", role: .destructive) { confirmDiscard = true }
                             .confirmationDialog("Discard this unsaved take?", isPresented: $confirmDiscard, titleVisibility: .visible) {
                                 Button("Discard Take", role: .destructive) { capture.discardPending() }

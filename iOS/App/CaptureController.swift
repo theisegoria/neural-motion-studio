@@ -24,6 +24,7 @@ import UIKit
     private(set) var phase = Phase.idle
     private(set) var status = CapturePipeline.Status(source: .arkit)
     private(set) var failure: String?
+    var canSaveWithoutVideo: Bool { phase == .saveFailed && pending?.movie != nil }
     /// The take that was just saved, for the review screen.
     var saved: TakeStore.Entry?
     /// True when frames come from the fixture and not from a camera.
@@ -32,6 +33,7 @@ import UIKit
 
     @ObservationIgnored weak var model: AppModel?
     @ObservationIgnored private let options: LaunchOptions
+    @ObservationIgnored private let finishVideo: @MainActor (ReferenceVideo?) async -> URL?
     @ObservationIgnored private var pipeline: CapturePipeline?
     @ObservationIgnored private var sourceID = UUID()
     @ObservationIgnored private var pending: PendingSave?
@@ -41,8 +43,9 @@ import UIKit
     @ObservationIgnored private var countdown: Task<Void, Never>?
     @ObservationIgnored private var viewport = CGSize(width: 390, height: 844)
 
-    init(options: LaunchOptions) {
+    init(options: LaunchOptions, finishVideo: @escaping @MainActor (ReferenceVideo?) async -> URL? = { await $0?.finish() }) {
         self.options = options
+        self.finishVideo = finishVideo
     }
 
     var sourceName: String {
@@ -193,17 +196,17 @@ import UIKit
         let time = SaveTime()
         Task {
             defer { time.end() }
-            let movie = await writer?.finish()
+            let movie = await finishVideo(writer)
             await save(PendingSave(recording: recording, options: options, movie: movie, date: date), to: model)
         }
     }
 
-    private func save(_ request: PendingSave, to model: AppModel) async {
+    private func save(_ request: PendingSave, to model: AppModel, withoutVideo: Bool = false) async {
         let store = model.store, app = AppModel.app, device = model.device()
         do {
             let entries = try await Task.detached {
                 try store.save(request.recording, options: request.options, app: app, device: device,
-                               video: request.movie, now: request.date)
+                               video: withoutVideo ? nil : request.movie, now: request.date)
             }.value
             if let movie = request.movie { try? FileManager.default.removeItem(at: movie) }
             pending = nil
@@ -211,20 +214,22 @@ import UIKit
             saved = entries.first
             phase = .idle
         } catch {
+            // The original movie stays available even if a motion-only retry fails.
             pending = request
             failure = error.localizedDescription
             phase = .saveFailed
         }
     }
 
-    func retrySave() {
+    func retrySave(withoutVideo: Bool = false) {
         guard phase == .saveFailed, let pending, let model else { return }
+        guard !withoutVideo || canSaveWithoutVideo else { return }
         phase = .saving
         failure = nil
         let time = SaveTime()
         Task {
             defer { time.end() }
-            await save(pending, to: model)
+            await save(pending, to: model, withoutVideo: withoutVideo)
         }
     }
 
