@@ -24,11 +24,18 @@ import StudioKit
             Form {
                 Toggle("Show viewport metrics", isOn: $showMetrics)
                 Toggle("Show interaction hints", isOn: $hints)
-            }.padding(24).frame(width: 330)
+                Section {
+                    Toggle("Save prepared motion beside projects", isOn: $savePreparedMotion)
+                } footer: {
+                    Text("Stores cleaned and retargeted poses in a .derived folder. Turning this off leaves existing folders untouched.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }.formStyle(.grouped).frame(width: 420, height: 260)
         }
     }
     @AppStorage("metrics") private var showMetrics = true
     @AppStorage("hints") private var hints = true
+    @AppStorage("savePreparedMotion") private var savePreparedMotion = false
 }
 
 extension Color {

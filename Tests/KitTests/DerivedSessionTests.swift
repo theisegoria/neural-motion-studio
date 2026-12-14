@@ -33,6 +33,33 @@ private func evict() throws {
     _ = try Engine.stage(other,page:1,mode:0,time:0)
 }
 
+@Test func memoryOnlyPreparationLeavesSavedMotionUntouched() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let project = try prepared()
+    let file = dir.appendingPathComponent("Saved.nmotionproject")
+    try project.encoded().write(to: file)
+    let output = dir.appendingPathComponent("Memory.nmotion")
+    let first = try Engine.stage(project, page: 1, mode: 0, time: 0.3, source: nil)
+    #expect(first.derived == nil)
+    try Engine.exportChoice(project, name: "Model", to: output, source: nil)
+    #expect(DerivedStore.sidecar(file) == nil)
+    let before = try Data(contentsOf: output)
+    #expect(try Engine.stage(project, page: 1, mode: 0, time: 0.3, source: file).derived == .written)
+    let directory = try #require(DerivedStore.sidecar(file))
+    let previous = files(directory)
+    #expect(!previous.isEmpty)
+    let disk = dir.appendingPathComponent("Disk.nmotion")
+    try Engine.exportChoice(project, name: "Model", to: disk, source: file)
+    #expect(try Data(contentsOf: disk) == before)
+    var edited = project
+    edited["contact"] = 0.032
+    #expect(try Engine.stage(edited, page: 1, mode: 0, time: 0.3, source: nil).derived == nil)
+    _ = try Engine.train(edited, source: nil) { _, _, _ in }
+    #expect(files(directory) == previous)
+    #expect(try Data(contentsOf: file) == project.encoded())
+}
+
 @Test func openDocumentWritesAndRestoresItsDerivedStore() throws {
     let dir = try scratch()
     defer { try? FileManager.default.removeItem(at:dir) }

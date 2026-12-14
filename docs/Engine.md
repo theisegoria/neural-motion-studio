@@ -276,7 +276,7 @@ A directory named after the project file with `.derived` appended is picked up b
 
 ### In the app
 
-A saved document uses the same directory beside its file. The window passes the file location to the kit with every preview, training run and export, and [the kit](../Sources/Kit/WorkspaceEngine.swift) does the rest.
+The app prepares motion in memory by default. In **Settings**, turn on **Save prepared motion beside projects** to reuse cleaned and retargeted poses on disk. A saved document then passes its location to [the kit](../Sources/Kit/WorkspaceEngine.swift) for preview, training, restart and export. Disabling the setting leaves existing folders in place. The preference stays on the Mac, and the CLI's explicit `derive` workflow is independent.
 
 - With **Clean planted feet** or a target rig, the first preview after opening restores the poses when the store is current. Otherwise it computes them and writes the store. The inspector shows **Prepared motion** as *Restored from store*, *Computed and stored* or *Computed, not stored*.
 - An edit that changes the prepared motion computes again and replaces the store. Controller and training settings reuse the poses in memory. Clips and Match share one store, also when get-up tags are present.

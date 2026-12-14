@@ -76,7 +76,7 @@ struct ExportList: View {
     private var gate = TrainingGate()
     private var operation: Task<Void,Never>?
 
-    func train(_ document: StudioDocument, undo: UndoManager?) {
+    func train(_ document: StudioDocument, undo: UndoManager?, preparedSource: URL?) {
         guard !running else { return }
         let p = document.project
         var record: TrainingRecord
@@ -109,9 +109,8 @@ struct ExportList: View {
                 document.change(snapshot,undo:undo,name:studioString("Training checkpoint"))
             }
         }
-        let file = document.configuration?.fileURL
         let worker = Task.detached(priority:.userInitiated) {
-            try Engine.train(p.withoutHistory,source:file) { fraction,title,sample in
+            try Engine.train(p.withoutHistory,source:preparedSource) { fraction,title,sample in
                 try handle.check()
                 if let sample { handle.append(sample) }
                 Task { @MainActor in receive(fraction,title,sample) }
@@ -145,6 +144,7 @@ struct ExportList: View {
 struct TrainingBoard: View {
     @Bindable var run: TrainingRun
     let document: StudioDocument
+    let preparedSource: URL?
     @Environment(\.undoManager) private var undo
     private var record: TrainingRecord? {
         guard !run.running else { return nil }
@@ -180,7 +180,7 @@ struct TrainingBoard: View {
             HStack {
                 Button("Restore settings") { _ = restore(record) }
                 if record.state != .completed {
-                    Button("Restart run") { if restore(record) { run.train(document,undo:undo) } }
+                    Button("Restart run") { if restore(record) { run.train(document,undo:undo,preparedSource:preparedSource) } }
                 }
                 Spacer()
                 Button("Export Metrics…") { saveMetrics(record) }.disabled(record.samples.isEmpty)

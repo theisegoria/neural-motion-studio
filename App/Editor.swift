@@ -43,6 +43,8 @@ struct Editor: View {
     @State private var stageJob: Task<StageFrame,Error>?
     @AppStorage("metrics") private var showMetrics = true
     @AppStorage("hints") private var hints = true
+    @AppStorage("savePreparedMotion") private var savePreparedMotion = false
+    private var preparedSource: URL? { savePreparedMotion ? document.configuration?.fileURL : nil }
     private var exportingPage: Bool { page == Workspace.names.count-1 }
     private var request: Request {
         var p = document.project.withoutHistory
@@ -51,7 +53,7 @@ struct Editor: View {
             p["turn"] = min(100,max(-100,stick.x*100))
             p["speed"] = min(3,max(0,stick.y*3))
         }
-        return Request(project:p,page:page,mode:mode,revision:refreshID,time:time,source:document.configuration?.fileURL)
+        return Request(project:p,page:page,mode:mode,revision:refreshID,time:time,source:preparedSource)
     }
 
     private var split: some View {
@@ -126,7 +128,7 @@ struct Editor: View {
                 }.padding(10)
             }
             if page == 3 {
-                TrainingBoard(run:run,document:document)
+                TrainingBoard(run:run,document:document,preparedSource:preparedSource)
             } else if exportingPage {
                 ExportList(selection:$exportChoice)
             } else {
@@ -263,7 +265,7 @@ struct Editor: View {
 
     private func save() {
         let source = document.project.withoutHistory
-        let file = document.configuration?.fileURL
+        let file = preparedSource
         let choice = exportChoice
         guard let item = Workspace.exports.first(where:{ $0.id == choice }) else { return }
         let panel = NSSavePanel()
@@ -305,7 +307,7 @@ struct Editor: View {
     private func performPrimary() {
         switch page {
         case 0: importing = true
-        case 3: run.train(document,undo:undo)
+        case 3: run.train(document,undo:undo,preparedSource:preparedSource)
         case 4: save()
         default: playing.toggle()
         }

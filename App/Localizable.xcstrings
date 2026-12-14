@@ -1,6 +1,8 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Stores cleaned and retargeted poses in a .derived folder. Turning this off leaves existing folders untouched.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Stores cleaned and retargeted poses in a .derived folder. Turning this off leaves existing folders untouched."}},"ja":{"stringUnit":{"state":"needs_review","value":"補正またはリターゲットしたポーズを .derived フォルダに保存します。オフにしても既存のフォルダは残ります。"}}}},
+    "Save prepared motion beside projects": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Save prepared motion beside projects"}},"ja":{"stringUnit":{"state":"needs_review","value":"処理済みのモーションをプロジェクトと同じ場所に保存"}}}},
     "Import Capture…": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Import Capture…"}},"ja":{"stringUnit":{"state":"needs_review","value":"キャプチャを読み込む…"}}}},
     "Check Capture Quality…": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Check Capture Quality…"}},"ja":{"stringUnit":{"state":"needs_review","value":"キャプチャの品質を確認…"}}}},
     "Capture Quality": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Capture Quality"}},"ja":{"stringUnit":{"state":"needs_review","value":"キャプチャの品質"}}}},
