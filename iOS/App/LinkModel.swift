@@ -55,6 +55,7 @@ final class LiveSender: @unchecked Sendable {
     @ObservationIgnored private var browser: LinkBrowser?
     @ObservationIgnored private var session: LinkSession?
     @ObservationIgnored private var liveTask: Task<Void, Never>?
+    @ObservationIgnored private var liveID: UUID?
 
     init(store: any LinkSecretStore = KeychainSecretStore(service: "io.github.theisegoria.neuralmotionstudio.capture.link")) {
         trusted = TrustedMacs(store: store)
@@ -155,19 +156,31 @@ final class LiveSender: @unchecked Sendable {
             live = true
             status = "Waiting for approval on \(peer.name)…"
             let events = sender.begin()
+            let id = UUID()
+            liveID = id
             liveTask = Task { [weak self] in
                 do {
                     let session = try await LinkClient.live(format: LivePose.format, to: peer.endpoint, code: code)
+                    guard self?.liveID == id, !Task.isCancelled else {
+                        session.close()
+                        return
+                    }
                     self?.session = session
                     self?.status = "Live preview on \(peer.name)."
-                    for await event in events { try await session.send(event) }
-                } catch { self?.failure = error.localizedDescription }
-                self?.stopLive()
+                    for await event in events {
+                        try Task.checkCancellation()
+                        try await session.send(event)
+                    }
+                } catch {
+                    if self?.liveID == id, !Task.isCancelled { self?.failure = error.localizedDescription }
+                }
+                if self?.liveID == id { self?.stopLive() }
             }
         } catch { failure = error.localizedDescription }
     }
 
     func stopLive() {
+        liveID = nil
         sender.end()
         session?.close()
         session = nil

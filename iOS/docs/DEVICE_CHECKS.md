@@ -41,3 +41,14 @@ of `iOS/project.yml`, then run `xcodegen generate` in `iOS/`.
 | 30 | `capture-report` on a real walk | The contact count matches the steps taken | Unverified | |
 | 31 | `Samples/Rigs/arkit-body.rig.json` | Copy `arkit-rig.json` from the first real take into `Samples/Rigs/` | Unverified | |
 | 32 | A real walk on a target rig | Import a take, set a target rig with a matching rest pose, and judge the result by eye | Unverified | |
+| 33 | Leaving Capture during a take | Record a tracked walk with a clap, switch to Library without pressing Stop and open the new take. Check the marker and confirm that the live preview on the Mac ends | Unverified | |
+| 34 | Locking the phone during a take | Enable reference video, record a tracked walk and lock the screen. Unlock and check for one playable take or a prompt to retry the save. Check the movie and raw frames | Unverified | |
+| 35 | Interrupted pairing | Leave Capture while a live preview awaits Mac approval. Start another preview with a fresh code and check that the previous session cannot cancel it | Unverified | |
+
+Leaving Capture or switching away from the app cancels a countdown. Once recording
+has started, the app tries to save any usable take and requests background time to
+finish writing. If the write fails, keep the app open and return to Capture to
+choose **Retry Save** or explicitly discard the take. The pending recording stays in
+memory and cannot survive termination. The simulator tests exercise these transitions
+with synthetic frames and a blocked output directory. Device locking, camera video
+and live pairing still require the checks above.

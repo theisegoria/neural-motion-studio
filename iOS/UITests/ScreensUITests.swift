@@ -2,16 +2,16 @@ import XCTest
 
 /// The replay source plays the fixture through every screen.
 final class ScreensUITests: XCTestCase {
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+    @MainActor private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
-    private func text(_ element: XCUIElement) -> String {
+    @MainActor private func text(_ element: XCUIElement) -> String {
         guard element.exists else { return "" }
         return "\(element.label) \(element.value as? String ?? "")"
     }
 
-    private func wait(_ seconds: TimeInterval = 15, _ what: String, _ condition: () -> Bool) {
+    @MainActor private func wait(_ seconds: TimeInterval = 15, _ what: String, _ condition: () -> Bool) {
         let end = Date().addingTimeInterval(seconds)
         while Date() < end {
             if condition() { return }
@@ -21,7 +21,7 @@ final class ScreensUITests: XCTestCase {
     }
 
     /// Scrolls until the element is on screen.
-    private func reveal(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+    @MainActor private func reveal(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         let found = element(app, id)
         for _ in 0..<4 where !(found.exists && found.isHittable) { app.swipeUp() }
         XCTAssertTrue(found.waitForExistence(timeout: 5), "\(id) should be on screen.")
@@ -120,6 +120,50 @@ final class ScreensUITests: XCTestCase {
         wait(10, "Every take should be deleted.") { self.text(self.element(app, "take-count")).contains("0") }
         app.tabBars.buttons["Library"].tap()
         XCTAssertTrue(app.staticTexts["No takes yet"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor private func startRecording() -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-replay", "-reset", "-countdown", "0"]
+        app.launch()
+        let firstRun = element(app, "first-run-continue")
+        XCTAssertTrue(firstRun.waitForExistence(timeout: 20))
+        firstRun.tap()
+        wait(15, "A tracked body should be ready to record.") {
+            self.text(self.element(app, "body-note")).contains("Whole body in view")
+        }
+        element(app, "record").tap()
+        wait(10, "The take should contain at least one second of motion.") {
+            let length = self.text(self.element(app, "take-length"))
+            return length.contains(":") && !length.contains("0:00")
+        }
+        return app
+    }
+
+    @MainActor func testLeavingCaptureKeepsTheTake() {
+        let app = startRecording()
+        // Switch tabs without pressing Stop. The Library should show the take
+        // even if it was already visible when the write finished.
+        app.tabBars.buttons["Library"].tap()
+        let row = element(app, "take-row")
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        row.tap()
+        XCTAssertTrue(element(app, "stick-front").waitForExistence(timeout: 15))
+        XCTAssertFalse(element(app, "review-failure").exists)
+    }
+
+    @MainActor func testBackgroundingKeepsTheTake() {
+        let app = startRecording()
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
+        app.activate()
+        XCTAssertTrue(element(app, "stick-front").waitForExistence(timeout: 15))
+        XCTAssertFalse(element(app, "review-failure").exists)
+        app.navigationBars.buttons.firstMatch.tap()
+        wait(10, "Capture should be ready for another take.") {
+            self.element(app, "record").label == "Record"
+        }
     }
 
     @MainActor func testEmptyBodyTrackingSwitchesToCameraPose() {

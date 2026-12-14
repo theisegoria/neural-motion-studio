@@ -118,7 +118,7 @@ private func defaults() throws -> UserDefaults {
     #endif
     capture.stop()
     model.deleteAll()
-    #expect(model.entries.isEmpty && model.storageBytes == 0)
+    #expect(model.entries.isEmpty && model.storageBytes == 0 && capture.saved == nil)
 }
 
 @MainActor @Test func emptyBodyAnchorsSwitchTheAppToCameraPose() async throws {
@@ -138,6 +138,110 @@ private func defaults() throws -> UserDefaults {
     #expect(entry.manifest.studio.source == "vision" && entry.manifest.studio.twist == "unknown")
     #expect(entry.manifest.file(role: "rig")?.path == "vision-rig.json")
     capture.stop()
+}
+
+@MainActor @Test func interruptingRecordingSavesOnceAndStopsPreview() async throws {
+    let folder = scratch()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let model = AppModel(options: LaunchOptions(arguments: ["-replay", "-countdown", "0"]), defaults: try defaults(), folder: folder)
+    let capture = model.capture
+    capture.start()
+    defer { capture.stop() }
+    try #require(await wait { capture.status.wholeBody })
+    capture.toggle()
+    try #require(await wait { capture.status.frames >= 20 })
+    capture.mark()
+    try #require(await wait { capture.status.markers == 1 })
+    let preview = model.link.sender.begin()
+    var finished = false
+    let consumer = Task {
+        for await _ in preview {}
+        finished = true
+    }
+    defer { consumer.cancel() }
+    capture.stop()
+    #expect(capture.phase == .saving)
+    capture.stop()
+    capture.start()
+    capture.toggle()
+    #expect(capture.phase == .saving)
+    try #require(await wait { capture.phase == .idle && capture.saved != nil })
+    let entry = try #require(capture.saved)
+    #expect(model.entries.map(\.id) == [entry.id])
+    let raw = try model.store.load(entry).raw
+    #expect(raw.frames.count >= 20)
+    #expect(entry.manifest.studio.markers?.count == 1)
+    #expect(await wait(1) { finished })
+    model.delete(entry)
+    #expect(capture.saved == nil)
+}
+
+@MainActor @Test func failedInterruptionWriteCanBeRetriedWithOriginalMetadata() async throws {
+    // An ordinary file blocks creation of the capture directory.
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try Data([1]).write(to: folder)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let model = AppModel(options: LaunchOptions(arguments: ["-replay", "-countdown", "0"]), defaults: try defaults(), folder: folder)
+    let capture = model.capture
+    model.settings.performer = "Original"
+    capture.start()
+    defer { capture.stop() }
+    capture.toggle()
+    try #require(await wait { capture.status.frames >= 20 })
+    capture.stop()
+    model.settings.performer = "Another performer"
+    try #require(await wait { capture.phase == .saveFailed })
+    capture.stop()
+    capture.start()
+    capture.toggle()
+    #expect(capture.phase == .saveFailed && capture.failure != nil && model.entries.isEmpty)
+    try FileManager.default.removeItem(at: folder)
+    capture.retrySave()
+    capture.retrySave()
+    capture.stop()
+    #expect(capture.phase == .saving)
+    try #require(await wait { capture.phase == .idle && capture.saved != nil })
+    #expect(model.entries.count == 1 && capture.failure == nil)
+    #expect(capture.saved?.manifest.studio.performer == "Original")
+}
+
+@MainActor @Test func explicitDiscardReleasesAnUnsavedTake() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try Data([1]).write(to: folder)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let model = AppModel(options: LaunchOptions(arguments: ["-replay", "-countdown", "0"]), defaults: try defaults(), folder: folder)
+    let capture = model.capture
+    capture.start()
+    defer { capture.stop() }
+    capture.toggle()
+    try #require(await wait { capture.status.frames >= 20 })
+    capture.toggle()
+    capture.stop()
+    capture.discardPending()
+    #expect(capture.phase == .saving)
+    try #require(await wait { capture.phase == .saveFailed })
+    capture.discardPending()
+    capture.retrySave()
+    #expect(capture.phase == .idle && capture.failure == nil && model.entries.isEmpty)
+    #expect(try Data(contentsOf: folder) == Data([1]))
+}
+
+@MainActor @Test func cancellingBeforeTheFirstCountdownTickCannotStartAnotherTake() async throws {
+    for seconds in [0, 3] {
+        let folder = scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = AppModel(options: LaunchOptions(arguments: ["-replay", "-countdown", String(seconds)]),
+                             defaults: try defaults(), folder: folder)
+        let capture = model.capture
+        capture.start()
+        defer { capture.stop() }
+        capture.toggle()
+        #expect(capture.phase == .countdown(seconds))
+        capture.stop()
+        capture.start()
+        try #require(await wait { capture.status.wholeBody })
+        #expect(capture.phase == .idle && !capture.status.recording && model.entries.isEmpty)
+    }
 }
 
 @MainActor @Test func pairingCodesAreCheckedBeforeAMacIsTrusted() throws {

@@ -2,6 +2,7 @@ import CompanionFormat
 import Foundation
 import MotionCaptureCore
 import Observation
+import UIKit
 
 /// Runs the capture screen: the source, the countdown, the take and its saving.
 @MainActor @Observable final class CaptureController {
@@ -10,6 +11,14 @@ import Observation
         case countdown(Int)
         case recording
         case saving
+        case saveFailed
+    }
+
+    private struct PendingSave: Sendable {
+        let recording: CapturePipeline.Recording
+        let options: MotionCapture.Options
+        let movie: URL?
+        let date: Date
     }
 
     private(set) var phase = Phase.idle
@@ -24,6 +33,8 @@ import Observation
     @ObservationIgnored weak var model: AppModel?
     @ObservationIgnored private let options: LaunchOptions
     @ObservationIgnored private var pipeline: CapturePipeline?
+    @ObservationIgnored private var sourceID = UUID()
+    @ObservationIgnored private var pending: PendingSave?
     @ObservationIgnored private var live = [LiveSource]()
     @ObservationIgnored private var video: ReferenceVideo? { didSet { tap.set(video) } }
     @ObservationIgnored private let tap = VideoTap()
@@ -51,12 +62,16 @@ import Observation
 
     /// Starts the source. Called when the capture screen appears.
     func start() {
-        guard pipeline == nil, let model else { return }
-        failure = nil
+        guard pipeline == nil, phase == .idle, saved == nil, let model else { return }
         do {
             let (source, fallback) = try makeSources(forceVision: model.settings.forceVision)
+            let id = UUID()
+            sourceID = id
             let pipeline = CapturePipeline(source: source, fallback: fallback) { [weak self] status in
-                DispatchQueue.main.async { self?.status = status }
+                DispatchQueue.main.async {
+                    guard self?.sourceID == id else { return }
+                    self?.status = status
+                }
             }
             let sender = model.link.sender
             pipeline.onFrame { frame, skeleton in sender.push(frame, skeleton: skeleton) }
@@ -68,17 +83,19 @@ import Observation
         }
     }
 
-    /// Stops the source. A take that is running is discarded.
+    /// Lock in any recorded frames before disconnecting the camera. Multiple
+    /// lifecycle callbacks must never reset an in-flight or failed save.
     func stop() {
         countdown?.cancel()
         countdown = nil
+        if case .countdown = phase { phase = .idle }
+        if phase == .recording { finish() }
+        model?.link.stopLive()
+        sourceID = UUID()
         pipeline?.stop()
         pipeline = nil
         for source in live { source.onImage(nil) }
         live = []
-        video?.discard()
-        video = nil
-        phase = .idle
     }
 
     private func bundledTake() throws -> (RawTake, MotionSkeleton) {
@@ -126,8 +143,8 @@ import Observation
             countdown?.cancel()
             countdown = nil
             phase = .idle
-        case .recording: Task { await finish() }
-        case .saving: break
+        case .recording: finish()
+        case .saving, .saveFailed: break
         }
     }
 
@@ -136,13 +153,15 @@ import Observation
         failure = nil
         saved = nil
         let seconds = options.countdown
+        phase = .countdown(seconds)
         countdown = Task { [weak self] in
+            guard !Task.isCancelled else { return }
             for remaining in stride(from: seconds, to: 0, by: -1) {
                 self?.phase = .countdown(remaining)
                 try? await Task.sleep(for: .seconds(1))
                 if Task.isCancelled { return }
             }
-            guard let self, let pipeline = self.pipeline else { return }
+            guard !Task.isCancelled, let self, let pipeline = self.pipeline else { return }
             if self.model?.settings.referenceVideo == true, !self.replaying { self.video = ReferenceVideo() }
             if self.model?.settings.livePreview == true { self.model?.link.startLive() }
             pipeline.record()
@@ -155,34 +174,83 @@ import Observation
         pipeline?.mark()
     }
 
-    private func finish() async {
+    private func finish() {
         guard phase == .recording, let pipeline, let model else { return }
         phase = .saving
         model.link.stopLive()
-        let recording = pipeline.finish()
-        let movie = await video?.finish()
+        let writer = video
         video = nil
-        guard let recording else {
-            if let movie { try? FileManager.default.removeItem(at: movie) }
-            failure = "No body was tracked during the take, so nothing was saved."
+        guard let recording = pipeline.finish() else {
+            writer?.discard()
+            failure = "Too few frames or no tracked body. Nothing was saved."
             phase = .idle
             return
         }
         let settings = model.settings
         let options = MotionCapture.Options(frameRate: settings.frameRate, filter: settings.filter, performer: settings.performer,
                                             dropUntracked: settings.dropUntracked)
+        let date = Date()
+        let time = SaveTime()
+        Task {
+            defer { time.end() }
+            let movie = await writer?.finish()
+            await save(PendingSave(recording: recording, options: options, movie: movie, date: date), to: model)
+        }
+    }
+
+    private func save(_ request: PendingSave, to model: AppModel) async {
         let store = model.store, app = AppModel.app, device = model.device()
         do {
             let entries = try await Task.detached {
-                defer { if let movie { try? FileManager.default.removeItem(at: movie) } }
-                return try store.save(recording, options: options, app: app, device: device, video: movie)
+                try store.save(request.recording, options: request.options, app: app, device: device,
+                               video: request.movie, now: request.date)
             }.value
+            if let movie = request.movie { try? FileManager.default.removeItem(at: movie) }
+            pending = nil
             model.refresh()
             saved = entries.first
+            phase = .idle
         } catch {
+            pending = request
             failure = error.localizedDescription
+            phase = .saveFailed
         }
+    }
+
+    func retrySave() {
+        guard phase == .saveFailed, let pending, let model else { return }
+        phase = .saving
+        failure = nil
+        let time = SaveTime()
+        Task {
+            defer { time.end() }
+            await save(pending, to: model)
+        }
+    }
+
+    func discardPending() {
+        guard phase == .saveFailed else { return }
+        if let movie = pending?.movie { try? FileManager.default.removeItem(at: movie) }
+        pending = nil
+        failure = nil
         phase = .idle
+    }
+}
+
+/// Ask for time to finish a write if the app leaves the foreground.
+@MainActor private final class SaveTime {
+    private var identifier: UIBackgroundTaskIdentifier = .invalid
+
+    init() {
+        identifier = UIApplication.shared.beginBackgroundTask(withName: "Save motion take") { [weak self] in
+            self?.end()
+        }
+    }
+
+    func end() {
+        guard identifier != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(identifier)
+        identifier = .invalid
     }
 }
 

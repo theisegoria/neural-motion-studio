@@ -113,12 +113,18 @@ struct LaunchOptions: Equatable {
     }
 
     func delete(_ entry: TakeStore.Entry) {
-        do { try store.delete(entry) } catch { failure = error.localizedDescription }
+        do {
+            try store.delete(entry)
+            if capture.saved?.id == entry.id { capture.saved = nil }
+        } catch { failure = error.localizedDescription }
         refresh()
     }
 
     func deleteAll() {
-        do { try store.deleteAll() } catch { failure = error.localizedDescription }
+        do {
+            try store.deleteAll()
+            capture.saved = nil
+        } catch { failure = error.localizedDescription }
         refresh()
     }
 

@@ -4,6 +4,8 @@ import SwiftUI
 struct CaptureView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
+    @State private var visible = false
+    @State private var confirmDiscard = false
 
     var body: some View {
         let capture = model.capture
@@ -29,7 +31,19 @@ struct CaptureView: View {
                             .accessibilityIdentifier("countdown")
                     }
                     Spacer()
-                    controls(capture)
+                    if capture.phase == .saveFailed {
+                        Text("This take is in memory. Save it before closing the app.")
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                        Button("Retry Save") { capture.retrySave() }
+                            .buttonStyle(.borderedProminent)
+                        Button("Discard…", role: .destructive) { confirmDiscard = true }
+                            .confirmationDialog("Discard this unsaved take?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                                Button("Discard Take", role: .destructive) { capture.discardPending() }
+                            }
+                    } else {
+                        controls(capture)
+                    }
                 }
                 .padding()
             }
@@ -38,15 +52,32 @@ struct CaptureView: View {
                 ReviewView(entry: entry)
             }
         }
-        .onAppear { if model.firstRunDone { capture.start() } }
-        .onDisappear { capture.stop() }
-        .onChange(of: model.firstRunDone) { _, done in if done { capture.start() } }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { if model.firstRunDone { capture.start() } } else { capture.stop() }
+        .onAppear {
+            visible = true
+            updateSource()
+        }
+        .onDisappear {
+            visible = false
+            capture.stop()
+        }
+        .onChange(of: model.firstRunDone) { updateSource() }
+        .onChange(of: scenePhase) { updateSource() }
+        .onChange(of: capture.saved?.id) { updateSource() }
+        .onChange(of: capture.phase) { _, phase in
+            if phase == .idle || phase == .saveFailed { updateSource() }
         }
         .onChange(of: model.settings.forceVision) { _, _ in
             capture.stop()
+            updateSource()
+        }
+    }
+
+    private func updateSource() {
+        let capture = model.capture
+        if visible, scenePhase == .active, model.firstRunDone, capture.saved == nil, capture.phase != .saveFailed {
             capture.start()
+        } else {
+            capture.stop()
         }
     }
 
