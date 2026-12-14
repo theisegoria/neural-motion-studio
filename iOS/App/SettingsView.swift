@@ -51,7 +51,7 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .onAppear { model.refresh() }
-            .confirmationDialog("Delete every take on this phone? This cannot be undone.", isPresented: $confirming, titleVisibility: .visible) {
+            .confirmationDialog("Delete every saved take? Unsaved motion in Capture stays available. This cannot be undone.", isPresented: $confirming, titleVisibility: .visible) {
                 Button("Delete all takes", role: .destructive) { model.deleteAll() }
                     .accessibilityIdentifier("delete-all-confirm")
             }

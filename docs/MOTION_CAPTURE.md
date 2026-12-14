@@ -11,9 +11,20 @@ Leaving **Capture** or switching away from the app cancels a countdown. During a
 live preview and asks iOS for time to save the take. Check **Library** when you return. A usable take needs
 at least two frames and a tracked body in at least one frame.
 
-If saving fails, **keep the app open**. The pending take is in memory and can be lost if the app closes.
-Return to **Capture** and tap **Retry Save** once the phone has enough free space and is unlocked. To abandon
-the unsaved take, choose **Discard…** and confirm **Discard Take**.
+When a library write fails, return to **Capture**. Look at the recovery message before closing the app.
+
+- **A protected copy is on this phone.** Open Capture again after restarting the app. Unlock the phone, check available space and choose **Retry Save**.
+- **Motion can be recovered after reopening.** The private copy has the motion only. Keep the app open to retry with the original movie. If the movie is unavailable after restarting, choose **Save Without Video…** and confirm.
+- **This take is only in memory.** The recovery write also failed. Keep the app open, free some space or unlock the phone and choose **Retry Save**.
+- **Retry Recovery** appears if the private copy cannot be read. A new capture cannot overwrite the pending one. Unlock the phone and try again. **Discard… → Discard Take** deletes the private copy and abandons the unsaved take.
+
+The extra copy is attempted only after a completed recording fails to save. An interruption during recording, finishing a movie or writing the recovery files can still lose data. The simulator exercises process termination after a successful recovery write. Locking during capture and running out of physical storage need device tests.
+
+### How recovery works
+
+A recovery directory in the app’s private Application Support area holds the raw frames, filter settings, performer label, original timestamp, skeleton and an optional finished movie. It is excluded from backups and uses complete file protection on iOS. The app stages the directory before publishing it. It checks the motion and movie with SHA-256 when reopening. A missing or changed movie requires explicit permission to save motion alone. A corrupt motion file blocks recording until the copy can be read or is discarded.
+
+The recovery reader only opens fixed filenames inside that directory. Recovery files never appear as takes in Files or in transfer lists. The saved library format stays at version 1. A repeated save reuses a matching part only after checking its bundle, capture ID and raw-frame digest. This also handles quitting between writing a library entry and clearing the recovery copy. **Delete all takes** in Settings clears saved library entries. Discard a pending recording separately in Capture.
 
 For long sessions, leave **Settings → Capture → Reference video** off unless you need the movie.
 The recorder splits long motion into parts but keeps the whole reference movie in the first bundle.

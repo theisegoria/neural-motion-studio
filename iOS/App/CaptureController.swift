@@ -14,17 +14,22 @@ import UIKit
         case saveFailed
     }
 
-    private struct PendingSave: Sendable {
-        let recording: CapturePipeline.Recording
-        let options: MotionCapture.Options
-        let movie: URL?
-        let date: Date
-    }
-
     private(set) var phase = Phase.idle
     private(set) var status = CapturePipeline.Status(source: .arkit)
     private(set) var failure: String?
-    var canSaveWithoutVideo: Bool { phase == .saveFailed && pending?.movie != nil }
+    private(set) var recoveryCoverage = CaptureRecovery.Coverage.none
+    var canSaveWithoutVideo: Bool { phase == .saveFailed && pending?.expectedMovie == true }
+    var movieMissing: Bool { canSaveWithoutVideo && pending?.movie == nil }
+    var needsRestore: Bool { phase == .saveFailed && pending == nil }
+    var recoveryMessage: String {
+        if needsRestore { return "Unlock the phone and try opening the recovery copy again." }
+        if movieMissing { return "The movie is unavailable. You can still save the recovered motion." }
+        switch recoveryCoverage {
+        case .none: return "This take is only in memory. Save it before closing the app."
+        case .motion: return "Motion can be recovered after reopening. Keep the app open to save the movie too."
+        case .complete: return "A protected copy is on this phone. You can retry after reopening the app."
+        }
+    }
     /// The take that was just saved, for the review screen.
     var saved: TakeStore.Entry?
     /// True when frames come from the fixture and not from a camera.
@@ -36,7 +41,7 @@ import UIKit
     @ObservationIgnored private let finishVideo: @MainActor (ReferenceVideo?) async -> URL?
     @ObservationIgnored private var pipeline: CapturePipeline?
     @ObservationIgnored private var sourceID = UUID()
-    @ObservationIgnored private var pending: PendingSave?
+    private var pending: PendingTake?
     @ObservationIgnored private var live = [LiveSource]()
     @ObservationIgnored private var video: ReferenceVideo? { didSet { tap.set(video) } }
     @ObservationIgnored private let tap = VideoTap()
@@ -197,24 +202,74 @@ import UIKit
         Task {
             defer { time.end() }
             let movie = await finishVideo(writer)
-            await save(PendingSave(recording: recording, options: options, movie: movie, date: date), to: model)
+            await save(PendingTake(recording: recording, options: options, movie: movie, date: date), to: model)
         }
     }
 
-    private func save(_ request: PendingSave, to model: AppModel, withoutVideo: Bool = false) async {
-        let store = model.store, app = AppModel.app, device = model.device()
+    /// Block new recordings until the user resolves this private copy. The
+    /// potentially large payload and video verification stay off the UI thread.
+    func restoreIfNeeded() {
+        guard let model, phase == .idle || needsRestore else { return }
+        let recovery = model.recovery
         do {
+            guard try recovery.hasPendingTake() else {
+                phase = .idle
+                failure = nil
+                return
+            }
+        } catch {
+            failure = error.localizedDescription
+            phase = .saveFailed
+            return
+        }
+        phase = .saving
+        Task {
+            do {
+                let take = try await Task.detached { try recovery.restore() }.value
+                pending = take
+                recoveryCoverage = take.expectedMovie && take.movie == nil ? .motion : .complete
+                failure = "An earlier recording was not saved to the library."
+            } catch {
+                failure = "Could not open the recovery copy. " + error.localizedDescription
+            }
+            phase = .saveFailed
+        }
+    }
+
+    private func save(_ request: PendingTake, to model: AppModel, withoutVideo: Bool = false) async {
+        let store = model.store, app = AppModel.app, device = model.device(), recovery = model.recovery
+        do {
+            #if targetEnvironment(simulator)
+            if options.simulateWriteFailure { throw CocoaError(.fileWriteOutOfSpace) }
+            #endif
             let entries = try await Task.detached {
                 try store.save(request.recording, options: request.options, app: app, device: device,
-                               video: withoutVideo ? nil : request.movie, now: request.date)
+                               video: withoutVideo ? nil : request.movie, now: request.date, recoveryID: request.id)
             }.value
+            model.refresh()
+            if recoveryCoverage != .none {
+                do { try recovery.clear() }
+                catch {
+                    // Retrying with this take's ID reopens already published parts.
+                    pending = request
+                    failure = "The library copy was saved. To remove the recovery copy, unlock the phone and retry."
+                    phase = .saveFailed
+                    return
+                }
+            }
             if let movie = request.movie { try? FileManager.default.removeItem(at: movie) }
             pending = nil
-            model.refresh()
+            recoveryCoverage = .none
             saved = entries.first
             phase = .idle
         } catch {
-            // The original movie stays available even if a motion-only retry fails.
+            // Only pay the extra write cost if a normal save fails. A failed
+            // motion-only retry must never supersede the original movie.
+            if recoveryCoverage == .none {
+                recoveryCoverage = await Task.detached {
+                    (try? recovery.preserve(request)) ?? .none
+                }.value
+            }
             pending = request
             failure = error.localizedDescription
             phase = .saveFailed
@@ -223,7 +278,7 @@ import UIKit
 
     func retrySave(withoutVideo: Bool = false) {
         guard phase == .saveFailed, let pending, let model else { return }
-        guard !withoutVideo || canSaveWithoutVideo else { return }
+        guard withoutVideo ? canSaveWithoutVideo : !movieMissing else { return }
         phase = .saving
         failure = nil
         let time = SaveTime()
@@ -234,7 +289,15 @@ import UIKit
     }
 
     func discardPending() {
-        guard phase == .saveFailed else { return }
+        guard phase == .saveFailed, let model else { return }
+        if needsRestore || recoveryCoverage != .none {
+            do { try model.recovery.clear() }
+            catch {
+                failure = "Could not discard the recovery copy. " + error.localizedDescription
+                return
+            }
+        }
+        recoveryCoverage = .none
         if let movie = pending?.movie { try? FileManager.default.removeItem(at: movie) }
         pending = nil
         failure = nil

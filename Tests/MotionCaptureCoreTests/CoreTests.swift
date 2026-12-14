@@ -365,3 +365,127 @@ private func fixture() throws -> (raw: RawTake, skeleton: MotionSkeleton) {
     #expect(throws: CaptureError.self) { try LivePose.decode(Data(#"{"type":"event","kind":"other"}"#.utf8)) }
     #expect(throws: CaptureError.self) { try LivePose.skeleton(source: "x", names: [String](repeating: String(repeating: "n", count: 300), count: 256), parents: []).encoded() }
 }
+
+// MARK: Failed library writes and cold launch
+
+private func pendingFixture(movie: URL? = nil, useVision: Bool = false) throws -> PendingTake {
+    let walk = try fixture()
+    let raw = try useVision ? ReplaySource.visionTake(from: walk.raw, skeleton: walk.skeleton) : walk.raw
+    let recording = CapturePipeline.Recording(raw: raw, skeleton: useVision ? nil : walk.skeleton,
+                                              estimatedScale: useVision ? nil : 1.04, captureRate: 59.94)
+    return PendingTake(recording: recording,
+                       options: .init(frameRate: 30, filter: .init(enabled: true), performer: "Walk / 右", dropUntracked: true),
+                       movie: movie, date: Date(timeIntervalSinceReferenceDate: 2_345_678.125))
+}
+
+@Test(arguments: [false, true])
+func recoveryRoundTripsRawTakeAndOriginalOptions(useVision: Bool) throws {
+    let fm = FileManager.default, root = try scratch()
+    defer { try? fm.removeItem(at: root) }
+    let recovery = CaptureRecovery(folder: root.appendingPathComponent("private"), protect: false)
+    #expect(try !recovery.hasPendingTake())
+    let take = try pendingFixture(useVision: useVision)
+    #expect(try recovery.preserve(take) == .complete)
+    #expect(try recovery.hasPendingTake())
+    #expect(throws: CaptureError.self) { try recovery.preserve(try pendingFixture()) }
+    let restored = try CaptureRecovery(folder: recovery.folder, protect: false).restore()
+    #expect(restored.id == take.id && restored.date == take.date)
+    #expect(restored.recording.raw == take.recording.raw && restored.recording.skeleton == take.recording.skeleton)
+    #expect(restored.options == take.options && restored.movie == nil && !restored.expectedMovie)
+    #expect(restored.recording.estimatedScale == take.recording.estimatedScale && restored.recording.captureRate == 59.94)
+    let store = TakeStore(folder: root.appendingPathComponent("captures"), protect: false)
+    let result = try store.save(restored.recording, options: restored.options, app: app, device: device,
+                                now: restored.date, recoveryID: restored.id)
+    #expect(result.count == 1 && result[0].manifest.studio.performer == "Walk / 右")
+    #expect(try store.load(result[0]).raw == take.recording.raw)
+    try recovery.clear()
+    try recovery.clear()
+    #expect(try !recovery.hasPendingTake())
+    #expect(store.entries().count == 1)
+}
+
+@Test func recoveryRetainsMotionIfMovieDisappearsOrChanges() throws {
+    let fm = FileManager.default, root = try scratch()
+    defer { try? fm.removeItem(at: root) }
+    let recovery = CaptureRecovery(folder: root.appendingPathComponent("private"), protect: false)
+    let movie = root.appendingPathComponent("private-original.mov")
+    let take = try pendingFixture(movie: movie)
+    #expect(try recovery.preserve(take) == .motion)
+    let motion = try recovery.restore()
+    #expect(motion.movie == nil && motion.expectedMovie)
+    try recovery.clear()
+    let bytes = Data("synthetic movie".utf8)
+    try bytes.write(to: movie)
+    #expect(try recovery.preserve(take) == .complete)
+    try fm.removeItem(at: movie)
+    let copy = try #require(try recovery.restore().movie)
+    #expect(try Data(contentsOf: copy) == bytes)
+    try Data("truncated".utf8).write(to: copy)
+    let retrieved = try recovery.restore()
+    #expect(retrieved.expectedMovie && retrieved.movie == nil && retrieved.recording.raw == take.recording.raw)
+    try fm.removeItem(at: copy)
+    try bytes.write(to: movie)
+    try fm.createSymbolicLink(at: copy, withDestinationURL: movie)
+    #expect(try recovery.restore().movie == nil)
+    try recovery.clear()
+    #expect(try Data(contentsOf: movie) == bytes)
+}
+
+@Test func recoveryRejectsTruncatedMotionOrUnknownVersionAndPreservesTheCopy() throws {
+    let fm = FileManager.default, root = try scratch()
+    defer { try? fm.removeItem(at: root) }
+    let recovery = CaptureRecovery(folder: root, protect: false)
+    let staging = root.appendingPathComponent("writing")
+    try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+    try Data([1]).write(to: staging.appendingPathComponent("raw.bin"))
+    #expect(try !recovery.hasPendingTake())
+    #expect(!fm.fileExists(atPath: staging.path))
+    let take = try pendingFixture()
+    _ = try recovery.preserve(take)
+    let metadata = root.appendingPathComponent("pending/take.json")
+    let bytes = try Data(contentsOf: metadata)
+    var fields = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+    fields["version"] = 99
+    try JSONSerialization.data(withJSONObject: fields).write(to: metadata)
+    #expect(throws: CaptureError.self) { try recovery.restore() }
+    try bytes.write(to: metadata)
+    let raw = root.appendingPathComponent("pending/raw.bin")
+    try Data([0xFF]).write(to: raw)
+    #expect(throws: CaptureError.self) { try recovery.restore() }
+    #expect(try recovery.hasPendingTake())
+    try recovery.clear()
+    #expect(try !recovery.hasPendingTake())
+}
+
+@Test func retryAfterPublicationRecognizesPartsAndPreservesExistingDataOnCollision() throws {
+    let fm = FileManager.default, root = try scratch()
+    defer { try? fm.removeItem(at: root) }
+    let store = TakeStore(folder: root.appendingPathComponent("library"), protect: false)
+    let take = try pendingFixture()
+    var recording = take.recording
+    let frames = recording.raw.frames
+    recording.raw.frames = (0..<800).map { tick in
+        var frame = frames[tick % frames.count]
+        frame.timestamp = Double(tick)
+        return frame
+    }
+    func retry(_ recording: CapturePipeline.Recording) throws -> [TakeStore.Entry] {
+        try store.save(recording, options: .init(frameRate: 1), app: app, device: device,
+                       now: take.date, recoveryID: take.id)
+    }
+    let first = try retry(recording)
+    #expect(first.count == 3)
+    try store.delete(first[1])
+    let second = try retry(recording)
+    #expect(store.entries().count == 3)
+    #expect(second.map(\.url) == first.map(\.url))
+    #expect(second.map(\.bytes) == first.map(\.bytes))
+    #expect(second.map(\.manifest) == first.map(\.manifest))
+    #expect(second == first)
+    try store.delete(first[1])
+    recording.raw.frames[790].flags.insert(.marker)
+    #expect(throws: CaptureError.self) { try retry(recording) }
+    #expect(Set(store.entries().map(\.id)) == Set([first[0].id, first[2].id]))
+    _ = try CaptureBundle.open(first[0].url)
+    _ = try CaptureBundle.open(first[2].url)
+}

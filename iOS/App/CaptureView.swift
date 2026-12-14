@@ -33,11 +33,18 @@ struct CaptureView: View {
                     }
                     Spacer()
                     if capture.phase == .saveFailed {
-                        Text("This take is in memory. Save it before closing the app.")
+                        Text(capture.recoveryMessage)
+                            .accessibilityIdentifier("recovery-status")
                             .foregroundStyle(.white)
                             .multilineTextAlignment(.center)
-                        Button("Retry Save") { capture.retrySave() }
-                            .buttonStyle(.borderedProminent)
+                        if capture.needsRestore {
+                            Button("Retry Recovery") { capture.restoreIfNeeded() }
+                                .buttonStyle(.borderedProminent)
+                        } else if !capture.movieMissing {
+                            Button("Retry Save") { capture.retrySave() }
+                                .buttonStyle(.borderedProminent)
+                                .accessibilityIdentifier("retry-save")
+                        }
                         if capture.canSaveWithoutVideo {
                             Button("Save Without Video…") { confirmWithoutVideo = true }
                                 .foregroundStyle(.white)
@@ -45,12 +52,14 @@ struct CaptureView: View {
                                                     isPresented: $confirmWithoutVideo, titleVisibility: .visible) {
                                     Button("Save Without Video", role: .destructive) { capture.retrySave(withoutVideo: true) }
                                 } message: {
-                                    Text("If the save succeeds, the take will contain only motion data and the temporary movie will be deleted. If it fails, you can still retry with the video.")
+                                    Text("Saving keeps only the motion and removes any remaining recovery files for this take.")
                                 }
                         }
                         Button("Discard…", role: .destructive) { confirmDiscard = true }
                             .confirmationDialog("Discard this unsaved take?", isPresented: $confirmDiscard, titleVisibility: .visible) {
                                 Button("Discard Take", role: .destructive) { capture.discardPending() }
+                            } message: {
+                                Text("This removes the unsaved recording and its recovery copy, including any reference video.")
                             }
                     } else {
                         controls(capture)

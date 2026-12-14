@@ -117,6 +117,7 @@
 		E756860E5CDD8315A9DC652D /* ControllerPlantTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71B43D4CE743B126E631F1CB /* ControllerPlantTests.swift */; };
 		E90170DB833AA70DC23D5DD7 /* WorkspaceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D8ADF76B132C3FBE78F67EA /* WorkspaceEngine.swift */; };
 		EA05F8611B04D7265E72D896 /* ReferenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D08EF50B86673DBF0137F7E4 /* ReferenceTests.swift */; };
+		EDCC185D18EAB5485603440E /* CaptureRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94F357B1CE76D441F0F33CFF /* CaptureRecovery.swift */; };
 		EFF9772A12D42ABE6FEBD5EE /* ProjectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12641D85B032F2920B7F9439 /* ProjectTests.swift */; };
 		F079260DF86A388B6B7B25F2 /* StudioBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = E93E5527FDBB523211F70E2C /* StudioBench.swift */; };
 		F30B091FA2AF853B33027BD3 /* RecoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD26A892F4ADA77A6DF22387 /* RecoveryTests.swift */; };
@@ -338,6 +339,7 @@
 		8972CBA6B41AA01610597992 /* Interchange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Interchange.swift; sourceTree = "<group>"; };
 		8ED4FEB43153BB70815AB896 /* StudioLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioLink.swift; sourceTree = "<group>"; };
 		922C9BCF96CD8D9372B2B2AA /* HoldoutPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldoutPlayback.swift; sourceTree = "<group>"; };
+		94F357B1CE76D441F0F33CFF /* CaptureRecovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureRecovery.swift; sourceTree = "<group>"; };
 		95A68907DE5039DD7A130CA3 /* CaptureManifest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureManifest.swift; sourceTree = "<group>"; };
 		9843856AFD352F4CEABF3A09 /* MotionHoldout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionHoldout.swift; sourceTree = "<group>"; };
 		986BEB27355206CC9AA9FB55 /* CoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreTests.swift; sourceTree = "<group>"; };
@@ -580,6 +582,7 @@
 			isa = PBXGroup;
 			children = (
 				EC0290BB1E392B8CA0958F51 /* CapturePipeline.swift */,
+				94F357B1CE76D441F0F33CFF /* CaptureRecovery.swift */,
 				1CE795E40052CAE58C1003BE /* CaptureSource.swift */,
 				9D3E04B606D48458332FC43B /* LinkFiles.swift */,
 				398D7CE6D3F9B468628103A1 /* LivePose.swift */,
@@ -1134,6 +1137,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				713ED86755C76111F49C840D /* CapturePipeline.swift in Sources */,
+				EDCC185D18EAB5485603440E /* CaptureRecovery.swift in Sources */,
 				C6D254420E4DED855D274B3D /* CaptureSource.swift in Sources */,
 				4C7AF3ECE4A975B8BBCF62DD /* LinkFiles.swift in Sources */,
 				2892D9C9159F0168C259A3ED /* LivePose.swift in Sources */,

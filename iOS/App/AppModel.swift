@@ -53,6 +53,9 @@ struct CaptureSettings: Equatable {
 /// How the app was started. Tests and the simulator replay the fixture in place of a camera.
 struct LaunchOptions: Equatable {
     var replay = false
+    #if targetEnvironment(simulator)
+    var simulateWriteFailure = false
+    #endif
     /// The replay delivers body anchors without joints, as the faulty iOS builds do.
     var replayEmpty = false
     /// Start with an empty library and default settings.
@@ -68,6 +71,7 @@ struct LaunchOptions: Equatable {
             countdown = seconds
         }
         #if targetEnvironment(simulator)
+        simulateWriteFailure = arguments.contains("-simulate-write-failure")
         replay = true
         #endif
         if replayEmpty { replay = true }
@@ -77,6 +81,7 @@ struct LaunchOptions: Equatable {
 @MainActor @Observable final class AppModel {
     let options: LaunchOptions
     let store: TakeStore
+    let recovery: CaptureRecovery
     let capture: CaptureController
     let link: LinkModel
     private let defaults: UserDefaults
@@ -93,7 +98,17 @@ struct LaunchOptions: Equatable {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         store = TakeStore(folder: folder ?? documents.appendingPathComponent("captures", isDirectory: true), protect: true)
+        // Recovery must stay outside Documents, which is shared with Files.
+        // Tests use a sibling of their isolated, sometimes unwritable store.
+        let privateFolder: URL
+        if let folder {
+            privateFolder = folder.deletingLastPathComponent().appendingPathComponent(".recovery-" + folder.lastPathComponent)
+        } else {
+            privateFolder = URL.applicationSupportDirectory.appendingPathComponent("MotionRecovery", isDirectory: true)
+        }
+        recovery = CaptureRecovery(folder: privateFolder, protect: true)
         if options.reset {
+            try? recovery.clear()
             try? store.deleteAll()
             for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("capture.") || key == "firstRunDone" {
                 defaults.removeObject(forKey: key)
@@ -105,6 +120,7 @@ struct LaunchOptions: Equatable {
         capture = CaptureController(options: options)
         capture.model = self
         refresh()
+        capture.restoreIfNeeded()
     }
 
     func refresh() {

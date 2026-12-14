@@ -122,10 +122,10 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No takes yet"].waitForExistence(timeout: 10))
     }
 
-    @MainActor private func startRecording() -> XCUIApplication {
+    @MainActor private func startRecording(extra: [String] = []) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-replay", "-reset", "-countdown", "0"]
+        app.launchArguments = ["-replay", "-reset", "-countdown", "0"] + extra
         app.launch()
         let firstRun = element(app, "first-run-continue")
         XCTAssertTrue(firstRun.waitForExistence(timeout: 20))
@@ -140,6 +140,41 @@ final class ScreensUITests: XCTestCase {
         }
         return app
     }
+
+    #if targetEnvironment(simulator)
+    @MainActor func testFailedWriteSurvivesTerminationAndSavesExactlyOnce() {
+        let app = startRecording(extra: ["-simulate-write-failure"])
+        element(app, "record").tap()
+        let notice = element(app, "recovery-status")
+        XCTAssertTrue(notice.waitForExistence(timeout: 15))
+        XCTAssertTrue(notice.label.contains("protected copy"))
+        let first = XCTAttachment(screenshot: app.screenshot())
+        first.name = "Failed library write"
+        first.lifetime = .keepAlways
+        add(first)
+        app.terminate()
+
+        app.launchArguments = ["-replay", "-countdown", "0"]
+        app.launch()
+        let retry = element(app, "retry-save")
+        XCTAssertTrue(retry.waitForExistence(timeout: 20))
+        XCTAssertFalse(element(app, "record").exists)
+        let second = XCTAttachment(screenshot: app.screenshot())
+        second.name = "Recovered after relaunch"
+        second.lifetime = .keepAlways
+        add(second)
+        retry.tap()
+        XCTAssertTrue(element(app, "stick-front").waitForExistence(timeout: 15))
+        app.terminate()
+
+        app.launch()
+        XCTAssertTrue(element(app, "record").waitForExistence(timeout: 15))
+        XCTAssertFalse(element(app, "recovery-status").exists)
+        app.tabBars.buttons["Library"].tap()
+        XCTAssertTrue(element(app, "take-row").waitForExistence(timeout: 10))
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "take-row").count, 1)
+    }
+    #endif
 
     @MainActor func testLeavingCaptureKeepsTheTake() {
         let app = startRecording()

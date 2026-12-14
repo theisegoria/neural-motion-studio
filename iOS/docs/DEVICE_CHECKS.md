@@ -45,16 +45,13 @@ of `iOS/project.yml`, then run `xcodegen generate` in `iOS/`.
 | 34 | Locking the phone during a take | Enable reference video, record a tracked walk and lock the screen. Unlock and check for one playable take or a prompt to retry the save. Check the movie and raw frames | Unverified | |
 | 35 | Interrupted pairing | Leave Capture while a live preview awaits Mac approval. Start another preview with a fresh code and check that the previous session cannot cancel it | Unverified | |
 | 36 | Recover motion without a movie | With **Settings → Capture → Reference video** enabled, test an oversized take. Choose **Save Without Video…**, confirm **Save Without Video**, check that the motion opens in Library and verify there is no movie in the saved bundle | Unverified | |
+| 37 | Restore after termination | Block the library destination on a test device, wait for a protected recovery copy, close and reopen the app, restore the destination and retry. Verify one take with the original label, markers and movie | Unverified | |
+| 38 | Protected recovery storage | Run the cold-launch movie test on a device. Check protection and backup exclusion. Lock and unlock while a copy exists and check that retry keeps both files | Unverified | |
+| 39 | No recovery space | On a low-storage test phone, check that a failed recovery write warns that the take is only in memory. Free space with the app open, retry and verify the take | Unverified | |
 
-Leaving Capture or switching away from the app cancels a countdown. Once recording
-has started, the app tries to save any usable take and requests background time to
-finish writing. If the write fails, keep the app open and return to Capture to
-choose **Retry Save**. With a finished reference movie you can also choose
-**Save Without Video…** if the movie would exceed the 1 GiB bundle limit. Confirm
-to keep the motion and delete the temporary movie after the save succeeds. If that
-attempt fails, **Retry Save** still includes the movie. **Discard… → Discard Take**
-deletes the pending motion and temporary movie. The pending recording stays in
-memory and cannot survive termination. The simulator tests exercise the save logic
-with synthetic frames, a small stand-in file for the movie and a blocked output
-directory. Device locking, camera video, an oversized take and live pairing still
-require the checks above.
+Leaving Capture cancels the countdown or ends the recording. Read the
+[recovery messages](../../docs/MOTION_CAPTURE.md#recovering-an-interrupted-take)
+before closing the app. Tests exercise a simulated failed library write and real
+process relaunch with synthetic motion. The movie lifetime checks use stand-in
+bytes. A camera recording, physical file protection, real storage exhaustion
+and device locking still need the checks above.

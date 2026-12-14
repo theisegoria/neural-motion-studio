@@ -47,17 +47,28 @@ public struct TakeStore: Sendable {
         return "take-\(formatter.string(from: date))-\(id.uuidString.prefix(8).lowercased())\(suffix).\(CaptureFormat.motionExtension)"
     }
 
+    /// Reuse the same identity across crash recovery. Part numbers change only
+    /// the low bits, retaining the random prefix and the UUID version and variant.
+    private static func partID(_ id: UUID, at index: Int) -> UUID {
+        var bytes = id.uuid
+        bytes.12 ^= UInt8(truncatingIfNeeded: index >> 24)
+        bytes.13 ^= UInt8(truncatingIfNeeded: index >> 16)
+        bytes.14 ^= UInt8(truncatingIfNeeded: index >> 8)
+        bytes.15 ^= UInt8(truncatingIfNeeded: index)
+        return UUID(uuid: bytes)
+    }
+
     /// Writes a recording. A take too long for one BVH file becomes several bundles, each with
     /// its own raw frames and its part number. The video, if any, goes with the first part.
     @discardableResult
     public func save(_ recording: CapturePipeline.Recording, options: MotionCapture.Options, app: CaptureManifest.App,
-                     device: CaptureManifest.Device, video: URL? = nil, now: Date = Date()) throws -> [Entry] {
+                     device: CaptureManifest.Device, video: URL? = nil, now: Date = Date(), recoveryID: UUID? = nil) throws -> [Entry] {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let raw = recording.raw
         let joints = raw.source == .vision ? VisionBody.names.count : max(1, (recording.skeleton?.names.count ?? raw.jointCount) - 1)
         let parts = try MotionCapture.parts(timestamps: raw.frames.map(\.timestamp), jointCount: joints,
                                             frameRate: options.frameRate)
-        var written = [Entry]()
+        var written = [Entry](), created = [URL]()
         do {
             for (index, range) in parts.enumerated() {
                 let piece = parts.count == 1 ? raw : RawTake(source: raw.source, jointCount: raw.jointCount, frames: Array(raw.frames[range]))
@@ -67,14 +78,29 @@ public struct TakeStore: Sendable {
                 partOptions.range = nil
                 partOptions.estimatedScale = options.estimatedScale ?? recording.estimatedScale
                 partOptions.part = parts.count == 1 ? nil : index + 1
-                let id = UUID(), url = folder.appendingPathComponent(Self.name(now, id: id, part: partOptions.part))
-                let bundle = try MotionCapture.write(raw: piece, rawData: piece.encoded(), skeleton: recording.skeleton,
+                let id = recoveryID.map { Self.partID($0, at: index) } ?? UUID()
+                let url = folder.appendingPathComponent(Self.name(now, id: id, part: partOptions.part), isDirectory: true)
+                let rawData = try piece.encoded()
+                // A retry can find already published parts if the app closed
+                // between a successful write and recovery directory cleanup.
+                if recoveryID != nil, FileManager.default.fileExists(atPath: url.path) {
+                    let existing = try CaptureBundle.open(url)
+                    guard existing.manifest.captureId.lowercased() == id.uuidString.lowercased(),
+                          existing.manifest.file(role: "raw")?.sha256 == CaptureBundle.sha256(rawData),
+                          existing.manifest.studio.part == partOptions.part else {
+                        throw CaptureError("Another take occupies the recovery destination. It was left in place.")
+                    }
+                    written.append(Entry(url: url, manifest: existing.manifest, bytes: existing.totalBytes))
+                    continue
+                }
+                let bundle = try MotionCapture.write(raw: piece, rawData: rawData, skeleton: recording.skeleton,
                                                      options: partOptions, captureId: id, createdAt: now, app: app, device: device,
-                                                     video: index == 0 ? video : nil, to: url, protect: protect)
+                                                     video: written.isEmpty ? video : nil, to: url, protect: protect)
+                created.append(url)
                 written.append(Entry(url: url, manifest: bundle.manifest, bytes: bundle.totalBytes))
             }
         } catch {
-            for entry in written { try? FileManager.default.removeItem(at: entry.url) }
+            for url in created { try? FileManager.default.removeItem(at: url) }
             throw error
         }
         guard !written.isEmpty else { throw CaptureError("The take holds no frame with a tracked body.") }

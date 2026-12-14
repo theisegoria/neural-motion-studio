@@ -322,3 +322,110 @@ func failedVideoWritePreservesTheOriginalUntilResolved(_ recovery: VideoRecovery
     link.revoke(link.macs[0])
     #expect(link.macs.isEmpty && !link.canSend)
 }
+
+@MainActor @Test(arguments: VideoRecovery.allCases)
+func coldLaunchRestoresTheTakeWithItsOriginalMovieAndSettings(_ recovery: VideoRecovery) async throws {
+    let fm = FileManager.default, directory = scratch()
+    let folder = directory.appendingPathComponent("captures")
+    let movie = directory.appendingPathComponent("reference.mov")
+    try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: directory) }
+    let bytes = Data("synthetic reference saved before termination".utf8)
+    try bytes.write(to: movie)
+    try Data([1]).write(to: folder)
+    let options = LaunchOptions(arguments: ["-replay", "-countdown", "0"])
+    let model = AppModel(options: options, defaults: try defaults(), folder: folder)
+    model.settings.performer = "Recovered"
+    model.settings.filterEnabled = true
+    model.settings.frameRate = 30
+    let capture = CaptureController(options: options) { _ in movie }
+    capture.model = model
+    capture.start()
+    capture.toggle()
+    try #require(await wait { capture.status.frames >= 20 })
+    capture.mark()
+    try #require(await wait { capture.status.markers > 0 })
+    capture.stop()
+    try #require(await wait { capture.phase == .saveFailed })
+    try #require(capture.recoveryCoverage == .complete)
+    let original = try model.recovery.restore()
+    let archivedMovie = try #require(original.movie)
+    #expect(archivedMovie.path != movie.path)
+    #expect(try Data(contentsOf: archivedMovie) == bytes)
+    #expect(try model.recovery.folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+    #if !targetEnvironment(simulator)
+    for file in [archivedMovie, archivedMovie.deletingLastPathComponent().appendingPathComponent("raw.bin")] {
+        #expect(try file.resourceValues(forKeys: [.fileProtectionKey]).fileProtection == .complete)
+    }
+    #endif
+    try fm.removeItem(at: movie)
+    try fm.removeItem(at: folder)
+    if recovery == .motionOnly { try fm.removeItem(at: archivedMovie) }
+    let relaunched = AppModel(options: options, defaults: try defaults(), folder: folder)
+    let next = relaunched.capture
+    next.start()
+    next.toggle()
+    try #require(await wait { next.phase == .saveFailed })
+    #expect(next.canSaveWithoutVideo && !next.needsRestore)
+    if recovery == .discard {
+        next.discardPending()
+        #expect(next.phase == .idle && relaunched.entries.isEmpty)
+    } else {
+        if recovery == .motionOnly {
+            #expect(next.movieMissing && next.recoveryCoverage == .motion)
+            next.retrySave()
+            #expect(next.phase == .saveFailed)
+        }
+        next.retrySave(withoutVideo: recovery == .motionOnly)
+        try #require(await wait { next.phase == .idle && next.saved != nil })
+        let saved = try #require(next.saved)
+        #expect(saved.manifest.studio.performer == "Recovered" && saved.manifest.studio.filter.enabled)
+        #expect(saved.manifest.studio.frameRate == 30 && saved.hasVideo == (recovery == .withVideo))
+        #expect(try relaunched.store.load(saved).raw == original.recording.raw)
+        #expect(relaunched.entries.count == 1)
+        if recovery == .withVideo { #expect(try CaptureBundle.open(saved.url).data(role: "video") == bytes) }
+    }
+    #expect(try !model.recovery.hasPendingTake())
+    #expect(!fm.fileExists(atPath: archivedMovie.path))
+}
+
+@MainActor @Test func recoveryUnavailableStillAllowsAnInMemoryRetry() async throws {
+    let fm = FileManager.default, directory = scratch()
+    try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: directory) }
+    let folder = directory.appendingPathComponent("captures")
+    try Data([7]).write(to: folder)
+    let model = AppModel(options: LaunchOptions(arguments: ["-replay", "-countdown", "0"]), defaults: try defaults(), folder: folder)
+    try Data([8]).write(to: model.recovery.folder)
+    let capture = model.capture
+    capture.start()
+    capture.toggle()
+    try #require(await wait { capture.status.frames >= 15 })
+    capture.stop()
+    try #require(await wait { capture.phase == .saveFailed })
+    #expect(capture.recoveryCoverage == .none && capture.recoveryMessage.contains("only in memory"))
+    try fm.removeItem(at: folder)
+    capture.retrySave()
+    try #require(await wait { capture.phase == .idle && capture.saved != nil })
+    #expect(try Data(contentsOf: model.recovery.folder) == Data([8]))
+}
+
+@MainActor @Test func unreadableRecoveryBlocksRecordingUntilExplicitDiscard() async throws {
+    let fm = FileManager.default, directory = scratch()
+    let folder = directory.appendingPathComponent("captures")
+    defer { try? fm.removeItem(at: directory) }
+    let options = LaunchOptions(arguments: ["-replay", "-countdown", "0"])
+    let first = AppModel(options: options, defaults: try defaults(), folder: folder)
+    let pending = first.recovery.folder.appendingPathComponent("pending")
+    try fm.createDirectory(at: pending, withIntermediateDirectories: true)
+    let model = AppModel(options: options, defaults: try defaults(), folder: folder)
+    let capture = model.capture
+    try #require(await wait { capture.needsRestore })
+    capture.restoreIfNeeded()
+    try #require(await wait { capture.needsRestore })
+    capture.start()
+    capture.toggle()
+    #expect(capture.phase == .saveFailed && fm.fileExists(atPath: pending.path))
+    capture.discardPending()
+    #expect(capture.phase == .idle && !fm.fileExists(atPath: pending.path))
+}

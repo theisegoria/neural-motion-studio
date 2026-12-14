@@ -8,13 +8,13 @@ struct FirstRunView: View {
         NavigationStack {
             List {
                 Section("What it records") {
-                    Text("Motion Capture records how your body moves: the position and rotation of each joint, many times a second. It does not record sound. It keeps video only if you turn on the reference video in Settings.")
+                    Text("Motion Capture records joint positions and rotations without sound. Turn on Reference video in Settings to keep a movie.")
                 }
                 Section("Where it goes") {
-                    Text("Takes stay on this phone, in the app's Documents folder, protected while the phone is locked. A take leaves the phone only when you share it or send it to a Mac you have paired.")
+                    Text("Takes stay in Documents. A failed save may leave a private recovery copy. Both are protected when the phone locks.")
                 }
                 Section("Privacy") {
-                    Text("No account, no analytics and no location. The only network use is the local link to a paired Mac on your own network.")
+                    Text("You choose what to share or send to a paired Mac over the local network. No account, analytics or location tracking.")
                 }
                 Section("This phone") {
                     ForEach(AppModel.capabilities, id: \.key) { capability in
