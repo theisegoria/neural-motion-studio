@@ -45,6 +45,13 @@ public enum Engine {
     public static let outputExtension = "nmotion"
     public static let help = """
     import clip.bvh|clip.glb|clip.gltf [additional-clips ...] --out scene.nmotionproject
+    clips project
+    clips project --append clip.bvh [more ...] --out copy.nmotionproject
+    clips project --move number destination --out copy.nmotionproject
+    clips project --remove number --out copy.nmotionproject
+    clips project --trim number first last --out copy.nmotionproject
+    clips project --restore number --out copy.nmotionproject
+      Clip numbers start at 1. Source frames start at 0, inclusive at 60 Hz.
     mirror project --out reflected.nmotionproject
     clean project --out cleaned.nmotionproject
     rig project|skeleton.glb|skeleton.gltf --out rig.json
@@ -117,6 +124,7 @@ public enum Engine {
         var arguments = args
         guard arguments.count >= 2 else { throw StudioError(help) }
         let source = URL(fileURLWithPath: arguments[1])
+        if arguments[0] == "clips" { return try editClips(arguments, source:source) }
         if arguments[0] == "recover" { return try RecoveryRun.command(arguments) }
         func out() throws -> URL {
             guard arguments.count == 4, arguments[2] == "--out" else { throw StudioError(help) }

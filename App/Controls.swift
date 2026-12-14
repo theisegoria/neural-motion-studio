@@ -14,6 +14,7 @@ struct Controls: View {
     @Binding var connected: Bool
     let choice: String
     @Binding var recoveryChoice: Int
+    let editClips: (ClipEdit) -> Void
     @Environment(\.undoManager) private var undo
 
     func set(_ key:String,_ value:Double) {
@@ -61,21 +62,6 @@ struct Controls: View {
                 }
             }.controlSize(.small).padding(Theme.Spacing.inspector)
         }
-    }
-
-    private func trim(_ start:Int?,_ end:Int?) {
-        var next = document.project
-        let oldStart = Int(next["trimStart"])
-        let shift = oldStart - (start ?? 0)
-        next.values["trimStart"] = start.map(Double.init)
-        next.values["trimEnd"] = end.map(Double.init)
-        next.marks = next.marks.compactMap { mark in
-            let a = max(0,mark.first+shift)
-            let b = min((end ?? 71999)-(start ?? 0),mark.last+shift)
-            return b >= a ? Annotation(first:a,last:b,tag:mark.tag,left:mark.left,right:mark.right):nil
-        }
-        time = 0
-        document.change(next,undo:undo,name:"Trim Clip")
     }
 
     @ViewBuilder private var cleanup: some View {
@@ -187,23 +173,11 @@ struct Controls: View {
             cleanup
             InspectorHeader("Clip")
             if let frame {
-                let names = [document.project.inputName ?? document.project.name] + (document.project.additionalClips ?? []).map(\.name)
-                ForEach(Array(names.enumerated()),id:\.offset) { i,name in
-                    Button(name) { time = i > 0 && frame.cuts.indices.contains(i-1) ? Double(frame.cuts[i-1])/Double(frame.count) : 0 }
-                        .buttonStyle(.link).lineLimit(1)
-                }
+                ClipInspector(spans:frame.clips,frames:frame.count,time:$time,edit:editClips)
                 Text("\(frame.count) frames · 60 Hz").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                InspectorHeader("Trim")
-                let first = Int(document.project["trimStart"])
-                let current = min(frame.count-1,Int(Double(frame.count)*time))
-                HStack {
-                    Button("Set In") { trim(first+current,first+frame.count-1) }.disabled(current >= frame.count-1)
-                    Button("Set Out") { trim(first,first+current) }.disabled(current <= 0)
-                    Button("Clear") { trim(nil,nil) }
-                }.controlSize(.small)
                 InspectorHeader("Contacts")
                 rows(["contact"])
-                ContactEditor(document:document,time:$time,frames:frame.count)
+                ContactEditor(document:document,time:$time,frames:frame.count).id(frame.clips)
             }
         case 2:
             InspectorHeader("Controller")
@@ -371,7 +345,7 @@ struct ContactTimeline: View {
                                 context.fill(Path(CGRect(x:CGFloat(cut)*unit,y:0,width:1,height:size.height)),with:.color(.secondary))
                             }
                         }
-                        ForEach(document.project.marks.filter { !$0.tag.isEmpty }) { item in
+                        ForEach(frame.timelineTags) { item in
                             Text(item.tag).lineLimit(1).font(.caption2)
                                 .foregroundStyle(Theme.accentDark)
                                 .frame(width:max(20,CGFloat(item.last-item.first+1)*unit),height:rowHeight-4)

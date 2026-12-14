@@ -35,6 +35,8 @@ public struct Project: Codable, Sendable, Equatable {
     public var mirrorPairs: [MirrorPair]?
     public var annotations: [Annotation]?
     public var additionalClips: [ClipInput]?
+    var primaryClipID: UUID?
+    var clipTrims: [ClipWindow]?
     public init() {
         format = Studio.identifier
         version = 1
@@ -71,6 +73,7 @@ public struct Project: Codable, Sendable, Equatable {
         for control in Engine.controls where !control.range.contains(project[control.key]) {
             throw StudioError("Out of range: \(control.title)")
         }
+        try project.checkClipSettings()
         _ = try project.retarget?.decode()
         return project
     }

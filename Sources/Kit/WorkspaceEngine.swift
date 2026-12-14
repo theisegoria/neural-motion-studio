@@ -55,9 +55,8 @@ extension Engine {
         let classical = isMatch ? try db.match(frame:f,project:p,model:nil) : (Pose.from(db.vector(f)),f)
         let id = classical.1
         let current = isMatch ? id : f
-        let names = [p.inputName ?? p.name] + (p.additionalClips ?? []).map(\.name)
-        let clipIndex = source.segments.firstIndex { $0 > current } ?? 0
-        let file = names[min(clipIndex,names.count-1)]
+        let sourceFrame = source.sourceRows?[current] ?? current
+        let file = source.spans.first { $0.contains(sourceFrame) }?.name ?? p.inputName ?? p.name
         let target = db.query(frame:f,project:p)
 
         func geometry(_ pose: Pose) -> Mesh {
@@ -140,7 +139,9 @@ extension Engine {
         }
         return StageFrame(panes:meshes,titles:titles,curves:db.contacts,labels:["L contact","R contact"],
                           duration:Double(n)/60,count:n,current:current,clip:file,joints:source.names,
-                          feet:source.feet,cuts:source.segments,cleanup:db.cleanup,retarget:db.retarget,
+                          feet:source.feet,cuts:source.segments,clips:source.spans,sourceFrame:sourceFrame,
+                          timelineTags:source.timelineTags(p.marks),
+                          cleanup:db.cleanup,retarget:db.retarget,
                           derived:derived,metrics:[("Features","27"),("Rate","60 Hz")])
     }
 }

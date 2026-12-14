@@ -362,6 +362,7 @@ enum Retarget {
             poses.append(next)
         }
         var rig = try Clip(names:names,parents:parents,poses:poses,segments:clip.segments)
+        rig.spans = clip.spans
         rig = rig.assigningFeet(legs.map { b[$0]!.last! })
         var plants: FootCleanupReport?
         if project.preservePlants {

@@ -28,6 +28,9 @@ struct Editor: View {
     @State private var camera = Camera(yaw:-0.47,pitch:0.20)
     @State private var dragStart: Camera?
     @State private var importing = false
+    @State private var replacing = false
+    @State private var clipJob: Task<Void, Never>?
+    @State private var clipIssue: String?
     @State private var failure: String?
     @State private var rendererFailure: String?
     @State private var output: URL?
@@ -65,7 +68,8 @@ struct Editor: View {
                 .navigationSubtitle(document.project.name + "." + Studio.projectExtension)
                 .inspector(isPresented:$inspector) {
                     Controls(document:document,page:page,frame:frame,mode:$mode,time:$time,run:run,
-                             controller:$controller,connected:$connected,choice:exportChoice,recoveryChoice:$recoveryChoice)
+                             controller:$controller,connected:$connected,choice:exportChoice,recoveryChoice:$recoveryChoice,editClips:editClips)
+                        .disabled(clipJob != nil)
                         .inspectorColumnWidth(min:207,ideal:Theme.Size.inspector,max:350)
                 }
                 .toolbar {
@@ -78,7 +82,7 @@ struct Editor: View {
                         secondaryActions
                         Button(LocalizedStringKey(primaryTitle),systemImage:primarySymbol,action:performPrimary)
                             .primaryStudioAction().keyboardShortcut(.return,modifiers:.command)
-                            .disabled(exporting || (page == 3 && run.running))
+                            .disabled(exporting || clipJob != nil || (page == 3 && run.running))
                         Button("Inspector",systemImage:"sidebar.right") { inspector.toggle() }
                             .keyboardShortcut("i",modifiers:[.command,.option])
                     }
@@ -98,14 +102,21 @@ struct Editor: View {
         .onChange(of:document.project.demoGetups) { _,enabled in recoveryChoice = enabled ? 1:0; time = 0 }
         .onChange(of:document.project.annotations) { _,_ in recoveryChoice = 0 }
         .onChange(of:recoveryChoice) { _,_ in time = 0 }
-        .onDisappear { run.cancel(); exportJob?.cancel(); stageJob?.cancel() }
+        .onDisappear { run.cancel(); exportJob?.cancel(); stageJob?.cancel(); clipJob?.cancel() }
         .task(id:request) { await refresh(request) }
         .task(id:playing) { await playback() }
         .fileImporter(isPresented:$importing,allowedContentTypes:Engine.inputExtensions.map { UTType(filenameExtension:$0) ?? .data },allowsMultipleSelection:isMotion) { result in
             switch result {
-            case .success(let urls): Task { await load(urls) }
+            case .success(let urls): load(urls, replace:replacing)
             case .failure(let error): failure = error.localizedDescription
             }
+        }
+        .alert("The clip edit could not be applied.", isPresented:Binding(
+            get:{ clipIssue != nil }, set:{ if !$0 { clipIssue = nil } }
+        )) {
+            Button("OK") { clipIssue = nil }
+        } message: {
+            Text(studioString(clipIssue ?? ""))
         }
         .background {
             Button("Export…") { page = Workspace.names.count-1; save() }
@@ -134,9 +145,8 @@ struct Editor: View {
             } else {
                 scene
                     .padding(Theme.Spacing.content)
-                    .dropDestination(for:URL.self) { urls,_ in
-                        Task { await load(urls) }
-                        return true
+                    .dropDestination(for:URL.self, isEnabled:clipJob == nil) { urls,_ in
+                        load(urls, replace:document.project.input == nil)
                     }
                 footer
             }
@@ -196,9 +206,10 @@ struct Editor: View {
                 Slider(value:$time,in:0...1) { Text("Playback") }.frame(minWidth:44,maxWidth:145)
                 Text(String(format:"%.2f / %.2f s",time*frame.duration,frame.duration)).monospacedDigit()
             }
-            if run.running || exporting || (busy && !playing) {
+            if clipJob != nil || run.running || exporting || (busy && !playing) {
                 ProgressView().controlSize(.small)
-                if run.running { Text(LocalizedStringKey(run.paused ? "Paused" : run.status)).lineLimit(1) }
+                if clipJob != nil { Text("Checking clips…") }
+                else if run.running { Text(LocalizedStringKey(run.paused ? "Paused" : run.status)).lineLimit(1) }
                 else if exporting { Text("Saving…") }
                 Button("Cancel") { cancel() }.keyboardShortcut(".",modifiers:.command)
             } else if let output {
@@ -223,7 +234,7 @@ struct Editor: View {
         if isMotion { camera.yaw = -0.47; camera.pitch = 0.20 }
     }
     private func cancel() {
-        run.cancel(); stageJob?.cancel(); exportJob?.cancel(); busy = false; playing = false
+        clipJob?.cancel(); run.cancel(); stageJob?.cancel(); exportJob?.cancel(); busy = false; playing = false
         status = "Cancelled"
     }
 
@@ -297,7 +308,7 @@ struct Editor: View {
     private var canPlay: Bool { page == 1 || page == 2 }
     private var primaryTitle: String {
         switch page {
-        case 0: "Import…"
+        case 0: document.project.input == nil ? "Import…" : "Add Clips…"
         case 3: "Start Run"
         case 4: "Export…"
         default: playing ? "Pause":"Play"
@@ -306,14 +317,24 @@ struct Editor: View {
     private var primarySymbol: String { canPlay ? (playing ? "pause.fill":"play.fill") : Workspace.icons[page] }
     private func performPrimary() {
         switch page {
-        case 0: importing = true
+        case 0: replacing = document.project.input == nil; importing = true
         case 3: run.train(document,undo:undo,preparedSource:preparedSource)
         case 4: save()
         default: playing.toggle()
         }
     }
     @ViewBuilder private var secondaryActions: some View {
+        if page == 0 && document.project.input != nil {
+            Button("Replace Clips…", systemImage:"arrow.triangle.2.circlepath") {
+                replacing = true
+                importing = true
+            }.disabled(clipJob != nil)
+        }
         if page == 1 {
+            Button("Add Clips…", systemImage:"plus") {
+                replacing = document.project.input == nil
+                importing = true
+            }.disabled(clipJob != nil)
             Button("Build Features",systemImage:"square.stack.3d.up") { page = 2; refreshID += 1 }
         }
         if page == 2 {
@@ -326,7 +347,7 @@ struct Editor: View {
     }
 
     private func accessibleDescription(_ frame: StageFrame,_ i: Int) -> String {
-        String(format:studioString("%@, matching %@ frame %lld, heading %lld degrees"),studioString(frame.titles[i]),frame.clip,frame.current,Int(document.project["turn"]))
+        String(format:studioString("%@, matching %@ frame %lld, heading %lld degrees"),studioString(frame.titles[i]),frame.clip,frame.sourceFrame ?? frame.current,Int(document.project["turn"]))
     }
 
     @ViewBuilder private func panelOverlay(_ frame: StageFrame,_ i: Int) -> some View {
@@ -394,29 +415,78 @@ struct Editor: View {
         }
     }
 
-    private func load(_ urls: [URL]) async {
-        do {
-            guard let url = urls.first, urls.count <= 64 else { throw StudioError("Select 1 to 64 clips.") }
-            let source = document.project
-            let imported = try await Task.detached {
-                try urls.map { url in
-                    let scope = url.startAccessingSecurityScopedResource()
-                    defer { if scope { url.stopAccessingSecurityScopedResource() } }
-                    return ClipInput(name:url.lastPathComponent,bytes:try Data(contentsOf:url))
+    private func load(_ urls: [URL], replace: Bool) {
+        guard !urls.isEmpty else { return }
+        submitEdit(title: replace ? "Import Clips" : "Add Clips") {
+            guard urls.count <= 64 else { throw StudioError("Select 1 to 64 clips.") }
+            let inputs = try urls.map { url in
+                try Task.checkCancellation()
+                let scope = url.startAccessingSecurityScopedResource()
+                defer { if scope { url.stopAccessingSecurityScopedResource() } }
+                return ClipInput(name:url.lastPathComponent,bytes:try Data(contentsOf:url))
+            }
+            return replace ? .replace(inputs) : .append(inputs)
+        }
+    }
+
+    private func editClips(_ edit: ClipEdit) {
+        let title = switch edit {
+        case .remove: "Remove Clip"
+        case .move: "Move Clip"
+        case .restore: "Restore Clip"
+        case .trim: "Trim Clip"
+        case .append: "Add Clips"
+        case .replace: "Import Clips"
+        }
+        submitEdit(title:title) { edit }
+    }
+
+    private func submitEdit(title: String, makeEdit: @escaping @Sendable () throws -> ClipEdit) {
+        guard clipJob == nil else { return }
+        let source = document.project
+        let generation = document.restoreGeneration
+        playing = false
+        clipIssue = nil
+        let worker = Task.detached(priority:.userInitiated) {
+            let edit = try makeEdit()
+            let (next, spans) = try source.validatedEdit(edit)
+            let focus: UUID?
+            switch edit {
+            case let .move(id,_), let .restore(id), let .trim(id,_,_): focus = id
+            case let .append(inputs), let .replace(inputs): focus = inputs.first?.id
+            case .remove: focus = nil
+            }
+            let start = spans.first { $0.id == focus && $0.count > 0 }?.offset ?? 0
+            let count = spans.last?.end ?? 1
+            return (next, (Double(start) + 0.5) / Double(max(1,count)))
+        }
+        clipJob = Task {
+            defer { clipJob = nil }
+            do {
+                let (next, position) = try await withTaskCancellationHandler {
+                    try await worker.value
+                } onCancel: { worker.cancel() }
+                try Task.checkCancellation()
+                guard document.restoreGeneration == generation, document.project == source else {
+                    throw StudioError("Project changed during import. Please retry.")
                 }
-            }.value
-            var next = source
-            next.trainingHistory = nil
-            next.mirrorPairs = nil; next["mirror"] = 0
-            next.removeTarget()
-            next.marks = []; next.demoGetups = false
-            next.input = imported[0].bytes; next.inputName = url.lastPathComponent
-            next.additionalClips = imported.count == 1 ? nil : Array(imported.dropFirst())
-            next.name = url.deletingPathExtension().lastPathComponent
-            for k in ["trimStart","trimEnd","leftFoot","rightFoot","cleanFeet"] { next.values[k] = nil }
-            guard source == document.project else { throw StudioError("Project changed during import. Please retry.") }
-            playing = false; time = 0
-            document.change(next,undo:undo,name:"Import Clips")
-        } catch { failure = error.localizedDescription }
+                guard next != source else { return }
+                document.change(next,undo:undo,name:studioString(title))
+                guard document.project == next else { return }
+                run.cancel()
+                run = TrainingRun()
+                frame = nil
+                output = nil
+                failure = nil
+                status = nil
+                recoveryChoice = 0
+                time = position
+                refreshID += 1
+            } catch is CancellationError {
+                return
+            } catch {
+                if !Task.isCancelled { clipIssue = error.localizedDescription }
+            }
+        }
     }
 }

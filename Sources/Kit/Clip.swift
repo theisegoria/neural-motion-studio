@@ -48,7 +48,10 @@ public struct ClipInput: Codable, Equatable, Sendable, Identifiable {
     public let name: String
     public let bytes: Data
     public init(name: String, bytes: Data) {
-        id = UUID(); self.name = name; self.bytes = bytes
+        self.init(id: UUID(), name: name, bytes: bytes)
+    }
+    init(id: UUID, name: String, bytes: Data) {
+        self.id = id; self.name = name; self.bytes = bytes
     }
 }
 
@@ -59,6 +62,9 @@ struct Clip: Sendable {
     private(set) var feet: [Int]
     let starts, ends: [Int]
     let segments: [Int]
+    var spans: [ClipSpan] = []
+    /// Match may exclude get-ups, leaving several intervals from the same take.
+    var sourceRows: [Int]?
 
     init(names: [String], parents: [Int], poses: [Pose], segments: [Int]? = nil) throws {
         let cuts = segments ?? [poses.count]
@@ -103,19 +109,25 @@ struct Clip: Sendable {
     func replacingPoses(_ replacement: [Pose]) throws -> Clip {
         var copy = try Clip(names:names,parents:parents,poses:replacement,segments:segments)
         copy.feet = feet
+        copy.spans = spans
+        copy.sourceRows = sourceRows
         return copy
     }
 
     static func load(_ p: Project) throws -> Clip {
         var clip = try concatenate(p)
-        if p["up"] > 0.5 || p.values["trimStart"] != nil || p.values["trimEnd"] != nil {
-            let start = Int(max(0,min(Double(clip.poses.count-1),p["trimStart"])))
-            let end = Int(min(Double(clip.poses.count-1),max(0,p.values["trimEnd"] ?? Double(clip.poses.count-1))))
-            guard end > start else { throw StudioError("Trim requires at least two frames.") }
-            var poses = Array(clip.poses[start...end])
-            var cuts = clip.segments.filter { $0 > start && $0 <= end }.map { $0-start }
-            cuts.append(poses.count)
-            guard zip([0]+cuts,cuts).allSatisfy({$1-$0 >= 2}) else { throw StudioError("Trim leaves a one-frame clip. Move the trim boundary.") }
+        let spans = try ClipSpan.layout(p, cuts: clip.segments)
+        if p["up"] > 0.5 || spans.contains(where: \.isTrimmed) {
+            var poses: [Pose] = [], cuts: [Int] = []
+            var start = 0
+            for span in spans {
+                if span.count > 0 {
+                    let first = start + span.first
+                    poses.append(contentsOf: clip.poses[first..<(first + span.count)])
+                    cuts.append(poses.count)
+                }
+                start += span.sourceFrames
+            }
             if p["up"] > 0.5 {
                 let change = Q(angle:-Float.pi/2,axis:V3(1,0,0))
                 for i in poses.indices {
@@ -135,6 +147,7 @@ struct Clip: Sendable {
             }
         }
         guard clip.feet[0] != clip.feet[1] else { throw StudioError("Assign a different joint to each foot.") }
+        clip.spans = spans
         return clip
     }
 
@@ -144,7 +157,7 @@ struct Clip: Sendable {
         return try parser.read(scale: scale, capture: (frameCount, frameRate))
     }
 
-    private static func concatenate(_ p: Project) throws -> Clip {
+    static func concatenate(_ p: Project) throws -> Clip {
         guard let data = p.input else { return try demo() }
         func parse(_ data: Data,_ name: String) throws -> Clip {
             if name.lowercased().hasSuffix(".bvh") || data.starts(with: "HIERARCHY".utf8) {

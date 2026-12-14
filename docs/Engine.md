@@ -85,6 +85,32 @@ The C and Swift adapters read the generated files. All three Core ML and ONNX mo
 - [Core ML model format](https://github.com/apple/coremltools/tree/main/mlmodel/format)
 - [ONNX graph format](https://github.com/onnx/onnx/blob/main/onnx/onnx.proto)
 
+## Editing a collection of takes
+
+In **Import**, select a BVH, GLB or embedded glTF file. Once a project has imported motion, **Add Clips…** and dropping files onto the viewport append the new takes. **Replace Clips…** starts a new collection. The editor validates the result before it records one undoable edit. A failed import leaves the existing project in place.
+
+In **Clips**, select a take by name. The inspector shows its original frame number and the interval currently in use. **Set In** and **Set Out** apply to that take alone. A take needs at least two frames. **Clear** restores its full duration. Use the row menu to move, restore or remove a take. Two takes can have the same filename. A whole take hidden by an older project’s trim appears as **Outside trim** and can be restored from that menu.
+
+For a reproducible example, run these commands from the source checkout with the executable on your path.
+
+```sh
+out=$(mktemp -d)
+neural-motion import Examples/Blender/Walk.glb --out "$out/One.nmotionproject"
+neural-motion clips "$out/One.nmotionproject" --append Examples/Blender/Walk.glb --out "$out/Two.nmotionproject"
+neural-motion clips "$out/Two.nmotionproject" --trim 2 10 99 --out "$out/Trimmed.nmotionproject"
+neural-motion clips "$out/Trimmed.nmotionproject" --move 2 1 --out "$out/Moved.nmotionproject"
+neural-motion clips "$out/Moved.nmotionproject"
+neural-motion features "$out/Moved.nmotionproject" --out "$out/Moved.nmotiondb"
+neural-motion clips "$out/Moved.nmotionproject" --restore 1 --out "$out/Restored.nmotionproject"
+neural-motion clips "$out/Restored.nmotionproject" --remove 2 --out "$out/OneAgain.nmotionproject"
+```
+
+The CLI numbers takes from 1 in displayed order. Source frames start at 0 at 60 Hz. Both trim endpoints are included. The example uses the same 122-frame Blender export twice, then moves its 90-frame excerpt to the front. The list reports each take’s identity, filename, original length, first retained frame, active count and zero-based timeline offset. The CLI requires a new output file and keeps projects with stored history beside the original so relative asset references still work.
+
+**Saving and undo.** The document retains the original motion bytes. Tags and contact overrides follow the retained source frames, splitting at take boundaries when necessary. Annotations outside a trim are removed. Undo the edit to recover those annotations. Restoring the full clip brings back the original poses. Replacing, adding, removing or reordering source files clears prior training runs because those settings belong to a different collection. The document undo stack can recover the prior project.
+
+**Compatibility.** The optional `primaryClipID` and `clipTrims` fields belong to the project. Stored ranges use a zero-based start and an exclusive end. The editor reads earlier projects with a single global trim and converts their visible ranges on the next collection edit. Older editors ignore the new fields, so use a current build to reopen individually trimmed clips. The NMOT export layout is unchanged. Export still computes derivatives independently on each retained segment.
+
 ## Editor workflow
 
 Use **Import** to load one or more compatible clips. **Mirror motion** swaps left/right siblings and reflects translations and rotations across the YZ plane. Automatic pairing recognizes Left/Right names and delimited L/R prefixes and suffixes. Remove a pairing, select two free joints and click **Add pair** to override it. The map must preserve parents and must use each joint at most once. Editing the map turns reflection off until you enable it again. Foot assignment is independent of the reflected joint pairs.

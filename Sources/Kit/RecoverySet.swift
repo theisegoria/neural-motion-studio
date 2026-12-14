@@ -97,8 +97,10 @@ struct RecoverySet {
             guard !cuts.isEmpty, cuts.count <= 64, zip([0]+cuts,cuts).allSatisfy({ $1-$0 >= 2 }) else {
                 throw StudioError("Keep at least one ordinary clip. Each remaining interval needs two frames, up to 64 intervals.")
             }
-            let ordinary = try Clip(names:clip.names,parents:clip.parents,poses:frames.map { clip.poses[$0] },
+            var ordinary = try Clip(names:clip.names,parents:clip.parents,poses:frames.map { clip.poses[$0] },
                                     segments:cuts).assigningFeet(clip.feet)
+            ordinary.spans = clip.spans
+            ordinary.sourceRows = frames
             let mask = source.contacts.map { side in frames.map { side[$0] } }
             output = Database(ordinary,threshold:Float(project["contact"]),mask:mask,cleanup:source.cleanup,retarget:source.retarget)
         }

@@ -24,6 +24,9 @@ public struct StageFrame: Sendable {
     public var joints: [String] = []
     public var feet: [Int] = []
     public var cuts: [Int] = []
+    public var clips: [ClipSpan] = []
+    public var sourceFrame: Int?
+    public var timelineTags: [Annotation] = []
     public var cleanup: FootCleanupReport?
     public var retarget: RetargetReport?
     public var derived: DerivedUse?

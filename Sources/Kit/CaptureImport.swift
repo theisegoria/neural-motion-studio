@@ -151,8 +151,8 @@ public enum CaptureImport {
             guard project.retarget == nil else {
                 throw StudioError("Remove the project's target rig before adding a clip, then apply it again.")
             }
-            project.additionalClips = (project.additionalClips ?? []) + [ClipInput(name:fresh.inputName ?? MotionCapture.takeName,bytes:fresh.input ?? Data())]
-            _ = try Clip.load(project)
+            let input = ClipInput(name:fresh.inputName ?? MotionCapture.takeName,bytes:fresh.input ?? Data())
+            project = try project.editingClips(.append([input]))
             original = bytes
         } else {
             history = try HistoryTimeline(data:project.encoded(),tool:Studio.cli)

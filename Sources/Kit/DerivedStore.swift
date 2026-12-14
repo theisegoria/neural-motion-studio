@@ -128,6 +128,12 @@ enum DerivedStore {
             values["trimEnd"] = project.values["trimEnd"]
             list.append(Operation(name:"trim",parameters:values))
         }
+        if let trims = project.clipTrims {
+            for (i, range) in trims.enumerated() {
+                list.append(Operation(name:"clipTrim",parameters:["index":Double(i),"start":Double(range.start),
+                                                                  "endExclusive":Double(range.end)]))
+            }
+        }
         if project["mirror"] > 0.5 {
             let pairs = project.mirrorPairs ?? MirrorPair.discover(prepared.source.names)
             list.append(Operation(name:"mirror",parameters:["pairs":Double(pairs.count)],
@@ -279,9 +285,10 @@ enum DerivedStore {
             }
             first = end
         }
-        guard let clip = try? Clip(names:names,parents:parents,poses:poses,segments:source.segments).assigningFeet(feet) else {
+        guard var clip = try? Clip(names:names,parents:parents,poses:poses,segments:source.segments).assigningFeet(feet) else {
             return (.damaged,nil)
         }
+        clip.spans = source.spans
         if project.retarget != nil { result.retargeted = clip } else { result.cleaned = clip }
         result.cleanup = index.cleanup
         result.report = index.retarget
