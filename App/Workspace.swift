@@ -36,6 +36,7 @@ struct InspectorHeader: View {
     var body: some View {
         HStack {
             Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+                .layoutPriority(1)
             Rectangle().fill(Theme.separator).frame(height:1)
         }.padding(.top,3)
     }

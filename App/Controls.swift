@@ -16,6 +16,7 @@ struct Controls: View {
     @Binding var recoveryChoice: Int
     let editClips: (ClipEdit) -> Void
     @Environment(\.undoManager) private var undo
+    @Environment(\.colorScheme) private var appearance
 
     func set(_ key:String,_ value:Double) {
         var next = document.project
@@ -65,7 +66,7 @@ struct Controls: View {
                     Button("Use Sample") { document.change(Project(),undo:undo,name:"Use Sample") }
                 }
             }.controlSize(.small).padding(Theme.Spacing.inspector)
-        }
+        }.tint(appearance == .dark ? Theme.accentLight : Theme.accentDark)
     }
 
     @ViewBuilder private var motionFilter: some View {
