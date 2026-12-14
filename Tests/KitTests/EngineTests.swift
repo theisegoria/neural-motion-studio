@@ -13,6 +13,19 @@ import simd
     #expect(db.pack(model: nil).starts(with: "NMOT".utf8))
 }
 
+@Test func switchbackUsesTheSameRotationsInDebugAndRelease() throws {
+    // Float32 reference samples from the original 360-frame Release fixture.
+    // A one-bit change here can change the trained stepper after many steps.
+    let poses = try Clip.demo().poses
+    #expect(poses[215].q[1].imag.y.bitPattern == 0xbcd55e34)
+    #expect(poses[117].q[5].imag.x.bitPattern == 0xbe72b1a7)
+    #expect(poses[47].q[6].imag.x.bitPattern == 0x3e9d08e1)
+    #expect(poses[17].q[7].imag.x.bitPattern == 0x3e222a0a)
+    #expect(poses[44].q[9].imag.x.bitPattern == 0xbe718bd7)
+    #expect(poses[18].q[10].imag.x.bitPattern == 0x3e70bc39)
+    #expect(poses[75].q[11].imag.x.bitPattern == 0xbea24c1c)
+}
+
 @Test func trainingAndRendering() throws {
     let db = try Database(Clip.demo(),threshold: 0.055)
     let model = try MotionModel(db)

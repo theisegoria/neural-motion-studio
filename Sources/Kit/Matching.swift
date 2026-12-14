@@ -121,7 +121,7 @@ struct Database: Sendable {
         let up = V3(0,1,0), front = V3(0,0,1)
         let headings = joints.map {
             let v = $0.q[0].act(front)
-            return Q(angle: atan2(v.x, v.z), axis: up)
+            return gaitRotation(angle: atan2(v.x, v.z), axis: up)
         }
         var raw = [[Float]]()
         func components(_ p: V3) -> [Float] { [p.x, p.y, p.z] }
@@ -179,7 +179,7 @@ struct Database: Sendable {
         var p = clip.poses[frame]
         p.t[0].x = 0; p.t[0].z = 0
         let forward = p.q[0].act(V3(0,0,1))
-        p.q[0] = Q(angle: -atan2(forward.x,forward.z), axis: V3(0,1,0)) * p.q[0]
+        p.q[0] = gaitRotation(angle: -atan2(forward.x,forward.z), axis: V3(0,1,0)) * p.q[0]
         for j in p.q.indices where simd_dot(p.q[j].vector, clip.poses[0].q[j].vector) < 0 {
             p.q[j] = Q(vector: -p.q[j].vector)
         }

@@ -195,7 +195,7 @@ struct Clip: Sendable {
             let t = Float(f) / 60
             let yaw = 0.78 * sin(t * 1.0472)
             let speed: Float = 1.25 + 0.56 * sin(t * 2.0944)
-            let heading = Q(angle: yaw, axis: y)
+            let heading = gaitRotation(angle: yaw, axis: y)
             phase += (4.2 + speed * 1.6) / 60
             position += heading.act(z) * (speed / 60)
             let hip = position + V3(0.025 * cos(phase), 0.95 - 0.025 * cos(2 * phase), 0)
@@ -205,15 +205,15 @@ struct Clip: Sendable {
                 -x*0.21, -y*0.29, -y*0.27, x*0.21, -y*0.29, -y*0.27]
             var q = [Q](repeating: identityQ, count: names.count)
             q[0] = heading
-            q[1] = Q(angle: 0.09*sin(phase), axis: y)
+            q[1] = gaitRotation(angle: 0.09*sin(phase), axis: y)
             for (leg, arm, sign) in [(5,13,Float(1)), (9,16,Float(-1))] {
                 let swing = (0.16 + speed * 0.16) * sin(phase) * sign
                 let knee = 0.12 + 0.77 * max(0, sign * cos(phase))
-                q[leg] = Q(angle: -swing - knee * 0.46, axis: x)
-                q[leg+1] = Q(angle: knee, axis: x)
-                q[leg+2] = Q(angle: swing - knee * 0.54, axis: x)
-                q[arm] = Q(angle: -0.13 * sign, axis: z) * Q(angle: swing + 0.17, axis: x)
-                q[arm+1] = Q(angle: -0.45, axis: x)
+                q[leg] = gaitRotation(angle: -swing - knee * 0.46, axis: x)
+                q[leg+1] = gaitRotation(angle: knee, axis: x)
+                q[leg+2] = gaitRotation(angle: swing - knee * 0.54, axis: x)
+                q[arm] = gaitRotation(angle: -0.13 * sign, axis: z) * gaitRotation(angle: swing + 0.17, axis: x)
+                q[arm+1] = gaitRotation(angle: -0.45, axis: x)
             }
             frames.append(Pose(t: offsets, q: q))
         }

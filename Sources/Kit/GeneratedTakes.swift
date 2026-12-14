@@ -2,14 +2,6 @@ import Darwin
 import Foundation
 import simd
 
-/// Keep the Release fixture's paired Float32 sine and cosine in both build
-/// configurations. An optimizer-dependent last bit feeds back into training.
-private func gaitRotation(angle: Float, axis: V3) -> Q {
-    var s: Float = 0, c: Float = 0
-    Darwin.__sincosf(angle*0.5,&s,&c)
-    return Q(real:c,imag:axis*s)
-}
-
 /// Independent forward synthesis. The feet move along fixed world-space stance intervals.
 func referenceStride(spine: Int, legs: Float, arms: Float, fingers: Bool,
                      seed initial: UInt32 = 181, framesPerStep: Int = 24) throws -> (Clip,[[Float]]) {

@@ -136,6 +136,18 @@ The report maps database rows 0–59 to source frames 40–99 and rows 60–119 
 
 Tag comparisons ignore case and surrounding whitespace. Adjacent and overlapping selections merge within a take. A clip boundary or a reserved `getup` range always separates intervals. Get-ups remain available for recovery. Choose up to 64 ordinary intervals with at least two frames each. If an edit removes the active tag, choose another tag or **All motion** before training or exporting. For projects with saved undo history, keep the new project beside its source to preserve relative links.
 
+### Reproduce the export comparison
+
+On a Mac with both CLIs built, run this from the checkout.
+
+~~~sh
+script/check_model_parity.sh build/Build/Products/Debug/neural-motion .build/release/neural-motion
+~~~
+
+The script compares the complete database, original fit and conditioned fit for Switchback, its two tagged turns, and a tagged interval across two copies of the Blender walk. Each pair reads the same project. Switchback and heading extraction now compute the sine and cosine of each half angle together, as in the original Release fixture.
+
+On the test Mac, the earlier Debug and Release fits differed even when querying the same 120 tagged rows. The largest joint-local position difference in the C99 reader was 0.217 mm at 10 predicted steps and 99.10 mm after 120 uninterrupted steps. The latter is a stress test beyond the editor’s 1–30 frame search interval. After the change all nine pairs matched byte for byte. These measurements concern reproducibility on one machine. They do not measure the accuracy of the learned motion.
+
 ## Editor workflow
 
 Use **Import** to load one or more compatible clips. **Mirror motion** swaps left/right siblings and reflects translations and rotations across the YZ plane. Automatic pairing recognizes Left/Right names and delimited L/R prefixes and suffixes. Remove a pairing, select two free joints and click **Add pair** to override it. The map must preserve parents and must use each joint at most once. Editing the map turns reflection off until you enable it again. Foot assignment is independent of the reflected joint pairs.

@@ -1,5 +1,14 @@
 import Foundation
 import Accelerate
+import Darwin
+
+/// Use the Release build's paired trigonometry in every configuration. A one-bit
+/// change in these inputs can grow over repeated steps of the learned controller.
+func gaitRotation(angle: Float, axis: V3) -> Q {
+    var s: Float = 0, c: Float = 0
+    Darwin.__sincosf(angle * 0.5, &s, &c)
+    return Q(real: c, imag: axis * s)
+}
 
 /// Dense row-major matrix multiply. Training and inference use the same weight layout as the C runtime.
 func multiply(_ a: [Float], _ b: [Float], rows m: Int, inner k: Int, columns n: Int, transpose: Bool = false) -> [Float] {
