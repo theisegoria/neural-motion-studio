@@ -5,6 +5,24 @@ Motion Capture is the iPhone companion app in `iOS/`. It records a performer's b
 
 This page describes bundle format version 1, the two commands that read it, and how a take reaches the Mac.
 
+## Recovering an interrupted take
+
+Leaving **Capture** or switching away from the app cancels a countdown. During a recording it stops the
+live preview and asks iOS for time to save the take. Check **Library** when you return. A usable take needs
+at least two frames and a tracked body in at least one frame.
+
+If saving fails, **keep the app open**. The pending take is in memory and can be lost if the app closes.
+Return to **Capture** and tap **Retry Save** once the phone has enough free space and is unlocked. To abandon
+the unsaved take, choose **Discard…** and confirm **Discard Take**.
+
+For long sessions, leave **Settings → Capture → Reference video** off unless you need the movie.
+The recorder splits long motion into parts but keeps the whole reference movie in the first bundle.
+That bundle must fit the same 1 GiB limit as every other part.
+
+If **Retry Save** keeps failing and the take has a movie, choose **Save Without Video…** and confirm.
+The app saves the motion and deletes the temporary movie only after the write succeeds. If the write
+fails again, the original movie stays available for another **Retry Save** while the app remains open.
+
 ## The bundle
 
 A bundle is a folder with the extension `.motioncapture` and the type `io.github.theisegoria.motioncapture`.
@@ -102,4 +120,11 @@ From a source checkout, run `./script/check_capture.sh` to import the [synthetic
 
 ## What has not been checked on a device
 
-Seven unit tests and two screen tests passed using an iPhone 17 Pro simulator with iOS 27.0. The screens exercised a synthetic recording, marker, playback, filter, labels, library, rejection of a malformed pairing code, settings, deletion and the switch to Vision after empty ARKit frames. The local transfer tests use loopback. A physical iPhone, camera tracking, real Wi-Fi transfers, live preview and a recorded performer still need the checks in [Device checks](../iOS/docs/DEVICE_CHECKS.md).
+The iPhone 17 Pro simulator running iOS 27.0 exercised recording, markers, playback, filtering, labels,
+the library, invalid pairing codes, settings, deletion and the switch to Vision after empty ARKit frames.
+Tests also interrupted a synthetic take by switching tabs and leaving the app. A blocked output folder
+exercised failed writes and recovery. The local transfer tests use loopback.
+
+The [device checklist](../iOS/docs/DEVICE_CHECKS.md) covers the remaining work on a physical iPhone,
+including a real performer, camera tracking, reference video, locked-device saves, Wi-Fi transfer
+and live preview with the Mac.
