@@ -11,5 +11,5 @@ A `.nmotionproject` project is a versioned JSON document with the tool identifie
 These are targets for continued development. A passing demo covers only the included fixture.
 
 1. Measure steering error and contact drift on held-out clips.
-2. Add multi-clip editing and tagged search.
+2. [Multi-clip editing](Engine.md#editing-a-collection-of-takes) and [tagged search](Engine.md#search-by-motion-tag) now share the Clips timeline. Measure tag-specific results on independent captured takes.
 3. Validate Swift, Core ML and ONNX adapters and pose interchange.

@@ -1,3 +1,4 @@
+import CMotion
 import Foundation
 import Testing
 @testable import StudioKit
@@ -183,4 +184,155 @@ private func take(_ n: Int, _ length: Int = 8, root: String = "Hips") -> ClipInp
     let full = try b.editingClips(.restore(id))
     #expect(full == a)
     #expect(try Database(project:full,derived:url).store == nil)
+}
+
+@Suite struct MotionTagTests {
+    private func mark(_ a: Int, _ b: Int, _ name: String = "turn") -> Annotation {
+        Annotation(first: a, last: b, tag: name, left: nil, right: nil)
+    }
+
+    @Test func mergedSelectionKeepsContactsClipCutsAndTheSourceTimeline() throws {
+        let a = take(1), b = take(2)
+        var p = try Project().editingClips(.replace([a,b]))
+        p.marks = [mark(9,12," TURN "), mark(3,6), mark(5,9,"Turn"), mark(13,15,"stride"),
+                   Annotation(first: 7, last: 8, tag: "", left: false, right: true)]
+        let all = try Database(project: p)
+        #expect(p.motionTags == ["turn","stride"])
+        p.matchTag = "Turn"
+        p = try Project.read(p.encoded())
+        #expect(p.matchTag == "turn")
+        let db = try Database(project: p)
+        #expect(db.clip.segments == [5,10])
+        #expect(db.clip.sourceRows == Array(3...12))
+        #expect(db.clip.poses.map(\.t) == all.clip.poses[3...12].map(\.t))
+        #expect(db.contacts == all.contacts.map { Array($0[3...12]) })
+        #expect(db.features.allSatisfy { abs($0[12]) < 1 })
+        #expect(db.clip.timelineTags(p.marks).allSatisfy { $0.first >= 0 && $0.last < 10 })
+        let source = try Engine.stage(p, page: 1, mode: 0, time: 0.5)
+        #expect(source.count == 16 && source.cuts == [8,16])
+        let match = try Engine.stage(p, page: 2, mode: 0, time: 0.5)
+        #expect(match.count == 10 && match.cuts == [5,10])
+        #expect(match.sourceFrame == match.current + 3)
+        let moved = try p.editingClips(.move(b.id, to: 0))
+        #expect(try Database(project: moved).clip.sourceRows == Array(0...4) + Array(11...15))
+        #expect(try moved.editingClips(.replace([take(3)])).matchTag == nil)
+        let record = try TrainingRecord(project: p)
+        #expect(try p.sourceTimeline.restoring(record).matchTag == "turn")
+    }
+
+    @Test func filtersComposeWithGetupsAndBothPortableControllers() throws {
+        var p = Project()
+        p.marks = [mark(40,139), mark(60,89," GETUP "), mark(180,209,"turn")]
+        let original = try Database(project: p)
+        p.matchTag = "turn"
+        #expect(p.motionTags == ["turn"])
+        let db = try Database(project: p)
+        #expect(db.clip.sourceRows == Array(40...59) + Array(90...139) + Array(180...209))
+        #expect(db.clip.segments == [20,70,100])
+        #expect(db.recovery == original.recovery)
+        let learned = try MotionModel(db)
+        for bytes in [db.pack(model: nil),db.pack(model: learned)] {
+            try bytes.withUnsafeBytes { data in
+                var reader = nmotion()
+                try #require(nmotion_open(&reader, data.baseAddress, data.count) == 1)
+                #expect(reader.frames == 100 && reader.segments == 3)
+                #expect(reader.recovery.frames == 30)
+                #expect((0..<3).map { nmotion_u32(reader.ends + 4 * $0) } == [20,70,100])
+            }
+            let run = try RecoveryRun.execute(bytes, start: .row(0))
+            #expect(run.report.sourceFrame == 60)
+        }
+        p.matchTag = "stride"
+        #expect(throws: StudioError.self) { try Engine.stage(p, page: 2, mode: 2, time: 0.5) }
+        #expect(try Engine.stage(p, page: 1, mode: 0, time: 0.5).count == 360)
+    }
+
+    @Test func refusesUnknownEmptyOrFragmentedIntervalsWithoutWidening() throws {
+        var p = Project()
+        let bytes = try p.encoded()
+        #expect(!String(decoding: bytes, as: UTF8.self).contains("matchTag"))
+        for invalid in ["  ", " getUp ", String(repeating: "a", count: 1024)] {
+            p.matchTag = invalid
+            #expect(throws: StudioError.self) { try Project.read(p.encoded()) }
+        }
+        p.matchTag = "walk"
+        for marks in [[], [mark(0,20)], [mark(1,1,"walk")], [mark(11,19,"walk"),mark(10,20,"getup")],
+                      (0..<65).map { mark($0 * 4,$0 * 4 + 1,"walk") }] {
+            p.marks = marks
+            #expect(throws: StudioError.self) { try Database(project: p) }
+        }
+        p.marks = (0..<64).map { mark($0 * 4,$0 * 4 + 1,"walk") }
+        #expect(try Database(project: p).clip.segments.count == 64)
+        var two = try Project().editingClips(.replace([take(1),take(2)]))
+        two.matchTag = "turn"
+        two.marks = [mark(7,10)]
+        #expect(throws: StudioError.self) { try Database(project: two) }
+    }
+
+    @Test func selectionRestoresPreparedMotionButRebuildsSearchAndFit() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        var p = Project()
+        p.cleanFeet = true
+        p.marks = [mark(20,99),mark(187,359,"stride")]
+        _ = try DerivedStore.write(p, to: url)
+        let key = try DerivedStore.key(p)
+        let cache = MotionCache()
+        let full = try cache.read(p, train: true, derived: url)
+        p.matchTag = "turn"
+        #expect(try DerivedStore.key(p) == key)
+        let selected = try cache.read(p, train: true, derived: url)
+        #expect(selected.0.store == .restored && selected.0.features.count == 80)
+        #expect(selected.0.clip.poses[0].vector == full.0.clip.poses[20].vector)
+        let fresh = try Database(project: p)
+        #expect(try selected.0.pack(model: selected.1) == fresh.pack(model: MotionModel(fresh)))
+        p.matchTag = "stride"
+        let other = try cache.read(p, train: true, derived: url)
+        #expect(other.0.store == .restored && other.0.features.count == 173)
+        #expect(other.0.pack(model: other.1) != selected.0.pack(model: selected.1))
+        p.matchTag = nil
+        let reset = try cache.read(p, train: true, derived: url)
+        #expect(reset.0.pack(model: reset.1) == full.0.pack(model: full.1))
+    }
+
+    @Test func tagCommandKeepsHistoryAndExposesSourceCoordinates() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func path(_ name: String) -> String { dir.appendingPathComponent(name + ".nmotionproject").path }
+        var history = try HistoryTimeline(data: Project().encoded(), tool: Studio.cli)
+        history.enable()
+        let original = try history.encoded()
+        try original.write(to: URL(fileURLWithPath: path("base")))
+        let args = ["tags",path("base"),"--mark","  TURN ","60","119","--out",path("marked")]
+        _ = try Engine.run(args)
+        #expect(throws: (any Error).self) { try Engine.run(args) }
+        let selected = try Engine.run(["tags",path("marked"),"--only","turn","--out",path("only")])
+        #expect(try Engine.run(["tags",path("only")]) == selected)
+        let results = try #require(JSONSerialization.jsonObject(with: Data(selected.utf8)) as? [String:Any])
+        #expect(results["frames"] as? Int == 60)
+        let intervals = try #require(results["intervals"] as? [[String:Int]])
+        #expect(intervals == [["first":0,"last":59,"sourceFirst":60,"sourceLast":119]])
+        let response = try Engine.run(["match",path("only"),"--frame","31"])
+        let match = try JSONDecoder().decode([String:[Float]].self, from: Data(response.utf8))
+        let row = try #require(match["match"]?.first)
+        #expect(match["sourceFrame"]?.first == row + 60)
+        #expect(throws: StudioError.self) { try Engine.run(["match",path("only"),"--frame","60"]) }
+        let file = try Data(contentsOf: URL(fileURLWithPath: path("only")))
+        var check = try HistoryTimeline(data: file, tool: Studio.cli)
+        #expect(check.undoName == "Change motion filter")
+        try check.undo()
+        #expect(try Project.read(check.current).matchTag == nil)
+        #expect(try Project.read(check.current).motionTags == ["turn"])
+        _ = try Engine.run(["tags",path("only"),"--all","--out",path("all")])
+        let reset = try Project.read(Data(contentsOf: URL(fileURLWithPath: path("all"))))
+        #expect(try Database(project: reset).pack(model: nil) == Database(project: Project()).pack(model: nil))
+        for invalid in [["--only","missing"],["--mark","getup","10","20"],["--mark","walk","-1","2"],
+                        ["--mark","walk","10","360"],["--mark","walk","20","19"],["--all","extra"]] {
+            let bad = ["tags",path("marked")] + invalid + ["--out",path("invalid")]
+            #expect(throws: StudioError.self) { try Engine.run(bad) }
+            #expect(!FileManager.default.fileExists(atPath: path("invalid")))
+        }
+        #expect(try Data(contentsOf: URL(fileURLWithPath: path("base"))) == original)
+    }
 }

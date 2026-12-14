@@ -99,6 +99,7 @@ extension Project {
             next["mirror"] = 0
             next.removeTarget()
             next.marks = []
+            next.matchTag = nil
             next.demoGetups = false
             next.clipTrims = nil
             for key in ["trimStart","trimEnd","leftFoot","rightFoot","cleanFeet"] { next.values[key] = nil }

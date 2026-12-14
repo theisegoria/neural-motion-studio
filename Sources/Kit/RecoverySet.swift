@@ -9,7 +9,7 @@ extension Project {
     }
 
     public var getupTags: [Annotation] {
-        marks.filter { $0.tag.trimmingCharacters(in:.whitespacesAndNewlines).lowercased() == "getup" }
+        marks.filter { Annotation.key($0.tag) == "getup" }
             .sorted { $0.first < $1.first }
     }
 
@@ -17,8 +17,9 @@ extension Project {
 
     /// Clips needs the uncut editing timeline even when a tag is being repaired.
     var sourceTimeline: Project {
-        guard hasGetups else { return self }
         var p = self
+        p.matchTag = nil
+        guard hasGetups else { return p }
         p.demoGetups = false
         let ids = Set(getupTags.map(\.id))
         p.annotations = marks.map { mark in

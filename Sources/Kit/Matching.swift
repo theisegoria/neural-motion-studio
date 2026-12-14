@@ -24,7 +24,12 @@ struct Database: Sendable {
     /// With `refresh`, motion that had to be computed is written back to `derived`.
     init(project: Project, derived: URL? = nil, refresh: Bool = false) throws {
         let source = try Database(source:project,derived:derived,refresh:refresh)
-        self = project.hasGetups ? try RecoverySet.build(source,project:project) : source
+        let ordinary = project.hasGetups ? try RecoverySet.build(source,project:project) : source
+        if let tag = project.matchTag {
+            self = try ordinary.selectingTag(tag, in: project)
+        } else {
+            self = ordinary
+        }
         store = source.store
     }
 

@@ -36,6 +36,9 @@ struct Controls: View {
         VStack(spacing:0) {
             ScrollView {
                 VStack(alignment:.leading,spacing:12) {
+                    if page >= 2 || (page == 1 && document.project.matchTag != nil) {
+                        motionFilter
+                    }
                     if page == Workspace.names.count-1 {
                         InspectorHeader("Output")
                         if let item = Workspace.exports.first(where:{$0.id == choice}) {
@@ -54,6 +57,7 @@ struct Controls: View {
                 Button("Reset") {
                     var p = document.project
                     p.values = Project().values
+                    p.matchTag = nil
                     document.change(p,undo:undo,name:"Reset Controls")
                 }
                 Spacer()
@@ -61,6 +65,44 @@ struct Controls: View {
                     Button("Use Sample") { document.change(Project(),undo:undo,name:"Use Sample") }
                 }
             }.controlSize(.small).padding(Theme.Spacing.inspector)
+        }
+    }
+
+    @ViewBuilder private var motionFilter: some View {
+        let tags = document.project.motionTags
+        let selected = document.project.matchTag
+        if !tags.isEmpty || selected != nil {
+            InspectorHeader("Motion range")
+            Picker("Search tag",selection:Binding(
+                get: { document.project.matchTag ?? "" },
+                set: { value in
+                    var next = document.project
+                    next.matchTag = value.isEmpty ? nil : value
+                    document.change(next,undo:undo,name:studioString("Change motion filter"))
+                }
+            )) {
+                Text("All motion").tag("")
+                if let selected, !tags.contains(selected) {
+                    Text("Missing tag: \(selected)").tag(selected)
+                }
+                ForEach(tags,id:\.self) { tag in Text(verbatim: tag).tag(tag) }
+            }
+            .pickerStyle(.menu)
+            .disabled(run.running)
+            if let selected, !tags.contains(selected) {
+                Label("Restore the tag or choose All motion.",systemImage:"exclamationmark.triangle")
+                    .font(.caption)
+            } else {
+                if page == 2, recoveryChoice == 0, let frame, selected != nil {
+                    Text("\(frame.count) frames · \(frame.cuts.count) intervals")
+                        .font(.caption.monospacedDigit())
+                }
+                Text("Applies to matching, training and export. Clips keeps the full timeline.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        } else if page == 2 {
+            Text("Tag ranges in Clips to limit matching, training and export.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -309,7 +351,11 @@ struct ContactTimeline: View {
         VStack(alignment:.leading,spacing:6) {
             HStack {
                 Text(frame.clip).font(.callout.weight(.semibold)).lineLimit(1)
-                Text("clip timeline").foregroundStyle(.secondary)
+                if !editable, let source = frame.sourceFrame, document.project.matchTag != nil {
+                    Text("Source frame \(source)").foregroundStyle(.secondary).monospacedDigit()
+                } else {
+                    Text("clip timeline").foregroundStyle(.secondary)
+                }
                 Spacer()
                 Text("Frame \(cursor)").monospacedDigit()
             }

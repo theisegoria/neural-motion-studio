@@ -48,6 +48,10 @@ mkdir -p build
 
 [Engine guide](docs/Engine.md) · [Runtime](Runtime) · [Architecture and roadmap](docs/Roadmap.md) · [Contributing](CONTRIBUTING.md) · [Packaging](docs/Release.md)
 
+## Search a collection
+
+[Tag ranges in Clips](docs/Engine.md#search-by-motion-tag) and choose a tag in Match to train and export a controller from selected moments across takes. The CLI reports which original frames each interval contains.
+
 ## Animation handoff
 
 Use [the C99 example](Examples/handoff.c) and [Swift packet reader](Runtime/MotionHandoff.swift) to exchange a world-root pose, parent-local joint motion and foot contacts with an external host. The optional [handoff guide](docs/HANDOFF.md) defines units, timing and how to blend back to a host-selected target. Run `./script/check_handoff.sh` for four native round trips. For automatic recovery, open [Recovery.nmotionproject](Examples/Recovery.nmotionproject), choose **Match → Preview pose → Prone** and press Play. Try **Both** to compare the return to normal control. Run `./script/check_recovery.sh` for the [200-start comparison](docs/HANDOFF.md#recovery-validation).

@@ -52,6 +52,11 @@ public enum Engine {
     clips project --trim number first last --out copy.nmotionproject
     clips project --restore number --out copy.nmotionproject
       Clip numbers start at 1. Source frames start at 0, inclusive at 60 Hz.
+    tags project
+    tags project --mark name first last --out copy.nmotionproject
+    tags project --only name --out copy.nmotionproject
+    tags project --all --out copy.nmotionproject
+      Tag ranges use the full Clips timeline. Match uses the selected rows.
     mirror project --out reflected.nmotionproject
     clean project --out cleaned.nmotionproject
     rig project|skeleton.glb|skeleton.gltf --out rig.json
@@ -125,6 +130,7 @@ public enum Engine {
         guard arguments.count >= 2 else { throw StudioError(help) }
         let source = URL(fileURLWithPath: arguments[1])
         if arguments[0] == "clips" { return try editClips(arguments, source:source) }
+        if arguments[0] == "tags" { return try tagCommand(arguments, source:source) }
         if arguments[0] == "recover" { return try RecoveryRun.command(arguments) }
         func out() throws -> URL {
             guard arguments.count == 4, arguments[2] == "--out" else { throw StudioError(help) }
@@ -268,7 +274,9 @@ public enum Engine {
             let f = arguments.count == 2 ? 0 : (arguments.count == 4 && arguments[2] == "--frame" ? Int(arguments[3]) : nil)
             guard let f, db.features.indices.contains(f) else { throw StudioError("Frame out of range.") }
             let (pose,id) = try db.match(frame: f,project: p,model: nil)
-            return String(decoding: try JSONEncoder().encode(["match":[Float(id)],"pose":pose.vector]),as: UTF8.self)
+            var result = ["match":[Float(id)],"pose":pose.vector]
+            if p.matchTag != nil, let rows = db.clip.sourceRows { result["sourceFrame"] = [Float(rows[id])] }
+            return String(decoding: try JSONEncoder().encode(result),as: UTF8.self)
         case "evaluate":
             guard let model else { throw StudioError("No trained model.") }
             return try db.compare(p,model)

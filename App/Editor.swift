@@ -101,6 +101,10 @@ struct Editor: View {
         .onChange(of:document.project.inputName) { _,_ in run.cancel(); frame = nil; recoveryChoice = 0 }
         .onChange(of:document.project.demoGetups) { _,enabled in recoveryChoice = enabled ? 1:0; time = 0 }
         .onChange(of:document.project.annotations) { _,_ in recoveryChoice = 0 }
+        .onChange(of:document.project.matchTag) { _,_ in
+            playing = false; recoveryChoice = 0
+            if page == 2 { time = 0; frame = nil }
+        }
         .onChange(of:recoveryChoice) { _,_ in time = 0 }
         .onDisappear { run.cancel(); exportJob?.cancel(); stageJob?.cancel(); clipJob?.cancel() }
         .task(id:request) { await refresh(request) }

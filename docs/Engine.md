@@ -111,6 +111,31 @@ The CLI numbers takes from 1 in displayed order. Source frames start at 0 at 60 
 
 **Compatibility.** The optional `primaryClipID` and `clipTrims` fields belong to the project. Stored ranges use a zero-based start and an exclusive end. The editor reads earlier projects with a single global trim and converts their visible ranges on the next collection edit. Older editors ignore the new fields, so use a current build to reopen individually trimmed clips. The NMOT export layout is unchanged. Export still computes derivatives independently on each retained segment.
 
+## Search by motion tag
+
+Use **Clips** to label the moments a controller should learn, such as the turns in a longer run. Click **Set start**, scrub to the last frame, enter a tag and click **Add range**. You can label several ranges across different takes. In **Match**, use **Motion range → Search tag** to select one tag. **All motion** clears the selection. The same picker appears in **Train** and **Export**.
+
+The Clips timeline stays intact. Other pages use a compact database of selected frames in source order. Match shows both the matched database row and its frame on the full Clips timeline. Changing the tag rebuilds the search index and learned model. It can reuse prepared poses from the same source, contact edits, cleanup and retarget settings. A saved training record remembers the selected tag.
+
+Try two ranges in the built-in 360-frame Switchback example. Use a new folder because the tag commands preserve existing files.
+
+~~~sh
+out=$(mktemp -d)
+neural-motion demo --out "$out/Base.nmotionproject"
+neural-motion tags "$out/Base.nmotionproject" --mark turn 40 99 --out "$out/First.nmotionproject"
+neural-motion tags "$out/First.nmotionproject" --mark Turn 180 239 --out "$out/Both.nmotionproject"
+neural-motion tags "$out/Both.nmotionproject" --only turn --out "$out/Turns.nmotionproject"
+neural-motion tags "$out/Turns.nmotionproject"
+neural-motion match "$out/Turns.nmotionproject" --frame 60
+neural-motion features "$out/Turns.nmotionproject" --out "$out/Turns.nmotiondb"
+neural-motion train "$out/Turns.nmotionproject" --out "$out/Turns.nmotion"
+neural-motion tags "$out/Turns.nmotionproject" --all --out "$out/Full.nmotionproject"
+~~~
+
+The report maps database rows 0–59 to source frames 40–99 and rows 60–119 to 180–239. All endpoints are inclusive at 60 Hz. The match command takes a database row as input and returns the chosen row in `match` and its Clips coordinate in `sourceFrame`. The search can pick a different row from the input. Exported controllers use the existing NMOT layouts, with cuts that prevent stepping across gaps.
+
+Tag comparisons ignore case and surrounding whitespace. Adjacent and overlapping selections merge within a take. A clip boundary or a reserved `getup` range always separates intervals. Get-ups remain available for recovery. Choose up to 64 ordinary intervals with at least two frames each. If an edit removes the active tag, choose another tag or **All motion** before training or exporting. For projects with saved undo history, keep the new project beside its source to preserve relative links.
+
 ## Editor workflow
 
 Use **Import** to load one or more compatible clips. **Mirror motion** swaps left/right siblings and reflects translations and rotations across the YZ plane. Automatic pairing recognizes Left/Right names and delimited L/R prefixes and suffixes. Remove a pairing, select two free joints and click **Add pair** to override it. The map must preserve parents and must use each joint at most once. Editing the map turns reflection off until you enable it again. Foot assignment is independent of the reflected joint pairs.

@@ -34,6 +34,8 @@ public struct Project: Codable, Sendable, Equatable {
     public var trainingHistory: [TrainingRecord]?
     public var mirrorPairs: [MirrorPair]?
     public var annotations: [Annotation]?
+    /// Nil keeps all ordinary motion. A missing selected tag must never broaden a search.
+    public var matchTag: String?
     public var additionalClips: [ClipInput]?
     var primaryClipID: UUID?
     var clipTrims: [ClipWindow]?
@@ -50,7 +52,7 @@ public struct Project: Codable, Sendable, Equatable {
     }
 
     public static func read(_ data: Data) throws -> Project {
-        let project = try JSONDecoder().decode(Self.self, from: data)
+        var project = try JSONDecoder().decode(Self.self, from: data)
         guard project.format == Studio.identifier, project.version == 1 else {
             throw StudioError("This file is for another tool or project version.")
         }
@@ -64,6 +66,7 @@ public struct Project: Codable, Sendable, Equatable {
         guard project.marks.count <= 2000, project.marks.allSatisfy({ $0.valid }) else {
             throw StudioError("Invalid frame annotations.")
         }
+        if let tag = project.matchTag { project.matchTag = try Annotation.searchName(tag) }
         guard project.values["conditionedFit"].map({ $0 == 0 || $0 == 1 }) ?? true,
               project.history.count <= 12, project.history.allSatisfy({ $0.valid }),
               Set(project.history.map(\.id)).count == project.history.count,
