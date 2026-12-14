@@ -50,6 +50,7 @@ public struct MotionTake: Equatable, Sendable {
     /// at most 72,000 frames, under two million joint samples before and after its 60 Hz
     /// resampling, at most 20 minutes, and under 64 MiB of text.
     public static func maximumFrames(jointCount: Int, frameRate: Double) -> Int {
+        guard (1...256).contains(jointCount), (1...240).contains(frameRate) else { return 0 }
         let samples = (2_000_000 - 1) / jointCount
         let resampled = Int((1_999_000 / (60 * Double(jointCount)) * frameRate).rounded(.down))
         let duration = Int(1200 * frameRate)
@@ -160,6 +161,9 @@ public struct MotionTake: Equatable, Sendable {
             throw CaptureError("A take needs at least two frames and a frame rate of 1 to 240 Hz.")
         }
         let start = times[0], span = times[times.count - 1] - start
+        guard span.isFinite, span >= 0, span <= 1200 else {
+            throw CaptureError("The take duration is invalid or too long for one part.")
+        }
         let count = Int((span * frameRate + 1e-3).rounded(.down)) + 1
         guard count >= 2 else { throw CaptureError("The take is shorter than two frames at \(frameRate) Hz.") }
         self.names = names

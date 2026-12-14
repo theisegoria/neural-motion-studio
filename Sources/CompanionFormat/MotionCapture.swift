@@ -107,19 +107,42 @@ public enum MotionCapture {
         return try CaptureBundle.write(manifest, payloads: payloads, to: url, protect: protect)
     }
 
-    /// Splits a raw frame count into ranges that each fit one BVH file.
+    /// Estimate the ranges for uniformly spaced samples. The recorder uses the actual
+    /// timestamps below since the frame rate can fall during a take.
     public static func parts(frameCount: Int, jointCount: Int, frameRate: Double, captureRate: Double) -> [ClosedRange<Int>] {
+        guard (2...1_000_000).contains(frameCount), captureRate.isFinite, captureRate > 0 else { return [] }
+        return (try? parts(timestamps: (0..<frameCount).map { Double($0) / captureRate },
+                           jointCount: jointCount, frameRate: frameRate)) ?? []
+    }
+
+    /// Partition by resampled duration. Each raw sample belongs to exactly one part.
+    /// Reserve enough samples for two output poses at the tail, including when the
+    /// capture rate is faster than the export rate.
+    public static func parts(timestamps: [Double], jointCount: Int, frameRate: Double) throws -> [ClosedRange<Int>] {
+        guard (2...1_000_000).contains(timestamps.count), (3...256).contains(jointCount),
+              (1...240).contains(frameRate), timestamps.allSatisfy(\.isFinite),
+              zip(timestamps, timestamps.dropFirst()).allSatisfy({ $0 < $1 }) else {
+            throw CaptureError("A recording needs a valid rate and at least two increasing frame times.")
+        }
         let limit = MotionTake.maximumFrames(jointCount: jointCount, frameRate: frameRate)
-        // Raw frames per part, leaving room for a capture rate above the BVH rate.
-        let step = max(2, Int(Double(limit) * max(1, captureRate / frameRate) * 0.98))
+        let last = timestamps.count - 1
+        func samples(_ start: Int, _ end: Int) -> Double {
+            (timestamps[end] - timestamps[start]) * frameRate + 1e-3
+        }
         var result = [ClosedRange<Int>](), start = 0
-        while start < frameCount {
-            let end = min(frameCount - 1, start + step - 1)
-            // A last part of one frame joins the part before it.
-            if end == start, let last = result.popLast() { result.append(last.lowerBound...end) }
-            else { result.append(start...end) }
+        while start < last {
+            var end = start
+            while end < last, samples(start, end + 1) < Double(limit) { end += 1 }
+            if end < last {
+                while end > start, samples(end + 1, last) < 1 { end -= 1 }
+            }
+            guard end > start, samples(start, end) >= 1 else {
+                throw CaptureError("Frame times leave too few poses for a part. Choose a different export rate.")
+            }
+            result.append(start...end)
             start = end + 1
         }
+        guard start == timestamps.count else { throw CaptureError("A recording ended with an incomplete part.") }
         return result
     }
 }

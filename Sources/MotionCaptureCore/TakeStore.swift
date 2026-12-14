@@ -55,8 +55,8 @@ public struct TakeStore: Sendable {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let raw = recording.raw
         let joints = raw.source == .vision ? VisionBody.names.count : max(1, (recording.skeleton?.names.count ?? raw.jointCount) - 1)
-        let parts = MotionCapture.parts(frameCount: raw.frames.count, jointCount: joints, frameRate: options.frameRate,
-                                        captureRate: recording.captureRate)
+        let parts = try MotionCapture.parts(timestamps: raw.frames.map(\.timestamp), jointCount: joints,
+                                            frameRate: options.frameRate)
         var written = [Entry]()
         do {
             for (index, range) in parts.enumerated() {

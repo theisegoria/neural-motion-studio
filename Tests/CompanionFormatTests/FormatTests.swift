@@ -168,6 +168,40 @@ func rotationAngle(_ a: simd_quatf, _ b: simd_quatf) -> Float {
     #expect(MotionCapture.parts(frameCount: 600, jointCount: 90, frameRate: 60, captureRate: 60) == [0...599])
 }
 
+@Test func recordingSplitsByElapsedTimeWhenTheCameraSlows() throws {
+    let uniform = (0...12_000).map { 1_000 + Double($0) / 30 }
+    let changing = (0...18_000).map { frame -> Double in
+        frame <= 12_000 ? Double(frame) / 60 : 200 + Double(frame - 12_000) / 30
+    }
+    for times in [uniform, changing] {
+        let parts = try MotionCapture.parts(timestamps: times, jointCount: 90, frameRate: 60)
+        #expect(parts.count == 2)
+        #expect(parts.flatMap { Array($0) } == Array(times.indices))
+        for part in parts {
+            let span = times[part.upperBound] - times[part.lowerBound]
+            let count = Int((span * 60 + 1e-3).rounded(.down)) + 1
+            #expect(count >= 2 && count <= MotionTake.maximumFrames(jointCount: 90, frameRate: 60))
+        }
+    }
+    #expect(MotionCapture.parts(frameCount: 12_001, jointCount: 90, frameRate: 60, captureRate: 30).count == 2)
+    #expect(throws: CaptureError.self) {
+        try MotionCapture.parts(timestamps: [0, 1, 1, 2], jointCount: 90, frameRate: 60)
+    }
+    #expect(throws: CaptureError.self) {
+        try MotionCapture.parts(timestamps: [0, .infinity], jointCount: 90, frameRate: 60)
+    }
+}
+
+@Test func splitReservesEnoughRawSamplesForTheLastTwoPoses() throws {
+    let limit = MotionTake.maximumFrames(jointCount: 90, frameRate: 30)
+    let times = (0...limit*2).map { Double($0) / 60 }
+    let parts = try MotionCapture.parts(timestamps: times, jointCount: 90, frameRate: 30)
+    try #require(parts.count == 2)
+    #expect(parts.flatMap { Array($0) } == Array(times.indices))
+    #expect(parts.last?.count == 3)
+    #expect(parts.allSatisfy { $0.count >= 3 && ($0.count - 1) / 2 + 1 <= limit })
+}
+
 @Test func untrackedJointsRestOrAreDropped() throws {
     let skeleton = StandInBody.skeleton()
     var walk = try SyntheticWalk.make(skeleton)

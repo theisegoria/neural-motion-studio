@@ -49,6 +49,9 @@ pose, and the neutral pose's joint rotations are folded into the motion, so the 
 Frames are resampled to a constant rate from the capture timestamps. The studio's importer keeps
 `round(duration × 60) + 1` frames. It accepts at most 72,000 frames and fewer than two million joint samples per file,
 so the app splits a longer take into parts. With ARKit's joints a part is about six minutes at 60 Hz.
+The recorder uses the elapsed time between raw frames when it chooses each boundary. A 400-second recording
+from a 30 Hz camera exported at 60 Hz needs two parts. If the camera slows mid-take the split moves with
+the recorded clock. Each part has at least two output poses, and the raw ranges do not overlap.
 
 The rig file lists `chains` and the same `sourceChains`: legs and arms of three joints, spine, neck, head, one role
 per clavicle, and fingers when the source has them.

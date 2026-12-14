@@ -257,6 +257,33 @@ private func fixture() throws -> (raw: RawTake, skeleton: MotionSkeleton) {
     #expect(store.entries().count == 3)
 }
 
+@Test func savingBelowTheExportRatePreservesEveryRawSample() throws {
+    let folder = try scratch()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (input, skeleton) = try fixture()
+    // The same duration as a 400-second walk, at a smaller synthetic clock rate.
+    // The recorded average is intentionally wrong to model late thermal throttling.
+    var raw = RawTake(source: .arkit, jointCount: input.jointCount)
+    for i in 0...200 {
+        var frame = input.frames[i % input.frames.count]
+        frame.timestamp = 30 + Double(i * 2)
+        raw.frames.append(frame)
+    }
+    let recording = CapturePipeline.Recording(raw: raw, skeleton: skeleton, estimatedScale: 1, captureRate: 1)
+    let store = TakeStore(folder: folder, protect: false)
+    let saved = try store.save(recording, options: .init(frameRate: 1), app: app, device: device)
+    #expect(saved.map(\.manifest.studio.part) == [1, 2])
+    var roundTrip = [RawTake.Frame]()
+    for entry in saved {
+        let piece = try store.load(entry)
+        roundTrip.append(contentsOf: piece.raw.frames)
+        let verified = try CaptureBundle.open(entry.url)
+        _ = try RawTake.measure(verified.data(role: "raw"), skeleton: skeleton, studio: verified.manifest.studio)
+        #expect(entry.manifest.studio.frameCount <= MotionTake.maximumFrames(jointCount: 90, frameRate: 1))
+    }
+    #expect(roundTrip == raw.frames)
+}
+
 // MARK: P1-3 · Local link
 
 @Test func aTakeTravelsOverTheLocalLink() async throws {
