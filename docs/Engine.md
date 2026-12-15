@@ -55,12 +55,27 @@ The AABB search rejects whole 256-frame blocks, then 16-frame pages, using the s
 ```sh
 neural-motion networks walk.nmotionproject --out walk-networks
 neural-motion cloth walk.nmotionproject --out walk-poses
+neural-motion biped walk.nmotionproject --out walk.nbref
 ./script/check_runtime.sh
 ```
 
 Both directory exports require a fresh destination. **networks** exports the three dense networks as Core ML and ONNX files with a shared skeleton manifest, means, inverse standard deviations and per-network test vectors. Each accepts input `x` and produces output `y`. Use a single Float32 vector in Core ML or a batch of one row in ONNX. Standardize the 27-feature query with `(x - mean) * inverseSD`. Project once, step zero or more times and decompress the 59-value state. Normalize each output quaternion before animation. The Swift adapter in `Runtime/MotionRuntime.swift` wraps the C reader for both database and learned files.
 
 **cloth** writes three pose arrays in [Neural Cloth Studio's documented order](https://github.com/theisegoria/neural-cloth-studio#file-formats) plus a skeleton manifest. These are source motion channels for a matching rig. They do not constitute a complete garment project or retarget an incompatible skeleton.
+
+### Biped reference motion
+
+Choose **Export → Biped reference motion** or use the `biped` command. In Neural Biped Studio,
+run `neural-biped reference walk.nbref --out Library/Walk` to convert it into a replay.
+Use a fresh destination under your selected library. The reference carries the original root path,
+including yaw and horizontal travel, so a host can replay the take before training.
+
+The `neural-motion.reference/1` JSON file uses metres, +Y up, +Z forward and 60 Hz. Each
+`poses` row and the `rest` row contain local XYZ translation and XYZW quaternion per joint in
+parent-first order. Joint zero holds the world transform. The `chains` indices identify the left
+and right hip, knee and ankle, plus available arms, spine and neck. `contacts` stores the left
+and right stance bits (1 and 2) per frame. `clipEndExclusive` marks each take's exclusive end.
+Do not interpolate across these cuts. Each reference contains motion data, so review it before sharing.
 
 ### Reproduced demo comparison
 

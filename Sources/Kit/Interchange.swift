@@ -115,3 +115,57 @@ extension Database {
         }
     }
 }
+
+/// Full source transforms stay independent of the root-stripped matching database.
+struct BipedReference: Codable {
+    var schema = "neural-motion.reference/1"
+    var fps = 60, units = "m", up = "+Y", forward = "+Z"
+    var names: [String], parents: [Int], chains: [String:[Int]]
+    var rest: [Float], clipEndExclusive: [Int]
+    var poses: [[Float]], contacts: [Int]
+}
+
+extension Database {
+    func biped(_ project: Project, to url: URL) throws {
+        var rig = try project.retarget?.decode() ?? RetargetRig(clip)
+        if project.retarget == nil {
+            _ = try Clip.restRotations(project)
+            if let data = project.input, !data.starts(with:"HIERARCHY".utf8),
+               project.inputName?.lowercased().hasSuffix(".bvh") != true {
+                let source = try GLTF(data).skeleton()
+                guard source.names == clip.names, source.parents == clip.parents else {
+                    throw StudioError("Source rig differs from the motion.")
+                }
+                var bind = source.rest
+                if project["mirror"] > 0.5 {
+                    let layout = try Clip(names:clip.names,parents:clip.parents,poses:[bind,bind])
+                    bind = try layout.mirrored(project.mirrorPairs ?? MirrorPair.discover(clip.names)).poses[0]
+                }
+                rig.version = 2
+                for j in rig.joints.indices {
+                    if j > 0 { rig.joints[j].offset = bind.t[j] }
+                    rig.joints[j].rotation = bind.q[j].vector
+                }
+            }
+        }
+        let chains = try rig.resolved()
+        guard rig.names == clip.names, rig.parents == clip.parents,
+              chains["leftLeg"]?.count == 3, chains["rightLeg"]?.count == 3 else {
+            throw StudioError("Biped export requires a hip, knee and ankle on each side.")
+        }
+        let rest = Pose(t:rig.joints.map(\.offset),q:rig.joints.map { Q(vector:$0.rotation ?? identityQ.vector) })
+        var poses = [[Float]](), flags = [Int]()
+        for i in clip.poses.indices {
+            try Task.checkCancellation()
+            poses.append(clip.poses[i].vector)
+            flags.append((contacts[0][i] > 0.5 ? 1 : 0) | (contacts[1][i] > 0.5 ? 2 : 0))
+        }
+        let take = BipedReference(names:clip.names,parents:clip.parents,chains:chains,rest:rest.vector,
+                                   clipEndExclusive:clip.segments,poses:poses,contacts:flags)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let bytes = try encoder.encode(take)
+        try Task.checkCancellation()
+        try bytes.write(to:url,options:.atomic)
+    }
+}

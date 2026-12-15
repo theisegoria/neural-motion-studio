@@ -1014,6 +1014,40 @@
         }
       }
     },
+    "Biped reference motion": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biped reference motion"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "二足歩行の参照モーション"
+          }
+        }
+      }
+    },
+    "Full root travel, joint transforms and foot contacts for Neural Biped Studio.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full root travel, joint transforms and foot contacts for Neural Biped Studio."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Neural Biped Studio 用のルート移動、関節変換、足の接地情報。"
+          }
+        }
+      }
+    },
     "Cloth pose arrays": {
       "extractionState": "manual",
       "localizations": {

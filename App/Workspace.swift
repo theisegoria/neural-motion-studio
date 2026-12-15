@@ -299,6 +299,7 @@ enum Workspace {
         OutputItem("Model","Motion controller",".nmotion","figure.walk","Database or learned weights for runtime evaluation."),
         OutputItem("Database","Feature database",".nmotiondb","square.stack.3d.up","All 27 features, contact labels and pose records."),
         OutputItem("Networks","Core ML and ONNX","Networks","cpu","Three trained networks in both formats and numerical test vectors."),
+        OutputItem("Biped","Biped reference motion",".nbref","figure.walk.motion","Full root travel, joint transforms and foot contacts for Neural Biped Studio."),
         OutputItem("Cloth","Cloth pose arrays","Pose arrays","tshirt","Joint-local rotations, translations, root motion and skeleton manifest."),
         OutputItem("Runtime","C99 and Swift runtime","Runtime","chevron.left.forwardslash.chevron.right","Portable readers, controller state, Swift wrapper and examples.")
     ]

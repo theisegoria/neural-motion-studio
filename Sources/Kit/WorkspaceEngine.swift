@@ -35,6 +35,11 @@ extension Engine {
         case "Networks":
             guard let model else { throw StudioError("No model.") }
             try db.exportNetworks(model,directory:url)
+        case "Biped":
+            guard source?.standardizedFileURL.resolvingSymlinksInPath() != url.standardizedFileURL.resolvingSymlinksInPath() else {
+                throw StudioError("Choose a reference file separate from the project.")
+            }
+            try db.biped(p,to:url)
         case "Cloth": try db.cloth(url)
         default: try db.pack(model:model).write(to:url,options:.atomic)
         }

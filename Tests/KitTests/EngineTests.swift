@@ -215,3 +215,30 @@ import simd
     gate.pause(true); gate.cancel()
     #expect(throws: CancellationError.self) { try gate.check() }
 }
+
+@Test func bipedReferencePreservesTravelAndContactSides() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:false)
+    defer { try? FileManager.default.removeItem(at:dir) }
+    let out = dir.appendingPathComponent("walk.nbref"), project = Project()
+    let input = dir.appendingPathComponent("input.nmotionproject")
+    let saved = try JSONEncoder().encode(project)
+    try saved.write(to:input)
+    #expect(throws:StudioError.self) { try Engine.run(["biped",input.path,"--out",input.path]) }
+    #expect(try Data(contentsOf:input) == saved)
+    try Engine.exportChoice(project,name:"Biped",to:out)
+    let bytes = try Data(contentsOf:out)
+    let ref = try JSONDecoder().decode(BipedReference.self,from:bytes)
+    let db = try Database(project:project)
+    #expect(ref.schema == "neural-motion.reference/1" && ref.fps == 60)
+    #expect(ref.clipEndExclusive == [360])
+    #expect(ref.chains["leftLeg"] == [5,6,7] && ref.chains["rightLeg"] == [9,10,11])
+    #expect(ref.rest.count == 19*7 && ref.poses.count == 360)
+    for i in db.clip.poses.indices {
+        #expect(ref.poses[i] == db.clip.poses[i].vector)
+        #expect(ref.contacts[i] == Int(db.contacts[0][i]) + 2*Int(db.contacts[1][i]))
+    }
+    #expect(ref.poses[359][2] > ref.poses[0][2] + 1)
+    try db.biped(project,to:out)
+    #expect(try Data(contentsOf:out) == bytes)
+}

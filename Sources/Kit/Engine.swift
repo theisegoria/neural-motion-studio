@@ -78,6 +78,7 @@ public enum Engine {
     holdout fit.nmotionproject test.nmotionproject [additional-test.nmotionproject ...] [--conditioned]
     networks project --out new-directory [--conditioned]
     cloth project --out new-directory
+    biped project --out reference.nbref
     """
     static let cache = MotionCache()
 
@@ -263,6 +264,13 @@ public enum Engine {
             guard let model else { throw StudioError("No trained model.") }
             try db.exportNetworks(model,directory:out())
             return "Exported Core ML and ONNX projector, stepper and decompressor."
+        case "biped":
+            let destination = try out()
+            guard source.standardizedFileURL.resolvingSymlinksInPath() != destination.standardizedFileURL.resolvingSymlinksInPath() else {
+                throw StudioError("Choose a reference file separate from the project.")
+            }
+            try db.biped(p,to:destination)
+            return "Exported a 60 Hz Biped motion reference."
         case "cloth":
             try db.cloth(out())
             return "Exported local rotations, local translations and root track."
