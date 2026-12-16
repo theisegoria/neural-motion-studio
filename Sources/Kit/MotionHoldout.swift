@@ -278,9 +278,15 @@ enum MotionHoldout {
     }
 
     static func command(_ arguments: [String]) throws -> String {
+        if arguments == ["--stance-study","--csv"] { return try StanceSummary.csv() }
         var args = arguments
         let conditioned = args.last == "--conditioned"
         if conditioned { args.removeLast() }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted,.sortedKeys]
+        if args == ["--stance-study"] {
+            return String(decoding:try encoder.encode(stanceStudy(conditioned:conditioned)),as:UTF8.self)
+        }
         let runs: [Run]
         if args == ["--tag-study"] {
             runs = try taggedStudy(conditioned:conditioned)
@@ -289,7 +295,7 @@ enum MotionHoldout {
                                                             confirmation:args == ["--confirmation"]) }
         } else {
             guard (2...17).contains(args.count), !args.contains(where:{ $0.hasPrefix("--") }) else {
-                throw StudioError("Use holdout --synthetic, --confirmation, --tag-study or fit.nmotionproject test.nmotionproject. Append --conditioned to select the conditioned fit.")
+                throw StudioError("Use holdout --synthetic, --confirmation, --tag-study, --stance-study or fit.nmotionproject test.nmotionproject. Append --conditioned to select the conditioned fit.")
             }
             func project(_ index: Int) throws -> Project {
                 try Project.read(Data(contentsOf:URL(fileURLWithPath:args[index])))
@@ -301,8 +307,6 @@ enum MotionHoldout {
                 try Take.read(project(i+1),tag:"test-\(i+1)")
             }]
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted,.sortedKeys]
         return String(decoding:try encoder.encode(Report(runs:runs)),as:UTF8.self)
     }
 }

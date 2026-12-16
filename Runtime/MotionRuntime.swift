@@ -9,6 +9,32 @@ public struct MotionRuntime: Sendable {
     public let learned: Bool
     private let bytes: Data
 
+    /// An optional profile built from the same prepared take as the model.
+    /// Sample the raw host query before handing it to pose(query:) or the controller.
+    public struct StanceGuide: Sendable {
+        fileprivate let guide: nmotion_stance_guide
+
+        public func guiding(_ query: [Float], contacts: UInt32, age: UInt32, ticks: UInt32) throws -> [Float] {
+            guard query.count == 27 else { throw Error.invalidRequest }
+            var result = query
+            let status = withUnsafePointer(to:guide) { nmotion_stance_query($0,&result,contacts,age,ticks) }
+            guard status != 0 else { throw Error.invalidRequest }
+            return result
+        }
+    }
+
+    public func stanceGuide(data: Data) throws -> StanceGuide {
+        var profile = nmotion_stance_guide()
+        try bytes.withUnsafeBytes { raw in
+            var model = nmotion()
+            guard nmotion_open(&model,raw.baseAddress,raw.count) == 1,
+                  data.withUnsafeBytes({ nmotion_stance_open(&profile,&model,$0.baseAddress,$0.count) }) == 1 else {
+                throw Error.invalidModel
+            }
+        }
+        return StanceGuide(guide:profile)
+    }
+
     public init(data: Data) throws {
         var model = nmotion()
         guard data.withUnsafeBytes({ nmotion_open(&model,$0.baseAddress,$0.count) }) != 0 else { throw Error.invalidModel }

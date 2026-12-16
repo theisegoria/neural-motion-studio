@@ -210,6 +210,27 @@ static inline int nmotion_plan_landing(nmotion_landing *out,float ankle_y,
     return 1;
 }
 
+/* Enter an already active stance after a seek or cut. Rebuild the original
+   halfway target and transform it to the current facing frame using the same
+   constant request for the elapsed travel. At touchdown this is identical to
+   nmotion_plan_landing. For a future landing supply age zero. */
+static inline int nmotion_plan_stance(nmotion_landing *out,float ankle_y,unsigned stance_ticks,
+                                      unsigned age,unsigned ticks_until,float dx,float dz,float yaw) {
+    nmotion_landing cue;
+    if (!out || age>=stance_ticks || (age && ticks_until) ||
+        !nmotion_plan_landing(&cue,ankle_y,stance_ticks,ticks_until,dx,dz,yaw)) return 0;
+    if (age) {
+        nmotion_landing elapsed;
+        if (!nmotion_plan_landing(&elapsed,ankle_y,age+1,0,dx,dz,yaw)) return 0;
+        nmotion_v3 delta=nmp_v(cue.advance_x-2*elapsed.advance_x,0,cue.advance_z-2*elapsed.advance_z);
+        nmotion_v3 local=nmp_unturn(delta,yaw*(float)age);
+        if (!isfinite(local.x) || !isfinite(local.z)) return 0;
+        cue.advance_x=local.x; cue.advance_z=local.z;
+    }
+    *out=cue;
+    return 1;
+}
+
 /* A learned decoder can scale constant offsets together when extrapolating.
    On a rigid skeleton, recover that common scale by a least-squares fit on
    nonroot offsets and re-bind those translations. Do not use for stretch rigs.

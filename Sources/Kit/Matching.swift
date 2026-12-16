@@ -7,6 +7,7 @@ struct Database: Sendable {
     let contacts: [[Float]]
     let contactStarts: [[Int]]
     let landings: [[SIMD3<Float>]]
+    let stanceGuide: StanceGuide
     let parentWords: [UInt32]
     let fixedOffsets: [Float]
     let cleanup: FootCleanupReport?
@@ -153,6 +154,7 @@ struct Database: Sendable {
         for x in raw { for i in 0..<27 { let d = x[i]-center[i]; scale[i] += d*d / Float(raw.count) } }
         scale = scale.map { 1 / max(0.08, sqrt($0)) }
         features = raw
+        stanceGuide = StanceGuide(features:raw,contacts:contacts,ends:clip.ends)
         mean = center; invSD = scale
         standardized = raw.map { row in (0..<27).map { (row[$0]-center[$0]) * scale[$0] } }
         index = SearchIndex(standardized)
@@ -160,6 +162,7 @@ struct Database: Sendable {
 
     func query(frame: Int, project: Project) -> [Float] {
         var x = features[frame]
+        if project.guideStance { guide(&x,at:frame) }
         let angle = Float(project["turn"]) * .pi / 180
         for t in 0..<3 {
             let fraction = Float(t+1)/3, yaw = angle * fraction, distance = Float(project["speed"]) * fraction
@@ -238,10 +241,10 @@ struct Database: Sendable {
         return (sample.pose,sample.source)
     }
 
-    func pack(model: MotionModel?) -> Data {
-        var data = Data("NMOT".utf8)
-        let layout = recovery == nil ? (clip.segments.count > 1 ? 2:1) : 3
-        for n in [layout, model == nil ? 0:1, clip.names.count,features.count,60,27,32] { data.integer(n) }
+    private var layout: Int { recovery == nil ? (clip.segments.count > 1 ? 2:1) : 3 }
+
+    func featureMetadata() -> Data {
+        var data = Data()
         for parent in clip.parents { data.integer(parent+1) }
         for name in clip.names { data.integer(name.utf8.count); data.append(contentsOf: name.utf8) }
         if layout >= 2 {
@@ -249,6 +252,13 @@ struct Database: Sendable {
             for end in clip.segments { data.integer(end) }
         }
         data.floats(mean); data.floats(invSD)
+        return data
+    }
+
+    func pack(model: MotionModel?) -> Data {
+        var data = Data("NMOT".utf8)
+        for n in [layout, model == nil ? 0:1, clip.names.count,features.count,60,27,32] { data.integer(n) }
+        data.append(featureMetadata())
         if let model {
             data.network(model.projector)
             data.network(model.stepper)

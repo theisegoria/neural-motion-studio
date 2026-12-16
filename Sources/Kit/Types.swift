@@ -68,6 +68,7 @@ public struct Project: Codable, Sendable, Equatable {
         }
         if let tag = project.matchTag { project.matchTag = try Annotation.searchName(tag) }
         guard project.values["conditionedFit"].map({ $0 == 0 || $0 == 1 }) ?? true,
+              project.values["guideStance"].map({ $0 == 0 || $0 == 1 }) ?? true,
               project.history.count <= 12, project.history.allSatisfy({ $0.valid }),
               Set(project.history.map(\.id)).count == project.history.count,
               project.values.values.allSatisfy({ $0.isFinite && abs($0) <= 1_000_000 }) else {

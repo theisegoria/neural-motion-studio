@@ -17,6 +17,7 @@ struct Controls: View {
     let editClips: (ClipEdit) -> Void
     @Environment(\.undoManager) private var undo
     @Environment(\.colorScheme) private var appearance
+    @State private var showingStanceStudy = false
 
     func set(_ key:String,_ value:Double) {
         var next = document.project
@@ -156,7 +157,12 @@ struct Controls: View {
         }
         if choice == "Model" || choice == "Database" { recoverySettings }
         InspectorHeader("Interchange")
-        Text("Use the same joint order in the destination rig. Export includes the parent hierarchy.").font(.caption).foregroundStyle(.secondary)
+        if choice == "StanceGuide" {
+            Text("Export the guide and the controller from the same motion selection. The host supplies step timing.")
+                .font(.caption).foregroundStyle(.secondary)
+        } else {
+            Text("Use the same joint order in the destination rig. Export includes the parent hierarchy.").font(.caption).foregroundStyle(.secondary)
+        }
     }
     @ViewBuilder private var recoverySettings: some View {
         InspectorHeader("Recovery")
@@ -229,6 +235,28 @@ struct Controls: View {
             }.pickerStyle(.segmented).labelsHidden()
             Toggle("Side by side",isOn:Binding(get:{mode == 2},set:{mode = $0 ? 2:0})).toggleStyle(.switch)
             recoverySettings
+            Button("Foot Timing Study…",systemImage:"chart.bar.xaxis") { showingStanceStudy = true }
+                .disabled(run.running)
+                .sheet(isPresented:$showingStanceStudy) { StanceStudySheet() }
+            Toggle("Guide by stance",isOn:Binding(
+                get:{ document.project.guideStance },
+                set:{ enabled in
+                    var next = document.project
+                    next.guideStance = enabled
+                    document.change(next,undo:undo,name:studioString("Guide by stance"))
+                }
+            )).toggleStyle(.switch).disabled(run.running || recoveryChoice != 0)
+            if document.project.guideStance && recoveryChoice == 0 {
+                if let spans = frame?.metrics.first(where:{ $0.0 == "Stance intervals" })?.1 {
+                    LabeledContent("Stance intervals",value:spans).font(.callout.monospacedDigit())
+                    if spans == "0" {
+                        Text("No usable contacts. The search uses the original body features.")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
+                }
+                Text("Use the contact timing from Clips to guide the search. Incorrect timing can make the pose worse.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Toggle("Lock controller feet",isOn:Binding(
                 get:{ document.project.lockControllerFeet },
                 set:{ enabled in

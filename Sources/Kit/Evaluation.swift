@@ -20,6 +20,17 @@ extension Database {
             "databaseBytes":Double(pack(model:nil).count), "learnedBytes":Double(pack(model:model).count)
         ]
         if p.conditionedFit { result["conditionedFit"] = 1 }
+        if p.guideStance {
+            result["guideStance"] = 1
+            result["guideLeftIntervals"] = Double(stanceGuide.spans[0])
+            result["guideRightIntervals"] = Double(stanceGuide.spans[1])
+            var eligible = 0
+            for f in 0..<count {
+                var x = features[f]
+                if guide(&x,at:f) { eligible += 1 }
+            }
+            result["guideEligibleFrames"] = Double(eligible)
+        }
         if let cleanup {
             result["sourceContactPairs"] = Double(cleanup.contactPairs)
             result["sourceUnreachableFrames"] = Double(cleanup.unreachableFrames.count)
@@ -37,9 +48,12 @@ extension Database {
             result["targetHandP95Meters"] = retarget.handP95Meters.map(Double.init)
             result["targetUnreachableHands"] = Double(retarget.unreachableHands)
         }
+        var unguided = p
+        unguided.guideStance = false
         for path in ["database","learned"] {
             var slip = 0.0, windows = 0, position = 0.0, heading = 0.0, jump = 0.0
             var previous: Pose?
+            var baselineSlip = 0.0, baselinePrevious: Pose?
             var seconds = 0.0
             let clock = ContinuousClock()
             for f in 0..<count {
@@ -60,6 +74,11 @@ extension Database {
                     heading += Double(abs(atan2(sin(a-b),cos(a-b))))
                 }
                 let now = output.pose.world(clip.parents)
+                // Same controller, route and labelled contacts. Exclude this
+                // second pass from the timing of the selected sampler.
+                let baseline = p.guideStance
+                    ? sample(frame:f,project:unguided,model:path == "learned" ? model:nil).pose.world(clip.parents)
+                    : nil
                 if let old = previous, f > clip.starts[f] {
                     // Integrate the requested horizontal root transform for one 60 Hz step.
                     let turn = Q(angle:Float(p["turn"])*Float.pi/(180*60),axis:V3(0,1,0))
@@ -67,6 +86,10 @@ extension Database {
                     for (side,j) in clip.feet.enumerated() where contacts[side][f] == 1 && contacts[side][f-1] == 1 {
                         let delta = turn.act(now.t[j]) + displacement - old.t[j]
                         slip += Double(hypot(delta.x,delta.z))*60
+                        if let baseline, let baselinePrevious {
+                            let movement = turn.act(baseline.t[j]) + displacement - baselinePrevious.t[j]
+                            baselineSlip += Double(hypot(movement.x,movement.z))*60
+                        }
                         windows += 1
                     }
                     if f.isMultiple(of:max(1,Int(p["interval"]))) {
@@ -74,6 +97,7 @@ extension Database {
                     }
                 }
                 previous = now
+                baselinePrevious = baseline
             }
             result[path+"MicrosecondsPerFrame"] = seconds*1e6/Double(count)
             result[path+"TrajectoryRMSEMeters"] = sqrt(position/Double(3*count))
@@ -83,7 +107,12 @@ extension Database {
                 try comparePlants(p,path == "learned" ? model:nil,key:path,count:count,into:&result)
             }
             result["contactPairs"] = Double(windows)
-            if windows > 0 { result[path+"PlantSlipMetersPerSecond"] = slip / Double(windows) }
+            if windows > 0 {
+                result[path+"PlantSlipMetersPerSecond"] = slip / Double(windows)
+                if p.guideStance {
+                    result[path+"UnguidedSlipMetersPerSecond"] = baselineSlip / Double(windows)
+                }
+            }
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys,.prettyPrinted]

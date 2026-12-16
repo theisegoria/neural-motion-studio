@@ -32,6 +32,11 @@ extension Engine {
         let (db,model) = try cache.read(p,train:name == "Networks" || (name == "Model" && p["learned"] > 0.5),
                                         derived:source.map(DerivedStore.directory),refresh:true)
         switch name {
+        case "StanceGuide":
+            guard source?.standardizedFileURL.resolvingSymlinksInPath() != url.standardizedFileURL.resolvingSymlinksInPath() else {
+                throw StudioError("Choose a stance guide file separate from the project.")
+            }
+            try db.guideFile().write(to:url,options:.atomic)
         case "Networks":
             guard let model else { throw StudioError("No model.") }
             try db.exportNetworks(model,directory:url)
@@ -97,7 +102,7 @@ extension Engine {
                 bones(reference.t,V3(0,0,-0.14),V3(0.38,0.21,0.075),ghost:true)
             }
             bones(world,.zero,color,ghost:false)
-            let contactFrame = isMatch && p.lockControllerFeet ? f : current
+            let contactFrame = isMatch && (p.lockControllerFeet || p.guideStance) ? f : current
             for (j,foot) in source.feet.enumerated() where db.contacts[j][contactFrame] > 0 {
                 let q = world[foot]*scale+origin
                 mesh.box(V3(q.x,floor+0.018,q.z),size:V3(0.14,0.018,0.21),color:amber)
@@ -142,11 +147,15 @@ extension Engine {
             meshes.append(geometry(try db.match(frame:f,project:p,model:model).0))
             titles.append("Learned controller")
         }
+        var metrics = [("Features","27"),("Rate","60 Hz")]
+        if isMatch && p.guideStance {
+            metrics.append(("Stance intervals",String(db.stanceGuide.spans.reduce(0,+))))
+        }
         return StageFrame(panes:meshes,titles:titles,curves:db.contacts,labels:["L contact","R contact"],
                           duration:Double(n)/60,count:n,current:current,clip:file,joints:source.names,
                           feet:source.feet,cuts:source.segments,clips:source.spans,sourceFrame:sourceFrame,
                           timelineTags:source.timelineTags(p.marks),
                           cleanup:db.cleanup,retarget:db.retarget,
-                          derived:derived,metrics:[("Features","27"),("Rate","60 Hz")])
+                          derived:derived,metrics:metrics)
     }
 }

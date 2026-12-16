@@ -22,6 +22,7 @@ Runtime/nmotion_handoff.h
 Runtime/nmotion_plants.h
 Runtime/nmotion_recovery.h
 Runtime/nmotion_runtime.h
+Runtime/nmotion_stance.h
 Runtime/studiolink.h
 THIRD_PARTY_NOTICES.md
 docs/Benchmarks.md
@@ -33,4 +34,5 @@ docs/Release.md
 docs/Roadmap.md
 docs/STUDIOLINK.md
 docs/STUDIO_PROJECT.md
+docs/StanceStudy.csv
 docs/Version-0.2.md

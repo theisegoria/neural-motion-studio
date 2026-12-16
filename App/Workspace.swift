@@ -225,6 +225,7 @@ struct TrainingBoard: View {
                 if scores.isEmpty { Text("—").foregroundStyle(.secondary) }
                 else {
                     LabeledContent("Training method",value:studioString(scores["conditionedFit"] == 1 ? "Conditioned fit":"Original fit"))
+                    if scores["guideStance"] == 1 { StanceComparison(scores:scores) }
                     Grid(alignment:.leading,horizontalSpacing:20,verticalSpacing:7) {
                         ForEach(scores.keys.filter { $0 != "conditionedFit" }.sorted(),id:\.self) { key in
                             GridRow {
@@ -236,6 +237,44 @@ struct TrainingBoard: View {
                     }.font(.callout)
                 }
             }.padding(18)
+        }
+    }
+}
+
+struct StanceComparison: View {
+    let scores: [String:Double]
+    var body: some View {
+        VStack(alignment:.leading,spacing:8) {
+            Text("Ankle drift before foot locks").font(.headline)
+            if scores["contactPairs"] == 0 {
+                Text("No consecutive contact frames to compare.").foregroundStyle(.secondary)
+            } else {
+                Grid(alignment:.trailing,horizontalSpacing:16,verticalSpacing:5) {
+                    GridRow {
+                        Text("Controller")
+                        Text("Original search")
+                        Text("Stance guide")
+                        Text("Change")
+                    }.foregroundStyle(.secondary)
+                    row("Classical","database")
+                    row("Learned","learned")
+                }.font(.callout.monospacedDigit())
+                Text("Lower is better. Both searches use the same steering and contact frames.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder private func row(_ name: LocalizedStringKey,_ key: String) -> some View {
+        if let before = scores[key+"UnguidedSlipMetersPerSecond"],
+           let after = scores[key+"PlantSlipMetersPerSecond"] {
+            GridRow {
+                Text(name)
+                Text(verbatim:String(format:"%.2f cm/s",100*before))
+                Text(verbatim:String(format:"%.2f cm/s",100*after))
+                Text(verbatim:String(format:"%+.2f cm/s",100*(after-before)))
+                    .foregroundStyle(after > before ? Color.orange : Color.primary)
+            }
         }
     }
 }
@@ -298,6 +337,7 @@ enum Workspace {
     static let exports = [
         OutputItem("Model","Motion controller",".nmotion","figure.walk","Database or learned weights for runtime evaluation."),
         OutputItem("Database","Feature database",".nmotiondb","square.stack.3d.up","All 27 features, contact labels and pose records."),
+        OutputItem("StanceGuide","Stance guide",".nmguide","figure.walk","Body features for hosts that know which foot is planted and for how long."),
         OutputItem("Networks","Core ML and ONNX","Networks","cpu","Three trained networks in both formats and numerical test vectors."),
         OutputItem("Biped","Biped reference motion",".nbref","figure.walk.motion","Full root travel, joint transforms and foot contacts for Neural Biped Studio."),
         OutputItem("Cloth","Cloth pose arrays","Pose arrays","tshirt","Joint-local rotations, translations, root motion and skeleton manifest."),

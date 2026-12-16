@@ -38,3 +38,31 @@ The query uses +Y expressed in torso space, root height above the host floor, le
 The rig identifier uses 64-bit FNV-1a over the parent word, UTF-8 name length and name of each joint in order, followed for each nonroot joint by that joint’s three Float32 translations in the first edited pose. Replace a zero digest with 1. This layout fingerprint cannot identify differences in rest axes or replace host rig validation.
 
 The reader bounds all sections before accessing them. For the recovery section it validates ranges, indices, finite scales and rows, contact flags and unit rotations. Data remains owned by the caller. Transport integrity and rig binding are separate host responsibilities.
+
+## Optional stance guide
+
+Export a separate `.nmguide` with **Export → Stance guide** or `neural-motion stance-guide project --out Guide.nmguide`. All NMOT layouts retain their previous bytes. A database and a learned model can share one guide when both use the same prepared selection and contacts. The guide has exactly 2,088 little-endian bytes without padding.
+
+| Byte | Field |
+|---:|---|
+| 0 | ASCII NMSG |
+| 4 | UInt32 version 1 |
+| 8 | UInt32 joint count |
+| 12 | UInt32 training frame count |
+| 16 | Two UInt32 eligible interval counts, left then right |
+| 24 | UInt64 fingerprint of NMOT body metadata from the first parent through the final inverse deviation inclusive |
+| 32 | UInt64 fingerprint of the training contact masks, one byte per frame with left bit 0 and right bit 1 |
+| 40 | 510 finite Float32 values in foot, sample, feature order. Left then right, 17 phases per side, 15 raw body features per phase |
+| 2080 | UInt64 fingerprint of the preceding 2,080 guide bytes |
+
+Each fingerprint is 64-bit FNV-1a starting at 14695981039346656037. XOR each byte then multiply by 1099511628211 modulo 2⁶⁴. The reader checks metadata and the guide checksum for both models. Only the database contains the original masks. A learned controller cannot detect a contact-only edit with unchanged metadata. Distribute the guide and controller as one revision and verify provenance separately.
+
+In C, include [nmotion_stance.h](../Runtime/nmotion_stance.h) and call `nmotion_stance_open(&guide, &model, bytes, length)` after `nmotion_open`. A return of 1 copies the guide into caller-owned storage. The NMOT bytes must remain alive. Call `nmotion_stance_query(&guide, rawQuery, contacts, age, ticks)` before normalization or `nmotion_tick`. The 27-element query stays in raw units. At touchdown `age` is zero. The duration `ticks` includes both touchdown and the final planted tick, up to 3,600. Use contacts 1 for left and 2 for right.
+
+- Return 1 means the body features changed. Steering values 15–26 stay intact.
+- Return 2 preserves the query in flight (0), double support (3), a one-tick contact or a side without samples.
+- Return 0 preserves the query and reports invalid input. Discard that request.
+
+In [Swift](../Runtime/MotionRuntime.swift), use `let guide = try model.stanceGuide(data: bytes)` followed by `let guided = try guide.guiding(rawQuery, contacts: mask, age: elapsed, ticks: duration)`. Pass the result to `model.pose(query: guided)`. The [foot timing study](Engine.md#stance-guidance) shows how wrong timing affects both pose and ankle drift.
+
+For a cut inside a step, [nmotion_plan_stance](../Runtime/nmotion_plants.h) accepts the elapsed stance ticks after `stance_ticks` and before `ticks_until`. Supply a nonzero age only when initializing an active stance after reset. Subsequent steps retain the existing anchor and use the regular landing plan. The elapsed offset assumes constant requested translation and yaw over the missing ticks.

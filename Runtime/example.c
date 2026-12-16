@@ -1,9 +1,10 @@
 #include "nmotion_controller.h"
+#include "nmotion_stance.h"
 #include <stdio.h>
 #include <stdlib.h>
-/* Pass any file exported by the CLI. A zero standardized query represents the mean pose. */
+/* Pass a database or learned model and, optionally, its matching stance guide. */
 int main(int argc,char **argv) {
-    if (argc!=2) return 2;
+    if (argc!=2 && argc!=3) return 2;
     FILE *f=fopen(argv[1],"rb");
     if (!f || fseek(f,0,SEEK_END)) return 2;
     long n=ftell(f); rewind(f);
@@ -13,13 +14,31 @@ int main(int argc,char **argv) {
     fclose(f);
     nmotion m;
     if (!nmotion_open(&m,data,(size_t)n)) { free(data); return 1; }
+    nmotion_stance_guide guide;
+    if (argc==3) {
+        unsigned char bytes[NMOTION_STANCE_BYTES];
+        FILE *g=fopen(argv[2],"rb");
+        if (!g) { free(data); return 2; }
+        int read=fread(bytes,1,sizeof bytes,g)==sizeof bytes && fgetc(g)==EOF && !ferror(g);
+        fclose(g);
+        if (!read || !nmotion_stance_open(&guide,&m,bytes,sizeof bytes)) { free(data); return 1; }
+    }
     float query[27]={0}, pose[7*NMOTION_MAX_JOINTS];
     int ok=m.learned ? nmotion_predict(&m,query,1,pose) : nmotion_nearest(&m,query,1,pose,NULL)>=0;
     if (ok) printf("%u joints, hip height %.4f m\n",m.joints,pose[1]);
     nmotion_controller actor;
     nmotion_reset(&actor);
-    for (unsigned i=0;i<27;i++) query[i]=nmotion_f32(m.center+4*i);
+    unsigned guided=0;
     for (unsigned frame=0;ok && frame<120;frame++) {
+        /* A game supplies the current body, desired path and gait clock.
+           Here the fallback body/path are the raw training means. */
+        for (unsigned i=0;i<27;i++) query[i]=nmotion_f32(m.center+4*i);
+        if (argc==3) {
+            unsigned mask=1u<<((frame/24)%2);
+            int status=nmotion_stance_query(&guide,query,mask,frame%24,24);
+            if (!status) { ok=0; break; }
+            if (status==1) guided++;
+        }
         ok=nmotion_tick(&m,&actor,query,0.9f,10,2.5f);
         if (ok) for (unsigned i=0;i<m.joints;i++) {
             const float *q=actor.pose+7*i+3;
@@ -27,5 +46,6 @@ int main(int argc,char **argv) {
             if (fabsf(norm-1)>1.e-5f) ok=0;
         }
     }
+    if (argc==3 && ok) printf("Guided %u of 120 requests.\n",guided);
     free(data); return ok ? 0:1;
 }

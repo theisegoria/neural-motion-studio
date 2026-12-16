@@ -8,6 +8,7 @@ extension MotionHoldout {
         let poseSHA256: String
         let steering: [Steering]
         let contact: Contact
+        var support: SupportScore?
     }
 
     struct Steering: Encodable {
@@ -94,7 +95,8 @@ extension MotionHoldout {
 
     /// Follow the observed horizontal path as a host request. The recording's
     /// body features and vertical trajectory are never fed into the actor.
-    static func track(_ fit: Fit,_ observed: Database,learned: Bool) throws -> Tracking {
+    static func track(_ fit: Fit,_ observed: Database,learned: Bool,
+                      clock: StanceClock? = nil,guide: Data? = nil) throws -> Tracking {
         let clip = observed.clip, width = 7*clip.names.count
         let initial = Pose.from(fit.train.db.vector(0)).world(clip.parents)
         let forward = V3(0,0,1)
@@ -103,11 +105,18 @@ extension MotionHoldout {
             return Q(angle:atan2(z.x,z.z),axis:V3(0,1,0))
         }
         var history = Data(), stats = Errors(), drift = Drift()
+        var tracker = clock.map { SupportTracker(fit.train.db,clock:$0,learned:learned) }
         var forecasts = (0..<3).map { Forecast(horizon:$0) }
         let bytes = learned ? fit.learned:fit.database
         try bytes.withUnsafeBytes { ptr in
             var rig = nmotion(), actor = nmotion_controller()
             guard nmotion_open(&rig,ptr.baseAddress,ptr.count)==1 else { throw StudioError("Invalid NMOT.") }
+            var profile = nmotion_stance_guide()
+            if let guide {
+                guard clock != nil, guide.withUnsafeBytes({ nmotion_stance_open(&profile,&rig,$0.baseAddress,$0.count) }) == 1 else {
+                    throw StudioError("The stance guide does not match this controller.")
+                }
+            }
             var prior = initial, raw = initial
             var advance = V3.zero, turn = identityQ
             for f in clip.poses.indices.prefix(3600) {
@@ -116,7 +125,12 @@ extension MotionHoldout {
                     nmotion_reset(&actor)
                     prior = initial; raw = initial; advance = .zero; turn = identityQ
                 }
-                let request = body(clip.feet,raw,prior,turn,advance) + observed.features[f][15..<27]
+                var request = body(clip.feet,raw,prior,turn,advance) + observed.features[f][15..<27]
+                if let clock, guide != nil {
+                    let stance = clock.phase(f)
+                    let status = nmotion_stance_query(&profile,&request,stance.mask,UInt32(stance.age),UInt32(clock.ticks))
+                    guard status == 1 else { throw StudioError("The test clock has no corresponding support interval.") }
+                }
                 guard nmotion_tick(&rig,&actor,request,0.9,10,2.5)==1 else {
                     throw StudioError("Invalid trajectory-following output.")
                 }
@@ -141,11 +155,13 @@ extension MotionHoldout {
                 history.floats(value)
                 let target = Pose.from(observed.vector(f)).world(clip.parents)
                 try stats.record(pose,target,parents:clip.parents,frame:f)
+                try tracker?.record(&rig,observed:observed,frame:f,request:request,
+                                    pose:value,raw:raw,target:target,turn:turn,advance:advance)
             }
         }
         guard let score = stats.score() else { throw StudioError("No tracking samples.") }
         return .init(error:score,poseSHA256:RetargetBinding.hash(history),
-                     steering:forecasts.map(\.score),contact:drift.score)
+                     steering:forecasts.map(\.score),contact:drift.score,support:tracker?.score)
     }
 
     struct Playback: Encodable {

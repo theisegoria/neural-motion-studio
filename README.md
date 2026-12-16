@@ -18,6 +18,8 @@ The current source adds [footskate cleanup](docs/Engine.md#source-foot-cleanup) 
 
 In **Match**, try [Lock controller feet](docs/Engine.md#controller-foot-locks) to reduce sliding after a database or learned match. The switch defaults to off. The runtime host supplies contact timing and root travel.
 
+Choose **Match → Foot Timing Study…** to see how [stance guidance](docs/Engine.md#stance-guidance) changes unseen turns. Switch between a scheduled stride and a wrongly restarted step to compare ankle drift, pose error and the size of each correction. For your own clip, enable **Guide by stance** and compare both searches in **Train**. Leave it off when the host lacks reliable timing. **Export → Stance guide** writes a small optional file for C and Swift games.
+
 Run `neural-motion holdout --synthetic` for a [whole-take evaluation](docs/Engine.md#whole-take-evaluation) across two rigs and three cadences. To compare your own recordings, pass a training project followed by separate test projects. The report separates reconstruction, steering, ankle drift and foot support. Use `neural-motion holdout --tag-study` to [compare training on turns alone with a mixed collection](docs/Engine.md#held-out-turns).
 
 Drag to orbit, use the zoom slider to inspect details, and double-click to reset the camera. Save the project to preserve the inputs. Export creates a separate runtime artifact.

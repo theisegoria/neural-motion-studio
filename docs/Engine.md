@@ -517,6 +517,54 @@ The table pools the four intervals from a Release run on Apple silicon. Position
 
 Selecting turns improved the database's one-second position and facing error. It increased both for the original learned fit. Conditioning gave the smallest mean joint error with all four takes. The reference ankle itself moved at 8.60 cm/s because the synthetic bend changes the path while keeping the original stance labels. The much higher raw controller speeds warrant a separate support test. These four excerpts cannot establish quality on real captured performances.
 
+### Stance guidance
+
+Use **Match → Foot Timing Study…** to compare both searches across fresh synthetic turns. Choose the training set, controller and host timing in the sheet. **Save Report…** writes every comparison for the chosen fit. For incomplete trials inspect the per-take CLI JSON. The open document stays unchanged. The CLI can also pool both fits into [one CSV](StanceStudy.csv).
+
+~~~sh
+neural-motion holdout --stance-study > Timing.json
+neural-motion holdout --stance-study --conditioned > ConditionedTiming.json
+neural-motion holdout --stance-study --csv > Timing.csv
+~~~
+
+The guide learns one body curve per foot from the training set. Each contact interval contributes equally after resampling at 17 phases. Intervals must be 2–3,600 ticks long, include some single support and stay within one source segment. At single support, the guide replaces the first 15 raw query values with an interpolated body sample. All 12 route values stay intact. Flight, overlap, a one-tick plant or a missing curve keeps the original query. A host supplies the foot, elapsed ticks and step duration. The guide cannot infer those inputs.
+
+Each training set, database, network and guide is frozen before the corresponding test. The mixed and turns-only runs repeat the four excerpts above. Each search starts from training data and continues from its own raw output with identical route requests. The guide additionally sees the simulated host's step schedule. The scheduled clock knows the 23- or 29-tick duration and preserves the phase across cuts. A second clock runs three ticks early (50 ms). A third restarts each excerpt at left touchdown and assumes 24 ticks per step. Observed test contacts select the scoring pairs only.
+
+Foot locking runs on a separate pose buffer for both searches. It uses the same host clock, training ankle heights and projected travel. At a cut inside a stance, the planner reconstructs elapsed travel under constant steering. With no forecast beyond the final frame it holds the last request. Corrections never feed into the next search. Joint errors are frame-weighted, ankle speeds are contact-pair-weighted and one-second RMS uses only complete forecasts. The largest correction and largest step are maxima across joints and frames. A limited solve still counts. An incomplete solve blocks the pooled result.
+
+The conditioned, turns-only Release run uses 288 frames, 274 contact pairs and 48 complete forecasts per row.
+
+| Clock and search | Raw ankle (cm/s) | Locked ankle (cm/s) | Raw joint error (mm) | Locked joint error (mm) | Peak correction (mm) | Peak locked step (mm) |
+|---|---:|---:|---:|---:|---:|---:|
+| Scheduled, original | 73.37 | 0.00040 | 48.68 | 40.26 | 291.99 | 58.04 |
+| Scheduled, guided | 25.18 | 0.00036 | 6.80 | 7.43 | 64.31 | 47.59 |
+| Early, original | 73.37 | 18.37 | 48.68 | 42.05 | 244.94 | 56.25 |
+| Early, guided | 26.42 | 6.75 | 15.22 | 15.99 | 58.45 | 32.86 |
+| Restarted, original | 73.37 | 63.90 | 48.68 | 50.75 | 225.18 | 58.84 |
+| Restarted, guided | 83.68 | 70.19 | 58.74 | 58.58 | 56.79 | 30.38 |
+
+With scheduled steps the guided controller reduced one-second path RMS from 14.53 to 10.82 cm and facing error from 7.78° to 3.75°. Its largest raw joint step increased from 29.15 to 30.70 mm. Locking the guided pose also increased mean joint error by 0.63 mm. Restarting mid-stride made both drift and pose worse than the original search, even though the corrections were smaller. For the database trained on turns only, scheduled guidance increased path RMS from 13.10 to 13.80 cm.
+
+The long-legged rig trains separately on four straight walks (1001–1004) and scores two entire turns (7301 and 7302, 18 and 30 ticks per step). Over 384 frames and 368 contact pairs, scheduled guidance reduced conditioned ankle speed from 78.75 to 30.15 cm/s. A restarted clock raised it to 108.12 cm/s. Facing error stayed at 34.86° with all three clocks. These synthetic tests use related motions and externally supplied timing. Quality on independent performers remains unverified.
+
+#### Try a project and a game host
+
+**Match → Guide by stance** uses the contact marks in **Clips**. It defaults off and works independently of **Lock controller feet**. **Train** compares ankle drift before locks for both searches over identical frames. Source previews already supply body information, so replacing it can lose detail. On the bundled Switchback sample the original learned fit went from 108.27 to 101.70 cm/s. The conditioned fit went from 72.92 to 90.52 cm/s and the database from 48.39 to 65.72 cm/s over the same 140 contact pairs.
+
+~~~sh
+mkdir -p build
+project=Examples/Sample.nmotionproject
+neural-motion match "$project" --frame 89 --guide-stance
+neural-motion evaluate "$project" --guide-stance --lock-feet --conditioned
+neural-motion train "$project" --out build/Controller.nmotion --conditioned
+neural-motion stance-guide "$project" --out build/Guide.nmguide
+cc -std=c99 -O2 Runtime/example.c -lm -o build/stance
+build/stance build/Controller.nmotion build/Guide.nmguide
+~~~
+
+Export the [optional guide](NMOTION_FORMAT.md#optional-stance-guide) alongside its controller from the same prepared selection. The 120-tick C example uses a demonstration clock. In a game use the actual host schedule or skip guidance.
+
 ### Measured synthetic results
 
 [GeneratedTakes.swift](../Sources/Kit/GeneratedTakes.swift) synthesizes eight steps per take on each rig separately. One rig has five spine joints. The second has three spine joints, 1.2× legs and 0.8× arms. Each model fits seeds 1001–1004 at 24 frames per step, with 768 frames total. Seeds 1005–1006 are reserved for development. The table shows the test and cadence-stress takes. Every value is a mean joint distance in millimetres on an Apple silicon Release run.

@@ -108,7 +108,7 @@ extension MotionHoldout {
     /// Pair the same withheld intervals with two alternative training selections.
     /// Select rows through the editor's tag operation, including the cut between
     /// adjacent turns and the omitted middle of each test recording.
-    static func taggedStudy(conditioned: Bool) throws -> [Run] {
+    static func taggedTraining() throws -> [Take] {
         let walks = try generated([1001,1002],target:false)
         let turns = try [UInt32(6101),6102].map { try turning($0,target:false,step:24) }
         let takes = [walks] + turns
@@ -127,16 +127,25 @@ extension MotionHoldout {
         let origins = takes.flatMap { $0.parents.sorted() }
         let unfiltered = try Take(all,labels:labels,origins:origins)
         let selected = try Take(all.selectingTag("turn",in:fit),labels:Array(labels.suffix(2)),origins:origins)
-        return try [unfiltered,selected].map { train in
+        return [unfiltered,selected]
+    }
+
+    static func taggedTest(_ i: Int) throws -> (take: Take, ticks: Int) {
+        let seed = UInt32(6201+i), ticks = i == 0 ? 23:29
+        let test = try turning(seed,target:false,step:ticks)
+        let end = test.db.clip.poses.count
+        var p = Project()
+        p.marks = [Annotation(first:0,last:71,tag:"turn",left:nil,right:nil),
+                   Annotation(first:end-72,last:end-1,tag:"Turn",left:nil,right:nil)]
+        let take = try Take(test.db.selectingTag("turn",in:p),
+                            labels:["turn-\(seed)-start","turn-\(seed)-end"],origins:[String(seed)])
+        return (take,ticks)
+    }
+
+    static func taggedStudy(conditioned: Bool) throws -> [Run] {
+        try taggedTraining().map { train in
             try run(train,rig:"spine5-legs1-arms1",partitions:["turn","turn"],conditioned:conditioned) { i in
-                let seed = UInt32(6201+i)
-                let test = try turning(seed,target:false,step:i == 0 ? 23:29)
-                let end = test.db.clip.poses.count
-                var p = Project()
-                p.marks = [Annotation(first:0,last:71,tag:"turn",left:nil,right:nil),
-                           Annotation(first:end-72,last:end-1,tag:"Turn",left:nil,right:nil)]
-                return try Take(test.db.selectingTag("turn",in:p),
-                                labels:["turn-\(seed)-start","turn-\(seed)-end"],origins:[String(seed)])
+                try taggedTest(i).take
             }
         }
     }

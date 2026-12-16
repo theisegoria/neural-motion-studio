@@ -14,6 +14,7 @@ final class MotionCache: @unchecked Sendable {
             var key = project
             for option in ["speed","turn","interval","trajectory","blend","learned","footPosition","footVelocity","hipVelocity","facing"] { key[option] = 0 }
             key.lockControllerFeet = false
+            key.guideStance = false
             key.values["recoveryPreview"] = nil
             let store = refresh && (project.cleanFeet || project.retarget != nil) ? derived?.standardizedFileURL.path : nil
             let hit = saved?.0 == key && (store == nil || store == directory)
@@ -64,7 +65,8 @@ public enum Engine {
     derive project --out directory
     derive project --check [directory]
     features project --out clip.nmotiondb
-    match project [--frame N] [--lock-feet]
+    match project [--frame N] [--guide-stance] [--lock-feet]
+    stance-guide project --out guide.nmguide
     lock-feet project --out locked.nmotionproject
     train project --out clip.nmotion [--conditioned]
     fit-mode project --conditioned|--original --out copy.nmotionproject
@@ -73,8 +75,9 @@ public enum Engine {
     recover model.nmotion --pose prone|supine|left|right --out new-folder
     recover model.nmotion --row N --out new-folder
     recover model.nmotion --state returned.nhof --out new-folder [--floor meters]
-    evaluate project [--lock-feet] [--conditioned]
-    holdout --synthetic|--confirmation|--tag-study [--conditioned]
+    evaluate project [--guide-stance] [--lock-feet] [--conditioned]
+    holdout --synthetic|--confirmation|--tag-study|--stance-study [--conditioned]
+    holdout --stance-study --csv
     holdout fit.nmotionproject test.nmotionproject [additional-test.nmotionproject ...] [--conditioned]
     networks project --out new-directory [--conditioned]
     cloth project --out new-directory
@@ -189,6 +192,11 @@ public enum Engine {
             try p.encoded().write(to:target,options:.withoutOverwriting)
             return "Saved a project with recovery. Export features or train to include the get-up set."
         }
+        if ["match","evaluate"].contains(arguments[0]),
+           let i = arguments.dropFirst(2).firstIndex(of:"--guide-stance") {
+            p.guideStance = true
+            arguments.remove(at:i)
+        }
         if ["match","evaluate"].contains(arguments[0]), arguments.last == "--lock-feet" {
             p.lockControllerFeet = true
             arguments.removeLast()
@@ -260,6 +268,11 @@ public enum Engine {
         }
         let (db,model) = try cache.read(p,train: ["train","evaluate","networks"].contains(arguments[0]),derived:derived)
         switch arguments[0] {
+        case "stance-guide":
+            let destination = try out()
+            let guide = try db.guideFile()
+            try guide.write(to:destination,options:.withoutOverwriting)
+            return "\(guide.count) bytes, \(db.stanceGuide.spans[0]) left and \(db.stanceGuide.spans[1]) right stance intervals."
         case "networks":
             guard let model else { throw StudioError("No trained model.") }
             try db.exportNetworks(model,directory:out())
