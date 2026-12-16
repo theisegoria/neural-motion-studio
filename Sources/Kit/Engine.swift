@@ -74,7 +74,7 @@ public enum Engine {
     recover model.nmotion --row N --out new-folder
     recover model.nmotion --state returned.nhof --out new-folder [--floor meters]
     evaluate project [--lock-feet] [--conditioned]
-    holdout --synthetic|--confirmation [--conditioned]
+    holdout --synthetic|--confirmation|--tag-study [--conditioned]
     holdout fit.nmotionproject test.nmotionproject [additional-test.nmotionproject ...] [--conditioned]
     networks project --out new-directory [--conditioned]
     cloth project --out new-directory

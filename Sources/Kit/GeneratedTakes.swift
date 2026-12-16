@@ -105,6 +105,42 @@ extension MotionHoldout {
                         labels:["turn-\(seed)-step-\(step)"],origins:[String(seed)])
     }
 
+    /// Pair the same withheld intervals with two alternative training selections.
+    /// Select rows through the editor's tag operation, including the cut between
+    /// adjacent turns and the omitted middle of each test recording.
+    static func taggedStudy(conditioned: Bool) throws -> [Run] {
+        let walks = try generated([1001,1002],target:false)
+        let turns = try [UInt32(6101),6102].map { try turning($0,target:false,step:24) }
+        let takes = [walks] + turns
+        var poses = [Pose](), ends = [Int](), mask: [[Float]] = [[],[]]
+        for take in takes {
+            ends += take.db.clip.segments.map { poses.count + $0 }
+            poses += take.db.clip.poses
+            for side in mask.indices { mask[side] += take.db.contacts[side] }
+        }
+        let rig = walks.db.clip
+        let clip = try Clip(names:rig.names,parents:rig.parents,poses:poses,segments:ends)
+        let all = Database(clip,threshold:0.055,mask:mask)
+        var fit = Project()
+        fit.marks = [Annotation(first:rig.poses.count,last:poses.count-1,tag:"turn",left:nil,right:nil)]
+        let labels = takes.flatMap { $0.ids.map(\.id) }
+        let origins = takes.flatMap { $0.parents.sorted() }
+        let unfiltered = try Take(all,labels:labels,origins:origins)
+        let selected = try Take(all.selectingTag("turn",in:fit),labels:Array(labels.suffix(2)),origins:origins)
+        return try [unfiltered,selected].map { train in
+            try run(train,rig:"spine5-legs1-arms1",partitions:["turn","turn"],conditioned:conditioned) { i in
+                let seed = UInt32(6201+i)
+                let test = try turning(seed,target:false,step:i == 0 ? 23:29)
+                let end = test.db.clip.poses.count
+                var p = Project()
+                p.marks = [Annotation(first:0,last:71,tag:"turn",left:nil,right:nil),
+                           Annotation(first:end-72,last:end-1,tag:"Turn",left:nil,right:nil)]
+                return try Take(test.db.selectingTag("turn",in:p),
+                                labels:["turn-\(seed)-start","turn-\(seed)-end"],origins:[String(seed)])
+            }
+        }
+    }
+
     static func generatedRun(target: Bool,conditioned: Bool = false,confirmation: Bool = false) throws -> Run {
         let train = try generated([1001,1002,1003,1004],target:target)
         let rig = target ? "spine3-legs1.2-arms0.8":"spine5-legs1-arms1"

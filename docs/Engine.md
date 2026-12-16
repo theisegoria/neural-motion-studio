@@ -473,7 +473,7 @@ mkdir -p build
 MOTION_HOLDOUT_FULL=1 swift test -c release -j 3 --filter holdout
 ```
 
-For your own recordings, keep each performer or recording session on one side of the split. Use one complete input per test project and up to 16 test projects. The fit project accepts the ordinary multi-clip import.
+For your own recordings, keep each performer or recording session on one side of the split. Use one source recording per test project and up to 16 test projects. The fit project accepts the ordinary multi-clip import.
 
 ```sh
 neural-motion import walk.bvh turn.bvh --out Fit.nmotionproject
@@ -481,15 +481,41 @@ neural-motion import other-session.bvh --out Other.nmotionproject
 neural-motion holdout Fit.nmotionproject Other.nmotionproject > Study.json
 ```
 
+The fit and each test project honour their own [search tag](#search-by-motion-tag). A test project with multiple selected ranges produces one entry in `takes` per range. Each entry carries inclusive `sourceFirst` and `sourceLast` frame numbers on the Clips timeline. Prediction frame numbers within that entry start at zero. Every range restarts the actor and retains the prepared contact annotations. Trajectory windows and ankle pairs never bridge gaps. The repeated-recording check applies to the whole source before any interval is scored, including a source previously used with a different selection.
+
 Use locomotion projects with compatible joint names, hierarchy, foot assignments and first-frame nonroot offsets within 0.1 mm. The playback exercise needs disjoint hip–knee–ankle chains. Clear recovery tags first. Settings such as cleanup and transfer affect the prepared motion. Keep test preprocessing fixed and independent of the learned output. The command rejects repeated source bytes, variants of the built-in sample across partitions and duplicate prepared pose sequences. It cannot identify separate encodings or excerpts of the same performance reliably.
 
 ### Reading the report
 
 - **Fit isolation.** [MotionHoldout.swift](../Sources/Kit/MotionHoldout.swift) freezes both NMOT payloads before loading each test partition. The audit hashes training rows, augmented matches, means and inverse scales, and the exact exports from the fit project. Per-take hashes cover the final local poses and contact masks. The [tests](../Tests/KitTests/MotionHoldoutTests.swift) change test height, pose, labels and travel, require the complete fit audit to stay identical and check that the measured errors respond. A second test compares the model hashes with independent `features` and `train` exports.
 - **Reconstruction.** Each test query uses its reference body features and future trajectory, normalized once with the fit statistics. `nearest` and `learned` compare zero-step output against the reference after removing root XZ and heading. Rotation errors use joint world orientation in that frame. Distances use every joint. Means and nearest-rank p95 values are in metres, angles in degrees, and worst target frames are zero-based. At most 600 evenly strided starts are scored. Every tenth sampled start also checks 10, 30 and 60 learned steps forward without crossing a cut. A horizon with no eligible start is omitted. The C99 comparison records nearest-row differences and peak zero-step learned component differences.
-- **Tracking.** `streamingDatabase` and `streamingLearned` follow the test root's horizontal travel and facing requests at 60 Hz, for up to the first 3,600 frames per input. At each cut the actor resets to the same starting body from the fit set. Subsequent queries use the actor’s own previous raw body and backward differences. Test poses and contacts supply no body features. The tests verify that changing knee motion, root height and contact labels while retaining the horizontal path leaves both streams byte-identical. Both actors use a 10-tick interval, 0.9 trajectory weight and a 2.5-tick half-life. These scores include phase differences from the recorded walk.
+- **Tracking.** `streamingDatabase` and `streamingLearned` follow the test root's horizontal travel and facing requests at 60 Hz, for up to the first 3,600 frames per reported range. At each cut the actor resets to the same starting body from the fit set. Subsequent queries use the actor’s own previous raw body and backward differences. Test poses and contacts supply no body features. The tests verify that changing knee motion, root height and contact labels while retaining the horizontal path leaves both streams byte-identical. Both actors use a 10-tick interval, 0.9 trajectory weight and a 2.5-tick half-life. These scores include phase differences from the recorded walk.
+- **Steering.** Each stream compares the active database row or learned state's path features with the host request. The fit statistics convert the controller state back to metres and directions. At 20, 40 and 60 ticks, `steering` gives the root mean square horizontal displacement error and mean absolute shortest facing angle. Only complete future horizons count. An undefined direction increases `undefinedFacings` and contributes no angle. A metric with no valid samples is absent. This scores the controller’s intended path. The host still owns the actual root motion.
+- **Contact.** For each ankle, `contact` counts consecutive pairs labelled planted in the held-out motion. It measures horizontal path length per second from the blended controller pose under the test root motion before foot locking. `referenceHorizontalMPS` measures the original prepared ankle on exactly those pairs. Both speeds are absent for zero pairs. Labels influence scoring only.
 - **Support.** The separate `playback` array uses host steering only. Each run covers 360 ticks at 1.2 m/s and three consecutive 120-tick turns at +28, −37 and 0 degrees/s. Feet alternate every 24 ticks. Both runs use the same raw pose feedback. `capture` plants the current ankle. `hostPlan` uses the host clock and an ankle-centre height estimated from training contacts, falling back to the fit pose height when no contacts exist. The floor residual is a proxy at the active ankle, with no sole geometry or collision test. Toe speed uses a virtual marker 0.15 m along local +Z. All speeds are 3D world-space path length divided by contact time. Joint steps use the facing frame.
 - **Incomplete trials.** Check `playbackComplete`, then the per-path `stopped`, `completedTicks`, `contactPairs` and `limitedTicks` fields. A failed support solve, including a learned output incompatible with a rigid bind, ends that trial. It reports its partial counts and omits the four speeds. Completion by itself provides no quality guarantee. `inSample` is a training-set comparison.
+
+### Held-out turns
+
+~~~sh
+neural-motion holdout --tag-study > Turns.json
+neural-motion holdout --tag-study --conditioned > ConditionedTurns.json
+~~~
+
+The first run fits two walks (seeds 1001 and 1002) and two turns (6101 and 6102) from [the gait generator](../Sources/Kit/GeneratedTakes.swift). The second uses the same collection with just the two turns selected. Both evaluate the same two independent turns, seeds 6201 and 6202 at 23 and 29 frames per step. Each test uses the first 72 and last 72 frames, leaving the middle out. The four separate intervals supply 48 complete one-second forecasts and 274 contact pairs.
+
+The table pools the four intervals from a Release run on Apple silicon. Position RMS and mean absolute facing error use the one-second horizon. Joint distances and raw ankle speeds cover every available frame and contact pair respectively.
+
+| Controller | Fit rows | Position RMS (cm) | Facing (°) | Mean joint error (mm) | Ankle speed (cm/s) |
+|---|---:|---:|---:|---:|---:|
+| Database, all | 768 | 13.39 | 18.78 | 56.37 | 78.83 |
+| Database, turns | 384 | 13.10 | 14.56 | 54.06 | 75.70 |
+| Learned, all | 768 | 29.09 | 15.69 | 66.87 | 128.65 |
+| Learned, turns | 384 | 32.89 | 42.64 | 79.98 | 141.76 |
+| Conditioned, all | 768 | 18.98 | 6.53 | 47.27 | 69.73 |
+| Conditioned, turns | 384 | 14.53 | 7.78 | 48.68 | 73.37 |
+
+Selecting turns improved the database's one-second position and facing error. It increased both for the original learned fit. Conditioning gave the smallest mean joint error with all four takes. The reference ankle itself moved at 8.60 cm/s because the synthetic bend changes the path while keeping the original stance labels. The much higher raw controller speeds warrant a separate support test. These four excerpts cannot establish quality on real captured performances.
 
 ### Measured synthetic results
 

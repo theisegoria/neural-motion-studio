@@ -6,6 +6,77 @@ extension MotionHoldout {
     struct Tracking: Encodable {
         let error: Score
         let poseSHA256: String
+        let steering: [Steering]
+        let contact: Contact
+    }
+
+    struct Steering: Encodable {
+        let ticks, samples, undefinedFacings: Int
+        let rmsPositionMeters, meanFacingDegrees: Double?
+    }
+
+    /// Both runtime paths express their predicted path in the fit's standardised
+    /// feature space. Compare only complete horizons on the observed clock.
+    struct Forecast {
+        let horizon: Int
+        var count = 0, undefined = 0
+        var square = 0.0, angle = 0.0
+
+        mutating func record(state: [Float], request: [Float], train: Database) throws {
+            let x = 15 + 2*horizon, h = x+6
+            func feature(_ j: Int) -> Double {
+                Double(state[j])/Double(train.invSD[j]) + Double(train.mean[j])
+            }
+            let dx = feature(x)-Double(request[x]), dz = feature(x+1)-Double(request[x+1])
+            let a = feature(h), b = feature(h+1)
+            let c = Double(request[h]), d = Double(request[h+1])
+            guard dx.isFinite, dz.isFinite, a.isFinite, b.isFinite, c.isFinite, d.isFinite else {
+                throw StudioError("The controller returned a nonfinite steering feature.")
+            }
+            square += dx*dx + dz*dz
+            count += 1
+            if a*a+b*b <= 1e-12 || c*c+d*d <= 1e-12 { undefined += 1 }
+            else { angle += abs(atan2(a*d-b*c,a*c+b*d)) }
+        }
+
+        var ticks: Int { (horizon+1)*20 }
+        var score: Steering {
+            .init(ticks:ticks,samples:count,undefinedFacings:undefined,
+                  rmsPositionMeters:count == 0 ? nil:sqrt(square/Double(count)),
+                  meanFacingDegrees:count == undefined ? nil:angle*180/(.pi*Double(count-undefined)))
+        }
+    }
+
+    struct Contact: Encodable {
+        let pairs: Int
+        let horizontalMPS, referenceHorizontalMPS: Double?
+    }
+
+    /// Contact annotations select scoring windows only. The host supplies the
+    /// horizontal root transform, while the actor supplies the blended pose.
+    struct Drift {
+        var pairs = 0
+        var distance = 0.0, reference = 0.0
+
+        mutating func record(_ observed: Database, frame: Int, old: Pose, new: Pose,
+                             turn: Q, advance: V3) {
+            let clip = observed.clip
+            guard frame > clip.starts[frame] else { return }
+            for (side,j) in clip.feet.enumerated() where
+                observed.contacts[side][frame-1] == 1 && observed.contacts[side][frame] == 1 {
+                let motion = advance + turn.act(new.t[j]) - old.t[j]
+                let target = clip.poses[frame].world(clip.parents).t[j] -
+                    clip.poses[frame-1].world(clip.parents).t[j]
+                distance += hypot(Double(motion.x),Double(motion.z))
+                reference += hypot(Double(target.x),Double(target.z))
+                pairs += 1
+            }
+        }
+
+        var score: Contact {
+            .init(pairs:pairs,horizontalMPS:pairs == 0 ? nil:60*distance/Double(pairs),
+                  referenceHorizontalMPS:pairs == 0 ? nil:60*reference/Double(pairs))
+        }
     }
 
     /// Causal body features in the previous actor's facing frame. At
@@ -31,7 +102,8 @@ extension MotionHoldout {
             let z = clip.poses[frame].q[0].act(forward)
             return Q(angle:atan2(z.x,z.z),axis:V3(0,1,0))
         }
-        var history = Data(), stats = Errors()
+        var history = Data(), stats = Errors(), drift = Drift()
+        var forecasts = (0..<3).map { Forecast(horizon:$0) }
         let bytes = learned ? fit.learned:fit.database
         try bytes.withUnsafeBytes { ptr in
             var rig = nmotion(), actor = nmotion_controller()
@@ -48,6 +120,13 @@ extension MotionHoldout {
                 guard nmotion_tick(&rig,&actor,request,0.9,10,2.5)==1 else {
                     throw StudioError("Invalid trajectory-following output.")
                 }
+                let train = fit.train.db
+                let state = learned ? withUnsafeBytes(of:&actor.state) {
+                    Array($0.bindMemory(to:Float.self).prefix(27))
+                } : train.standardized[Int(actor.row)]
+                for k in forecasts.indices where f + forecasts[k].ticks <= clip.ends[f] {
+                    try forecasts[k].record(state:state,request:request,train:train)
+                }
                 let value = withUnsafeBytes(of:&actor.pose) { Array($0.bindMemory(to:Float.self).prefix(width)) }
                 if f > clip.starts[f] {
                     let old = heading(f-1).inverse
@@ -58,13 +137,15 @@ extension MotionHoldout {
                 prior = raw
                 let pose = Pose.from(value)
                 raw = pose.world(clip.parents)
+                drift.record(observed,frame:f,old:prior,new:raw,turn:turn,advance:advance)
                 history.floats(value)
                 let target = Pose.from(observed.vector(f)).world(clip.parents)
                 try stats.record(pose,target,parents:clip.parents,frame:f)
             }
         }
         guard let score = stats.score() else { throw StudioError("No tracking samples.") }
-        return .init(error:score,poseSHA256:RetargetBinding.hash(history))
+        return .init(error:score,poseSHA256:RetargetBinding.hash(history),
+                     steering:forecasts.map(\.score),contact:drift.score)
     }
 
     struct Playback: Encodable {

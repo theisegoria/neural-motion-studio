@@ -9,6 +9,8 @@ enum MotionHoldout {
         let id: String
         let frames: Int
         let posesSHA256, contactsSHA256: String
+        /// Inclusive coordinates on the editable Clips timeline for tagged subsets.
+        let sourceFirst, sourceLast: Int?
     }
 
     struct Take {
@@ -31,7 +33,8 @@ enum MotionHoldout {
                     contacts.integer(Int(db.phase(f)))
                 }
                 ids.append(.init(id:labels[index],frames:end-first,
-                                 posesSHA256:RetargetBinding.hash(poses),contactsSHA256:RetargetBinding.hash(contacts)))
+                                 posesSHA256:RetargetBinding.hash(poses),contactsSHA256:RetargetBinding.hash(contacts),
+                                 sourceFirst:db.clip.sourceRows?[first],sourceLast:db.clip.sourceRows?[end-1]))
                 first = end
             }
             guard Set(ids.map(\.posesSHA256)).count == ids.count else {
@@ -46,6 +49,17 @@ enum MotionHoldout {
                 (p.additionalClips ?? []).map { RetargetBinding.hash($0.bytes) }
             let db = try Database(project:p)
             return try Take(db,labels:db.clip.segments.indices.map { "\(tag)-\($0+1)" },origins:origins)
+        }
+
+        /// Split only after validating the source as a unit. Preserve the contact
+        /// decisions from the complete recording, including manual overrides.
+        func interval(_ index: Int) throws -> Database {
+            guard ids.count > 1 else { return db }
+            let clip = db.clip
+            let end = clip.segments[index], range = clip.starts[end-1]..<end
+            let cut = try Clip(names:clip.names,parents:clip.parents,poses:Array(clip.poses[range]))
+                .assigningFeet(clip.feet)
+            return Database(cut,threshold:0,mask:db.contacts.map { Array($0[range]) })
         }
     }
 
@@ -99,20 +113,24 @@ enum MotionHoldout {
 
         mutating func admit(_ take: Take, against fit: Take) throws {
             let a = fit.db.clip, b = take.db.clip
-            guard take.ids.count == 1, take.parents.count == 1 else {
-                throw StudioError("Supply one complete recording per test project.")
+            guard take.parents.count == 1, take.ids.count == 1 || b.sourceRows != nil else {
+                throw StudioError("Supply one source recording per test project. It can have several tagged ranges.")
             }
-            guard origins.isDisjoint(with:take.parents), !clips.contains(take.ids[0].posesSHA256) else {
+            let hashes = take.ids.map(\.posesSHA256)
+            guard origins.isDisjoint(with:take.parents), clips.isDisjoint(with:hashes) else {
                 throw StudioError("Repeated recording. Use a different take, not another edit of the same input.")
             }
             guard a.names == b.names, a.parents == b.parents, a.feet == b.feet,
-                  a.names.indices.dropFirst().allSatisfy({
-                    simd_distance(a.poses[0].t[$0],b.poses[0].t[$0]) <= 0.0001
+                  b.segments.allSatisfy({ end in
+                    let start = b.starts[end-1]
+                    return a.names.indices.dropFirst().allSatisfy {
+                        simd_distance(a.poses[0].t[$0],b.poses[start].t[$0]) <= 0.0001
+                    }
                   }) else {
                 throw StudioError("Fit and test rigs must share joint names, hierarchy, feet and first-frame offsets.")
             }
             origins.formUnion(take.parents)
-            clips.insert(take.ids[0].posesSHA256)
+            clips.formUnion(hashes)
         }
     }
 
@@ -249,7 +267,11 @@ enum MotionHoldout {
         for i in partitions.indices {
             let test = try load(i)
             try split.admit(test,against:train)
-            results.append(.init(partition:partitions[i],take:test.ids[0],predictions:try predict(fit,test.db)))
+            for index in test.ids.indices {
+                try Task.checkCancellation()
+                results.append(.init(partition:partitions[i],take:test.ids[index],
+                                     predictions:try predict(fit,test.interval(index))))
+            }
         }
         return Run(rig:rig,training:train.ids,audit:fit.audit,inSample:try predict(fit,train.db),
                    takes:results,playback:try playback(fit))
@@ -260,12 +282,14 @@ enum MotionHoldout {
         let conditioned = args.last == "--conditioned"
         if conditioned { args.removeLast() }
         let runs: [Run]
-        if args == ["--synthetic"] || args == ["--confirmation"] {
+        if args == ["--tag-study"] {
+            runs = try taggedStudy(conditioned:conditioned)
+        } else if args == ["--synthetic"] || args == ["--confirmation"] {
             runs = try [false,true].map { try generatedRun(target:$0,conditioned:conditioned,
                                                             confirmation:args == ["--confirmation"]) }
         } else {
             guard (2...17).contains(args.count), !args.contains(where:{ $0.hasPrefix("--") }) else {
-                throw StudioError("Use holdout --synthetic, --confirmation or fit.nmotionproject test.nmotionproject. Append --conditioned to select the conditioned fit.")
+                throw StudioError("Use holdout --synthetic, --confirmation, --tag-study or fit.nmotionproject test.nmotionproject. Append --conditioned to select the conditioned fit.")
             }
             func project(_ index: Int) throws -> Project {
                 try Project.read(Data(contentsOf:URL(fileURLWithPath:args[index])))

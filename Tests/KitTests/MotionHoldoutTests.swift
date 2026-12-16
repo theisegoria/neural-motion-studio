@@ -47,6 +47,61 @@ private typealias H = MotionHoldout
     #expect(throws:StudioError.self) { try derived.admit(edit,against:original) }
     #expect(throws:StudioError.self) { _ = try Engine.run(["holdout"]) }
     #expect(throws:StudioError.self) { _ = try Engine.run(["holdout","--synthetic","extra"]) }
+    #expect(throws:StudioError.self) { _ = try Engine.run(["holdout","--tag-study","extra"]) }
+}
+
+@Test func holdoutChecksEverySelectedIntervalAgainstEarlierSources() throws {
+    let pack = try H.generated([1001,1002],target:false)
+    var project = Project()
+    project.marks = [Annotation(first:0,last:383,tag:"walk",left:nil,right:nil)]
+    let rows = try pack.db.selectingTag("walk",in:project)
+    let selected = try H.Take(rows,labels:["a","b"],origins:["collection"])
+    let train = try H.generated([1002],target:false)
+    var split = H.Split(train)
+    // Only the second interval duplicates a training sequence.
+    #expect(throws:StudioError.self) { try split.admit(selected,against:train) }
+    let independent = try H.generated([2001],target:false)
+    var clean = H.Split(independent)
+    let mixed = try H.Take(rows,labels:["a","b"],origins:["one","two"])
+    #expect(throws:StudioError.self) { try clean.admit(mixed,against:independent) }
+    try clean.admit(selected,against:independent)
+    #expect(throws:StudioError.self) { try clean.admit(train,against:independent) }
+}
+
+@Test func holdoutForecastUsesFitScaleAndWrapsFacing() throws {
+    let train = try H.generated([1001],target:false).db
+    var path = train.mean
+    path[15] = 3; path[16] = 4
+    path[21] = sin(.pi/180); path[22] = -cos(.pi/180)
+    let state = path.indices.map { (path[$0]-train.mean[$0])*train.invSD[$0] }
+    var request = path
+    request[15] = 0; request[16] = 0
+    request[21] = -path[21]
+    var error = H.Forecast(horizon:0)
+    #expect(error.score.samples == 0 && error.score.rmsPositionMeters == nil)
+    try error.record(state:state,request:request,train:train)
+    #expect(abs(try #require(error.score.rmsPositionMeters) - 5) < 0.00001)
+    #expect(abs(try #require(error.score.meanFacingDegrees) - 2) < 0.0001)
+    request[21] = 0; request[22] = 0
+    try error.record(state:state,request:request,train:train)
+    #expect(error.score.samples == 2 && error.score.undefinedFacings == 1)
+    #expect(abs(try #require(error.score.meanFacingDegrees) - 2) < 0.0001)
+}
+
+@Test func holdoutDriftUsesHorizontalHostMotionAndOmitsTheCut() throws {
+    let take = try H.generated([1001,1002],target:false).db
+    let clip = take.clip, a = Pose.from(take.vector(0)).world(clip.parents)
+    var b = Pose.from(take.vector(1)).world(clip.parents)
+    var drift = H.Drift()
+    drift.record(take,frame:192,old:a,new:b,turn:identityQ,advance:V3(100,0,0))
+    #expect(drift.score.pairs == 0 && drift.score.horizontalMPS == nil)
+    let turn = gaitRotation(angle:0.4,axis:V3(0,1,0)), advance = V3(0.3,0,0.4)
+    let foot = clip.feet[0]
+    b.t[foot] = turn.inverse.act(a.t[foot]-advance+V3(0.01,0.9,0))
+    drift.record(take,frame:1,old:a,new:b,turn:turn,advance:advance)
+    #expect(drift.score.pairs == 1)
+    #expect(abs(try #require(drift.score.horizontalMPS) - 0.6) < 0.0001)
+    #expect(try #require(drift.score.referenceHorizontalMPS) < 0.0001)
 }
 
 @Test func holdoutLandingPlanUsesActualGaitGeometry() {
@@ -85,6 +140,33 @@ private typealias H = MotionHoldout
 }
 
 private let full = ProcessInfo.processInfo.environment["MOTION_HOLDOUT_FULL"] == "1"
+
+@Test(.enabled(if:full))
+func holdoutTagStudyReusesOnlyTheTestSegmentsAcrossFits() throws {
+    for conditioned in [false,true] {
+        let runs = try H.taggedStudy(conditioned:conditioned)
+        try #require(runs.count == 2)
+        #expect(runs.map(\.audit.fitFrames) == [768,384])
+        #expect(runs[0].audit.databaseSHA256 != runs[1].audit.databaseSHA256)
+        #expect(runs[0].takes.map(\.take.posesSHA256) == runs[1].takes.map(\.take.posesSHA256))
+        #expect(runs[0].takes.map(\.take.contactsSHA256) == runs[1].takes.map(\.take.contactsSHA256))
+        for run in runs {
+            #expect(run.takes.compactMap(\.take.sourceFirst) == [0,112,0,160])
+            #expect(run.takes.compactMap(\.take.sourceLast) == [71,183,71,231])
+            for result in run.takes {
+                let prediction = result.predictions
+                #expect(prediction.cNearestRowDisagreements == 0)
+                #expect(prediction.cMaxLearnedComponentDifference < 1e-5)
+                for stream in [prediction.streamingDatabase,prediction.streamingLearned] {
+                    #expect(stream.steering.map(\.ticks) == [20,40,60])
+                    #expect(stream.steering.map(\.samples) == [52,32,12])
+                    #expect(stream.contact.pairs > 0)
+                    #expect(try #require(stream.contact.horizontalMPS).isFinite)
+                }
+            }
+        }
+    }
+}
 
 @Test(.enabled(if:full))
 func holdoutMutatingATestTakeCannotChangeTheFit() throws {
@@ -318,4 +400,34 @@ func holdoutCleanupAndIndependentTransferAtNewCadences() throws {
     let reused = path("again.nmotionproject")
     _ = try Engine.run(["import",path("stride-1.bvh"),"--out",reused])
     #expect(throws:StudioError.self) { _ = try Engine.run(["holdout",fit,reused]) }
+
+    var tagged = try Project.read(Data(contentsOf:URL(fileURLWithPath:test)))
+    tagged.marks = [Annotation(first:3,last:28,tag:"Stride",left:true,right:false),
+                    Annotation(first:40,last:73,tag:"stride",left:false,right:true)]
+    tagged.matchTag = "stride"
+    let selected = path("selected.nmotionproject")
+    try tagged.encoded().write(to:URL(fileURLWithPath:selected))
+    let value = try Engine.run(["holdout",fit,selected])
+    let report2 = try #require(JSONSerialization.jsonObject(with:Data(value.utf8)) as? [String:Any])
+    let run = try #require((report2["runs"] as? [[String:Any]])?.first)
+    let frozen = try #require(run["audit"] as? [String:Any])
+    #expect(frozen["learnedSHA256"] as? String == audit["learnedSHA256"] as? String)
+    let takes = try #require(run["takes"] as? [[String:Any]])
+    try #require(takes.count == 2)
+    for (i,interval) in [(3,28),(40,73)].enumerated() {
+        let frames = interval.1 - interval.0 + 1
+        let identity = try #require(takes[i]["take"] as? [String:Any])
+        #expect(identity["sourceFirst"] as? Int == interval.0)
+        #expect(identity["sourceLast"] as? Int == interval.1)
+        let prediction = try #require(takes[i]["predictions"] as? [String:Any])
+        for method in ["streamingDatabase","streamingLearned"] {
+            let stream = try #require(prediction[method] as? [String:Any])
+            let steering = try #require(stream["steering"] as? [[String:Any]])
+            #expect(steering.compactMap { $0["samples"] as? Int } == [frames-20,0,0])
+            #expect(steering[1]["rmsPositionMeters"] == nil)
+            let contact = try #require(stream["contact"] as? [String:Any])
+            #expect(contact["pairs"] as? Int == frames-1)
+        }
+    }
+    #expect(throws:StudioError.self) { _ = try Engine.run(["holdout",fit,test,selected]) }
 }
