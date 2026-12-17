@@ -66,3 +66,41 @@ In C, include [nmotion_stance.h](../Runtime/nmotion_stance.h) and call `nmotion_
 In [Swift](../Runtime/MotionRuntime.swift), use `let guide = try model.stanceGuide(data: bytes)` followed by `let guided = try guide.guiding(rawQuery, contacts: mask, age: elapsed, ticks: duration)`. Pass the result to `model.pose(query: guided)`. The [foot timing study](Engine.md#stance-guidance) shows how wrong timing affects both pose and ankle drift.
 
 For a cut inside a step, [nmotion_plan_stance](../Runtime/nmotion_plants.h) accepts the elapsed stance ticks after `stance_ticks` and before `ticks_until`. Supply a nonzero age only when initializing an active stance after reset. Subsequent steps retain the existing anchor and use the regular landing plan. The elapsed offset assumes constant requested translation and yaw over the missing ticks.
+
+## Optional foot clock
+
+NMSC v1 stores two seekable tracks of contact intervals. Export `.nmclock` with **Export → Foot clock** or `neural-motion foot-clock project --out Steps.nmclock`. Use the same prepared selection for the controller, clock and optional guide. A clock can be empty on a flight-only take. The NMOT and NMSG layouts are unchanged.
+
+| Offset (bytes) | Field |
+|---:|---|
+| 0 | ASCII NMSC |
+| 4 | UInt32 version 1 |
+| 8 | UInt32 joint count |
+| 12 | UInt32 ordinary frame count, F |
+| 16 | UInt32 left run count, L |
+| 20 | UInt32 right run count, R |
+| 24 | UInt64 model metadata fingerprint, same range as NMSG |
+| 32 | UInt64 contact fingerprint of F masks, one byte per frame, left bit 0 and right bit 1 |
+| 40 | L left runs followed by R right runs, 16 bytes each |
+| 40 + 16 × (L + R) | UInt64 fingerprint of every preceding clock byte |
+
+All numbers are little-endian. The hashes use the NMSG FNV-1a rule. A run contains four UInt32 fields. They give the first retained frame, exclusive end frame, age of the step at that first frame and full source length in ticks. Each foot's runs are maximal, ordered and nonoverlapping within a segment. A step can start earlier or end later than the retained portion only at a segment boundary. Both tracks use the selected model's frame numbers. A seek needs two binary searches and no warm-up.
+
+In C99, include [nmotion_clock.h](../Runtime/nmotion_clock.h). Open the controller with `nmotion_open`, then call `nmotion_clock_open(&index, &model, bytes, size)`. Keep the exact clock bytes immutable. Use `nmotion_clock_at(&index, bytes, size, frame, &sample)`. Both functions return 1 on success and leave the output unchanged on failure. An active foot has zero `until`, nonzero `ticks` and an `age` starting at zero on touchdown. A future contact has positive `until`, zero age and the upcoming duration. All three fields are zero when that segment has no remaining contact for that foot.
+
+Before guiding, open the stance profile normally and call `nmotion_clock_matches(&index, guideBytes, guideSize)`. A learned model lacks direct labels. The extra check binds the companions to the same selected contact mask. It cannot detect every edit outside the selection or authenticate untrusted content. `nmotion_clock_guide(&guide, query, &sample)` returns the same codes as `nmotion_stance_query`. Holds longer than 3,600 ticks keep the incoming body. The [C example](../Runtime/example.c) resets actor state at cuts.
+
+The Swift wrapper validates both companions once. Supply a frame from the ordinary selection, starting at zero. Omit `guide:` to read contact timing alone.
+
+```swift
+let runtime = try MotionRuntime(data: modelBytes)
+let clock = try runtime.footClock(data: timingBytes, guide: guideBytes)
+let support = try clock.at(frame)
+if support.left.planted {
+    print(support.left.age, support.left.ticks)
+}
+let guided = try clock.guiding(rawQuery, at: frame)
+let pose = try runtime.pose(query: guided)
+```
+
+See [Replay foot timing](Engine.md#replay-foot-timing) for command-line examples and the tested scope.

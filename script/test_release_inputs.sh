@@ -39,6 +39,7 @@ printf 'private\n' > "$root/docs/local.md"
 read_release_files
 stage_release_files "$work/disk"
 [[ -s "$work/disk/Runtime/nmotion_stance.h" && -s "$work/disk/docs/StanceStudy.csv" ]] || fail "Missing stance reader or comparison."
+[[ -s "$work/disk/Runtime/nmotion_clock.h" ]] || fail "Missing foot timing reader."
 [[ ! -e "$work/disk/Examples/local.jsonl" && ! -e "$work/disk/docs/local.md" ]] || fail "Unexpected development files shipped."
 for entry in "${release_files[@]}"; do
     cmp "$root/$entry" "$work/disk/$entry"

@@ -157,7 +157,10 @@ struct Controls: View {
         }
         if choice == "Model" || choice == "Database" { recoverySettings }
         InspectorHeader("Interchange")
-        if choice == "StanceGuide" {
+        if choice == "FootClock" {
+            Text("Use the same motion selection for the controller, guide and clock. Tagged clips retain the original step timing at each cut.")
+                .font(.caption).foregroundStyle(.secondary)
+        } else if choice == "StanceGuide" {
             Text("Export the guide and the controller from the same motion selection. The host supplies step timing.")
                 .font(.caption).foregroundStyle(.secondary)
         } else {

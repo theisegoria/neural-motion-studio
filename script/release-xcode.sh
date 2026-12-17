@@ -190,6 +190,7 @@ mkdir "$work/cli-check"
     "$tool" preview "$stage/$sample" >/dev/null
 )
 [[ -z "$(ls -A "$work/cli-check")" ]] || fail "Unexpected files created by the installed CLI."
+"$root/script/check_foot_clock.sh" "$tool" "$stage/Runtime"
 diskutil image create from --format UDZO --volumeName "$name $version" "$stage" "$work/$stem.dmg"
 hdiutil verify -quiet "$work/$stem.dmg"
 (cd "$work" && shasum -a 256 "$stem.dmg" > "$stem.dmg.sha256")

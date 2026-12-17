@@ -338,6 +338,7 @@ enum Workspace {
         OutputItem("Model","Motion controller",".nmotion","figure.walk","Database or learned weights for runtime evaluation."),
         OutputItem("Database","Feature database",".nmotiondb","square.stack.3d.up","All 27 features, contact labels and pose records."),
         OutputItem("StanceGuide","Stance guide",".nmguide","figure.walk","Body features for hosts that know which foot is planted and for how long."),
+        OutputItem("FootClock","Foot clock",".nmclock","timer","Contact timing for each foot, including steps already in progress at a cut."),
         OutputItem("Networks","Core ML and ONNX","Networks","cpu","Three trained networks in both formats and numerical test vectors."),
         OutputItem("Biped","Biped reference motion",".nbref","figure.walk.motion","Full root travel, joint transforms and foot contacts for Neural Biped Studio."),
         OutputItem("Cloth","Cloth pose arrays","Pose arrays","tshirt","Joint-local rotations, translations, root motion and skeleton manifest."),

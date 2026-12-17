@@ -113,6 +113,9 @@ extension Database {
         selected.sourceRows = rows
         let mask = contacts.map { side in frames.map { side[$0] } }
         var db = Database(selected, threshold: Float(project["contact"]), mask: mask, cleanup: cleanup, retarget: retarget)
+        db.selectedClock = FootClock(db,original:self,rows:frames)
+        db.stanceGuide = StanceGuide(features:db.features,contacts:db.contacts,
+                                    ends:selected.ends,clock:db.selectedClock)
         db.recovery = recovery
         db.store = store
         return db

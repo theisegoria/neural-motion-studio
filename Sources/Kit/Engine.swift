@@ -67,6 +67,7 @@ public enum Engine {
     features project --out clip.nmotiondb
     match project [--frame N] [--guide-stance] [--lock-feet]
     stance-guide project --out guide.nmguide
+    foot-clock project --out timing.nmclock
     lock-feet project --out locked.nmotionproject
     train project --out clip.nmotion [--conditioned]
     fit-mode project --conditioned|--original --out copy.nmotionproject
@@ -268,6 +269,11 @@ public enum Engine {
         }
         let (db,model) = try cache.read(p,train: ["train","evaluate","networks"].contains(arguments[0]),derived:derived)
         switch arguments[0] {
+        case "foot-clock":
+            let destination = try out()
+            let clock = db.clockFile()
+            try clock.write(to:destination,options:.withoutOverwriting)
+            return "\(clock.count) bytes, \(db.features.count) frames at 60 Hz across \(db.clip.segments.count) segments."
         case "stance-guide":
             let destination = try out()
             let guide = try db.guideFile()

@@ -35,6 +35,73 @@ public struct MotionRuntime: Sendable {
         return StanceGuide(guide:profile)
     }
 
+    /// Immutable, random-access timing for the model's ordinary 60 Hz frames.
+    /// No cursor needs resetting when the host jumps or plays backwards.
+    public struct FootClock: Sendable {
+        fileprivate let clock: nmotion_clock
+        fileprivate let bytes: Data
+        fileprivate let guide: StanceGuide?
+        public var frames: Int { Int(clock.frames) }
+
+        public struct Foot: Sendable, Equatable {
+            public let age, ticks, ticksUntil: Int
+            public var planted: Bool { ticks > 0 && ticksUntil == 0 }
+            fileprivate init(_ time: nmotion_foot_time) {
+                age = Int(time.age)
+                ticks = Int(time.ticks)
+                ticksUntil = Int(time.until)
+            }
+        }
+
+        public struct Sample: Sendable, Equatable {
+            public let mask: UInt32
+            public let left, right: Foot
+        }
+
+        private func sample(_ frame: Int) throws -> nmotion_support_time {
+            guard (0..<frames).contains(frame) else { throw Error.invalidRequest }
+            var time = nmotion_support_time()
+            let ok = withUnsafePointer(to:clock) { index in
+                bytes.withUnsafeBytes { nmotion_clock_at(index,$0.baseAddress,$0.count,UInt32(frame),&time) }
+            }
+            guard ok == 1 else { throw Error.invalidModel }
+            return time
+        }
+        public func at(_ frame: Int) throws -> Sample {
+            let time = try sample(frame)
+            return Sample(mask:time.mask,left:Foot(time.left),right:Foot(time.right))
+        }
+
+        /// Requires the matching guide at load time. Preserves the final 12
+        /// steering inputs and leaves flight and double support unchanged.
+        public func guiding(_ query: [Float], at frame: Int) throws -> [Float] {
+            guard let guide, query.count == 27 else { throw Error.invalidRequest }
+            var time = try sample(frame), result = query
+            let code = withUnsafePointer(to:guide.guide) { nmotion_clock_guide($0,&result,&time) }
+            guard code != 0 else { throw Error.invalidRequest }
+            return result
+        }
+    }
+
+    public func footClock(data: Data, guide: Data? = nil) throws -> FootClock {
+        var index = nmotion_clock()
+        try bytes.withUnsafeBytes { raw in
+            var model = nmotion()
+            guard nmotion_open(&model,raw.baseAddress,raw.count) == 1,
+                  data.withUnsafeBytes({ nmotion_clock_open(&index,&model,$0.baseAddress,$0.count) }) == 1 else {
+                throw Error.invalidModel
+            }
+        }
+        var profile: StanceGuide?
+        if let guide {
+            profile = try stanceGuide(data:guide)
+            guard guide.withUnsafeBytes({ nmotion_clock_matches(&index,$0.baseAddress,$0.count) }) == 1 else {
+                throw Error.invalidModel
+            }
+        }
+        return FootClock(clock:index,bytes:data,guide:profile)
+    }
+
     public init(data: Data) throws {
         var model = nmotion()
         guard data.withUnsafeBytes({ nmotion_open(&model,$0.baseAddress,$0.count) }) != 0 else { throw Error.invalidModel }

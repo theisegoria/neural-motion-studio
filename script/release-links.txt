@@ -16,6 +16,7 @@ docs/Engine.md Tests/KitTests/GLTFRigTests.swift
 docs/Engine.md Tests/KitTests/MotionHoldoutTests.swift
 docs/Engine.md Tests/KitTests/PlantSupportTests.swift
 docs/Engine.md Tests/KitTests/ReferenceFrameTests.swift
+docs/Engine.md script/check_foot_clock.sh
 docs/HANDOFF.md Tests/Runtime/RecoverySurvey.swift
 docs/MOTION_CAPTURE.md iOS/docs/DEVICE_CHECKS.md
 docs/MOTION_CAPTURE.md iOS/docs/FIXTURES.md

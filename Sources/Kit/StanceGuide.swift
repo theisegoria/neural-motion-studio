@@ -16,9 +16,10 @@ struct StanceGuide: Sendable {
     let values: [Float]
     var available: Bool { spans[0]+spans[1] > 0 }
 
-    init(features: [[Float]], contacts: [[Float]], ends: [Int]) {
+    init(features: [[Float]], contacts: [[Float]], ends: [Int], clock: FootClock? = nil) {
         let length = Self.samples*Self.width
         var sums = [Double](repeating:0,count:2*length)
+        var weights = [Double](repeating:0,count:2*Self.samples)
         var counts = [0,0]
         for side in 0...1 {
             var row = 0
@@ -31,10 +32,18 @@ struct StanceGuide: Sendable {
                     row += 1
                 }
                 let duration = row-start
-                guard exclusive, (2...3600).contains(duration) else { continue }
-                counts[side] += 1
+                let run = clock?.contact(side,at:start)
+                let ticks = run?.ticks ?? duration
+                let age = run?.age ?? 0
+                guard exclusive, duration >= 2, (2...3600).contains(ticks) else { continue }
+                var contributed = false
                 for sample in 0..<Self.samples {
-                    let t = Double(sample*(duration-1))/Double(Self.samples-1)
+                    // A trimmed support contributes only its visible phases.
+                    // Never read an excluded pose to complete a partial step.
+                    let t = Double(sample*(ticks-1))/Double(Self.samples-1) - Double(age)
+                    guard (0...Double(duration-1)).contains(t) else { continue }
+                    weights[side*Self.samples+sample] += 1
+                    contributed = true
                     let lo = start + Int(t), hi = min(row-1,lo+1)
                     let offset = side*length + sample*Self.width
                     for j in 0..<Self.width {
@@ -42,10 +51,28 @@ struct StanceGuide: Sendable {
                         sums[offset+j] += a+(b-a)*(t-Double(Int(t)))
                     }
                 }
+                if contributed { counts[side] += 1 }
             }
         }
         spans = counts
-        values = sums.indices.map { Float(sums[$0]/Double(max(1,counts[$0/length]))) }
+        var fitted = [Float](repeating:0,count:2*length)
+        for side in 0...1 where counts[side] > 0 {
+            let start = side*Self.samples
+            let known = (start..<(start+Self.samples)).filter { weights[$0] > 0 }
+            for sample in start..<(start+Self.samples) {
+                // Interpolate gaps between covered phases and hold the nearest
+                // observation at either end of a partially annotated step.
+                let a = known.last { $0 <= sample } ?? known[0]
+                let b = known.first { $0 >= sample } ?? known[known.count-1]
+                let blend = a == b ? 0 : Double(sample-a)/Double(b-a)
+                for j in 0..<Self.width {
+                    let u = sums[a*Self.width+j]/weights[a]
+                    let v = sums[b*Self.width+j]/weights[b]
+                    fitted[sample*Self.width+j] = Float(u+(v-u)*blend)
+                }
+            }
+        }
+        values = fitted
     }
 
     /// The phase includes both touchdown and the final planted tick.
@@ -81,6 +108,9 @@ extension Database {
         let mask = phase(frame)
         guard mask == 1 || mask == 2 else { return false }
         let side = Int(mask)-1
+        if let run = selectedClock?.contact(side,at:frame) {
+            return stanceGuide.apply(to:&query,contacts:mask,age:run.age+frame-run.first,ticks:run.ticks)
+        }
         return stanceGuide.apply(to:&query,contacts:mask,age:frame-contactStarts[side][frame],
                                  ticks:Int(landings[side][frame].z)+1)
     }

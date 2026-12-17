@@ -527,7 +527,7 @@ neural-motion holdout --stance-study --conditioned > ConditionedTiming.json
 neural-motion holdout --stance-study --csv > Timing.csv
 ~~~
 
-The guide learns one body curve per foot from the training set. Each contact interval contributes equally after resampling at 17 phases. Intervals must be 2–3,600 ticks long, include some single support and stay within one source segment. At single support, the guide replaces the first 15 raw query values with an interpolated body sample. All 12 route values stay intact. Flight, overlap, a one-tick plant or a missing curve keeps the original query. A host supplies the foot, elapsed ticks and step duration. The guide cannot infer those inputs.
+The guide learns one body curve per foot from the training set. It averages visible contact observations at 17 phases. A retained interval needs at least two frames and some single support. The original step must have 2–3,600 ticks. A clipped step contributes at the phases it actually covers, without stretching it across the full curve. A step between sampled phases can contribute no observations. The guide interpolates gaps between observed phases and holds the nearest observation outside them. It never reads excluded poses to fill gaps. At single support, the guide replaces the first 15 raw query values with an interpolated body sample. All 12 route values stay intact. Flight, overlap, a one-tick plant or a missing curve keeps the original query.
 
 Each training set, database, network and guide is frozen before the corresponding test. The mixed and turns-only runs repeat the four excerpts above. Each search starts from training data and continues from its own raw output with identical route requests. The guide additionally sees the simulated host's step schedule. The scheduled clock knows the 23- or 29-tick duration and preserves the phase across cuts. A second clock runs three ticks early (50 ms). A third restarts each excerpt at left touchdown and assumes 24 ticks per step. Observed test contacts select the scoring pairs only.
 
@@ -564,6 +564,26 @@ build/stance build/Controller.nmotion build/Guide.nmguide
 ~~~
 
 Export the [optional guide](NMOTION_FORMAT.md#optional-stance-guide) alongside its controller from the same prepared selection. The 120-tick C example uses a demonstration clock. In a game use the actual host schedule or skip guidance.
+
+#### Replay foot timing
+
+Use **Export → Foot clock** when your game knows the current frame in the exported selection. For example, a cinematic can jump to a tagged excerpt that starts in the middle of a left plant. The first frame keeps the original contact age. The clock handles flight, overlapping support, different stride lengths and seeks in any order. Automatic contact detection and the manual overrides in **Clips** both affect it. A free-running controller driven by player input still needs the host's live step timing.
+
+```sh
+mkdir -p build
+neural-motion demo --out build/Walk.nmotionproject
+neural-motion tags build/Walk.nmotionproject --mark step 26 84 --out build/Marked.nmotionproject
+neural-motion tags build/Marked.nmotionproject --only step --out build/Steps.nmotionproject
+neural-motion features build/Steps.nmotionproject --out build/Steps.nmotiondb
+neural-motion stance-guide build/Steps.nmotionproject --out build/Steps.nmguide
+neural-motion foot-clock build/Steps.nmotionproject --out build/Steps.nmclock
+cc -std=c99 -O2 Runtime/example.c -lm -o build/steps
+build/steps build/Steps.nmotiondb build/Steps.nmguide build/Steps.nmclock
+```
+
+Timing uses ordinary model frames at 60 Hz, after removing get-ups and applying the tag filter. A tag preserves the age and full length of a plant within its original ordinary segment. Forecasts stop at cuts. A clip trim or a removed recovery interval sets a new boundary. The clock does not reconstruct discarded history across that boundary. Re-export all three files after changing annotations, trims, retargeting or the motion selection. The [format guide](NMOTION_FORMAT.md#optional-foot-clock) covers loading and failure handling.
+
+The [host check](../script/check_foot_clock.sh) extracts five disjoint excerpts from the 360-frame demo. Of 197 retained frames, 94 include contact and 88 are inside steps truncated by a tag. A 224-byte clock reproduced the original timings on all 591 forward, backward and interleaved lookups for each of the database, original learned and conditioned controllers. The comparison scans independent contact flags in the complete source database. It checks timing, query agreement, steering preservation and finite poses. It does not establish a reduction in physical foot slip.
 
 ### Measured synthetic results
 

@@ -165,6 +165,7 @@ mkdir "$work/cli-check"
     "$tool" preview "$stage/$sample" >/dev/null
 )
 [[ -z "$(ls -A "$work/cli-check")" ]] || fail "Unexpected files created by the installed CLI."
+"$root/script/check_foot_clock.sh" "$tool" "$stage/Runtime"
 
 notarize() {
     local artifact="$1" target="$2" result="$work/notarization.json" status

@@ -20,6 +20,8 @@ In **Match**, try [Lock controller feet](docs/Engine.md#controller-foot-locks) t
 
 Choose **Match → Foot Timing Study…** to see how [stance guidance](docs/Engine.md#stance-guidance) changes unseen turns. Switch between a scheduled stride and a wrongly restarted step to compare ankle drift, pose error and the size of each correction. For your own clip, enable **Guide by stance** and compare both searches in **Train**. Leave it off when the host lacks reliable timing. **Export → Stance guide** writes a small optional file for C and Swift games.
 
+For playback tied to your edited timeline, choose **Export → Foot clock** from the same motion selection. [Jump to any frame](docs/Engine.md#replay-foot-timing) and recover each foot's contact age, total step length in ticks and time to the next touchdown. A tag starting halfway through a step keeps that timing.
+
 Run `neural-motion holdout --synthetic` for a [whole-take evaluation](docs/Engine.md#whole-take-evaluation) across two rigs and three cadences. To compare your own recordings, pass a training project followed by separate test projects. The report separates reconstruction, steering, ankle drift and foot support. Use `neural-motion holdout --tag-study` to [compare training on turns alone with a mixed collection](docs/Engine.md#held-out-turns).
 
 Drag to orbit, use the zoom slider to inspect details, and double-click to reset the camera. Save the project to preserve the inputs. Export creates a separate runtime artifact.

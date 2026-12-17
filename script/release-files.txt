@@ -17,6 +17,7 @@ Runtime/MotionRuntime.swift
 Runtime/check_coreml.swift
 Runtime/example.c
 Runtime/module.modulemap
+Runtime/nmotion_clock.h
 Runtime/nmotion_controller.h
 Runtime/nmotion_handoff.h
 Runtime/nmotion_plants.h

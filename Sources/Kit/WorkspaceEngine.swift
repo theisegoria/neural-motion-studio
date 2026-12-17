@@ -32,6 +32,11 @@ extension Engine {
         let (db,model) = try cache.read(p,train:name == "Networks" || (name == "Model" && p["learned"] > 0.5),
                                         derived:source.map(DerivedStore.directory),refresh:true)
         switch name {
+        case "FootClock":
+            guard source?.standardizedFileURL.resolvingSymlinksInPath() != url.standardizedFileURL.resolvingSymlinksInPath() else {
+                throw StudioError("Choose a foot clock file separate from the project.")
+            }
+            try db.clockFile().write(to:url,options:.atomic)
         case "StanceGuide":
             guard source?.standardizedFileURL.resolvingSymlinksInPath() != url.standardizedFileURL.resolvingSymlinksInPath() else {
                 throw StudioError("Choose a stance guide file separate from the project.")

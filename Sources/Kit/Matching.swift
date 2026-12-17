@@ -7,7 +7,9 @@ struct Database: Sendable {
     let contacts: [[Float]]
     let contactStarts: [[Int]]
     let landings: [[SIMD3<Float>]]
-    let stanceGuide: StanceGuide
+    var stanceGuide: StanceGuide
+    /// Present only when a tag cut can shorten a marked support interval.
+    var selectedClock: FootClock?
     let parentWords: [UInt32]
     let fixedOffsets: [Float]
     let cleanup: FootCleanupReport?

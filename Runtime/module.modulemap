@@ -1,6 +1,7 @@
 module CMotion {
     header "nmotion_runtime.h"
     header "nmotion_stance.h"
+    header "nmotion_clock.h"
     header "nmotion_plants.h"
     header "nmotion_controller.h"
     header "nmotion_handoff.h"

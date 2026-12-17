@@ -1,6 +1,10 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Foot clock": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Foot clock"}},"ja":{"stringUnit":{"state":"needs_review","value":"接地タイミング"}}}},
+    "Contact timing for each foot, including steps already in progress at a cut.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Contact timing for each foot, including steps already in progress at a cut."}},"ja":{"stringUnit":{"state":"needs_review","value":"カットの途中から始まる一歩も含めて、左右の足の接地タイミングを書き出します。"}}}},
+    "Use the same motion selection for the controller, guide and clock. Tagged clips retain the original step timing at each cut.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Use the same motion selection for the controller, guide and clock. Tagged clips retain the original step timing at each cut."}},"ja":{"stringUnit":{"state":"needs_review","value":"コントローラ、ガイド、接地タイミングには同じモーション範囲を使ってください。タグで切り出したクリップでも、元の接地タイミングが保たれます。"}}}},
+    "Choose a foot clock file separate from the project.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Choose a foot clock file separate from the project."}},"ja":{"stringUnit":{"state":"needs_review","value":"接地タイミングの保存先にはプロジェクトと別のファイルを選んでください。"}}}},
     "Done": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Done"}},"ja":{"stringUnit":{"state":"needs_review","value":"完了"}}}},
     "The test clock has no corresponding support interval.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"The test clock has no corresponding support interval."}},"ja":{"stringUnit":{"state":"needs_review","value":"試験用のタイミングに対応する接地区間がありません。"}}}},
     "The stance guide does not match this controller.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"The stance guide does not match this controller."}},"ja":{"stringUnit":{"state":"needs_review","value":"接地ガイドとコントローラが一致しません。"}}}},

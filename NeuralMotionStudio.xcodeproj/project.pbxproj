@@ -100,6 +100,7 @@
 		BA227A352D8DE2F12DAEA9C4 /* Scene.metal in Sources */ = {isa = PBXBuildFile; fileRef = EF34066C6228D6B95D3B3AE6 /* Scene.metal */; };
 		BF240B35F001CFF0F4D29BFB /* StudioLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8ED4FEB43153BB70815AB896 /* StudioLink.swift */; };
 		BF5B08E15BC5667FCE1D7105 /* NeuralMotionStudio.icon in Resources */ = {isa = PBXBuildFile; fileRef = DE8F9FD9344DF8C8FE5BE41A /* NeuralMotionStudio.icon */; };
+		C1D9BCA2A6806B6738ED4A74 /* FootClockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49C45D19F016B4D2506AC5F2 /* FootClockTests.swift */; };
 		C4943D335EC730907746E741 /* LinkHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = F77BEA8F374A9018244261B0 /* LinkHost.swift */; };
 		C56D4666C0159D66AF9F48D2 /* HistoryReference.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF1BA1B14A8BCE21265135A5 /* HistoryReference.swift */; };
 		C6D254420E4DED855D274B3D /* CaptureSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CE795E40052CAE58C1003BE /* CaptureSource.swift */; };
@@ -116,6 +117,7 @@
 		E1207DAFD8E752940283CEF2 /* GLTFRig.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDC7784F5AC3984D599A81CC /* GLTFRig.swift */; };
 		E172A28B04CEB6B7FEBE4B99 /* LinkProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A35295A60614B6DCA1F4B39 /* LinkProtocol.swift */; };
 		E1F0B2078FD827FB96516376 /* StudioPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAAFDB280851B99CE1FDE956 /* StudioPalette.swift */; };
+		E5095DE0A0C2D05845B3A48E /* FootClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B57930AE174146485829489 /* FootClock.swift */; };
 		E53AF03F1098A7761FC2A794 /* Runtime in Resources */ = {isa = PBXBuildFile; fileRef = 2C86C9F8B8F5EBF70F5F2743 /* Runtime */; };
 		E69AAB1CD713A08D2943B71C /* Editor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AF98E529F0731E44B625724 /* Editor.swift */; };
 		E756860E5CDD8315A9DC652D /* ControllerPlantTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71B43D4CE743B126E631F1CB /* ControllerPlantTests.swift */; };
@@ -279,6 +281,8 @@
 		28869A9495F06F7557F1F480 /* project.yml */ = {isa = PBXFileReference; lastKnownFileType = text.yaml; path = project.yml; sourceTree = "<group>"; };
 		2999709487E1E27EAF7B515D /* MotionHoldoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionHoldoutTests.swift; sourceTree = "<group>"; };
 		2A4CED04AA045B7192EB7B22 /* GeneratedTakes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneratedTakes.swift; sourceTree = "<group>"; };
+		2B1409FCC89F452172ED65D4 /* FootClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FootClock.swift; sourceTree = "<group>"; };
+		2B57930AE174146485829489 /* FootClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FootClock.swift; sourceTree = "<group>"; };
 		2C86C9F8B8F5EBF70F5F2743 /* Runtime */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Runtime; sourceTree = SOURCE_ROOT; };
 		321A19D3E1AD301A885576B4 /* OneEuro.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneEuro.swift; sourceTree = "<group>"; };
 		345FB4251E2F354D2E861E3B /* DerivedStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DerivedStoreTests.swift; sourceTree = "<group>"; };
@@ -302,6 +306,7 @@
 		46A0A00C6CE0F67CB0ADE915 /* StudioApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioApp.swift; sourceTree = "<group>"; };
 		46D0FB55BD85E22DEFA69AE9 /* RecoverySurvey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoverySurvey.swift; sourceTree = "<group>"; };
 		47D048230ED7FA3C7159A13C /* NOTICE */ = {isa = PBXFileReference; path = NOTICE; sourceTree = "<group>"; };
+		49C45D19F016B4D2506AC5F2 /* FootClockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FootClockTests.swift; sourceTree = "<group>"; };
 		4A6F7001EE18BFF1F5E7F31E /* MotionTake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionTake.swift; sourceTree = "<group>"; };
 		4D8ADF76B132C3FBE78F67EA /* WorkspaceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceEngine.swift; sourceTree = "<group>"; };
 		4E9D57BBEDA6E36C64B8A3E1 /* author_walk.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = author_walk.py; sourceTree = "<group>"; };
@@ -367,6 +372,7 @@
 		A536A1FD2EF9A43B49C98480 /* WalkReference.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = WalkReference.json; sourceTree = "<group>"; };
 		A64525527969CD5D5C766E7F /* THIRD_PARTY_NOTICES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = THIRD_PARTY_NOTICES.md; sourceTree = "<group>"; };
 		A76116665793F475FCE6CDB7 /* StanceGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StanceGuide.swift; sourceTree = "<group>"; };
+		A85C6CD315B8F475C158A3FA /* check_foot_clock.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = check_foot_clock.sh; sourceTree = "<group>"; };
 		A8B2778768056B9492B757EC /* ThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeTests.swift; sourceTree = "<group>"; };
 		A8D130321F0221A324AE6D85 /* Controls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Controls.swift; sourceTree = "<group>"; };
 		A9E3BBD03F6BCCA92C19C0DE /* SyntheticWalk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyntheticWalk.swift; sourceTree = "<group>"; };
@@ -499,6 +505,7 @@
 		11914B3FCBF0F1D1F80A0ABE /* Runtime */ = {
 			isa = PBXGroup;
 			children = (
+				2B1409FCC89F452172ED65D4 /* FootClock.swift */,
 				14306DCE33EF0E1408E6CADA /* HandoffParity.swift */,
 				46D0FB55BD85E22DEFA69AE9 /* RecoverySurvey.swift */,
 			);
@@ -545,6 +552,7 @@
 				0C6E523E2EEE4889A9F3F223 /* Engine.swift */,
 				3C9846BEBF3E1752EF484987 /* Evaluation.swift */,
 				DCA535C516DD2D82814FFFC6 /* FootCleanup.swift */,
+				2B57930AE174146485829489 /* FootClock.swift */,
 				2A4CED04AA045B7192EB7B22 /* GeneratedTakes.swift */,
 				C55356C969F93F2C78110B88 /* GLTF.swift */,
 				BDC7784F5AC3984D599A81CC /* GLTFRig.swift */,
@@ -620,6 +628,7 @@
 				345FB4251E2F354D2E861E3B /* DerivedStoreTests.swift */,
 				F43B10D3E2976B3E5EBFD912 /* EngineTests.swift */,
 				A19BAA106054C75DFCD1B540 /* FootCleanupTests.swift */,
+				49C45D19F016B4D2506AC5F2 /* FootClockTests.swift */,
 				E3B69E042028E2AC88D7AB49 /* GLTFRigTests.swift */,
 				DB7169335D0CF5EF3787E4B3 /* HandoffTests.swift */,
 				D89861C967D4BFA20083D4C1 /* HistoryTests.swift */,
@@ -662,6 +671,7 @@
 			children = (
 				A2D3FEF2F62E74532AA402A0 /* build_and_run.sh */,
 				3BADFB8972B8CDAA6FE1FD14 /* check_capture.sh */,
+				A85C6CD315B8F475C158A3FA /* check_foot_clock.sh */,
 				6DB7F1BB67C38785CD87AB8F /* check_handoff.sh */,
 				62297ED4151ACAE52DADD797 /* check_link.sh */,
 				74B5FFAD0515B33F1B69671B /* check_model_parity.sh */,
@@ -1089,6 +1099,7 @@
 				B9ACA8FB2E9EBD57BFFB8CBC /* Engine.swift in Sources */,
 				089B8C9AFD47FA1C092D036A /* Evaluation.swift in Sources */,
 				5DBE8A4C5F74090E8F8810D1 /* FootCleanup.swift in Sources */,
+				E5095DE0A0C2D05845B3A48E /* FootClock.swift in Sources */,
 				39E9BBF43A5C75D82BC60006 /* GLTF.swift in Sources */,
 				E1207DAFD8E752940283CEF2 /* GLTFRig.swift in Sources */,
 				98BE97CBE470912CE72F2C8C /* GeneratedTakes.swift in Sources */,
@@ -1136,6 +1147,7 @@
 				10C55908117087F78169478B /* DerivedStoreTests.swift in Sources */,
 				A0AF7B8183D7805A8F787EC5 /* EngineTests.swift in Sources */,
 				2005D5059787FB621FB3E5A1 /* FootCleanupTests.swift in Sources */,
+				C1D9BCA2A6806B6738ED4A74 /* FootClockTests.swift in Sources */,
 				52F4D1B9DC25B1689CAFECD7 /* FormatTests.swift in Sources */,
 				2F03123913080EC6E32B9922 /* GLTFRigTests.swift in Sources */,
 				294BA97C80C0BAEA204240CE /* HandoffTests.swift in Sources */,
