@@ -45,7 +45,8 @@ public enum Engine {
     public static let inputExtensions = ["bvh","glb","gltf"]
     public static let outputExtension = "nmotion"
     public static let help = """
-    import clip.bvh|clip.glb|clip.gltf [additional-clips ...] --out scene.nmotionproject
+    import clip.bvh|clip.glb|clip.gltf [additional-clips ...] [--bvh-scale metres-per-unit] --out scene.nmotionproject
+    contacts project [--mode height|steady --out copy.nmotionproject]
     clips project
     clips project --append clip.bvh [more ...] --out copy.nmotionproject
     clips project --move number destination --out copy.nmotionproject
@@ -135,6 +136,7 @@ public enum Engine {
         guard arguments.count >= 2 else { throw StudioError(help) }
         let source = URL(fileURLWithPath: arguments[1])
         if arguments[0] == "clips" { return try editClips(arguments, source:source) }
+        if arguments[0] == "contacts" { return try FootDetection.command(arguments,source:source) }
         if arguments[0] == "tags" { return try tagCommand(arguments, source:source) }
         if arguments[0] == "recover" { return try RecoveryRun.command(arguments) }
         func out() throws -> URL {
@@ -142,8 +144,18 @@ public enum Engine {
             return URL(fileURLWithPath: arguments[3])
         }
         if arguments[0] == "import" {
+            var p = Project()
+            if let index = arguments.firstIndex(of:"--bvh-scale") {
+                guard index >= 2, index == arguments.count-4,
+                      arguments[1..<index].contains(where:{ ($0 as NSString).pathExtension.lowercased() == "bvh" }),
+                      let value = Double(arguments[index+1]), (0.001...1.0).contains(value) else {
+                    throw StudioError("Choose a BVH scale between 0.001 and 1 metre per unit.")
+                }
+                p["scale"] = value
+                arguments.removeSubrange(index...index+1)
+            }
             guard (4...67).contains(arguments.count), arguments[arguments.count-2] == "--out" else { throw StudioError(help) }
-            var p = Project(); p.input = try Data(contentsOf: source); p.inputName = source.lastPathComponent
+            p.input = try Data(contentsOf: source); p.inputName = source.lastPathComponent
             if arguments.count > 4 {
                 p.additionalClips = try arguments[2..<(arguments.count-2)].map {
                     let url = URL(fileURLWithPath:$0)

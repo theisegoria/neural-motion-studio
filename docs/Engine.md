@@ -6,7 +6,7 @@ The generated Switchback scene has a 19-joint rig and 360 frames of changing str
 
 Import up to 64 BVH, embedded glTF 2.0 or GLB clips together. All clips must share joint names, parent order and units. The project embeds its source. BVH defaults to centimetres and supports channel-ordered Euler rotations, positions and end sites. Set the scale to 1 for metre units. The glTF reader selects the first animation, handles STEP and LINEAR translation and rotation, and includes rig ancestors except for static identity wrappers above a single skinned root. Bake scale into joint offsets before export. Multiple disconnected skeletons, sparse accessors, network buffers and cubic curves are unsupported. Keep each clip below 72,000 frames and two million joint samples. The first joint defines the root and positive Z faces forward.
 
-The importer recognizes foot, ankle and toe names. For unusual naming it uses the two lowest non-root joints. Foot clearance and vertical speed determine initial contact flags.
+The importer recognizes foot, ankle and toe names. For unusual naming it uses the two lowest non-root joints. Foot clearance and vertical speed determine the default contact flags. [Prefer steady feet](#detecting-contact-on-uneven-ground) uses a local estimate for each foot.
 
 ## Pipeline
 
@@ -180,6 +180,45 @@ neural-motion mirror walk.nmotionproject --out reflected.nmotionproject
 The project stores the twelve latest runs, including settings snapshots, chart points, measured comparison values and completion status. The snapshots exclude source-file bytes and earlier runs. Selecting a historical run displays its measurements. **Restore settings** restores its input parameters without replacing the source, and **Export Metrics** writes one JSON object per chart point.
 
 Pause and resume operate at computation boundaries. Cancellation wakes a paused worker. The app records progress in the document at intermediate stages, so a saved unfinished run appears as interrupted on reopening. **Restart run** restores its configuration and repeats the deterministic fit. It does not restore a process or optimizer state. Replacing the imported asset clears its history.
+
+## Detecting contact on uneven ground
+
+In **Clips → Contacts**, compare the left and right tracks with **Prefer steady feet** off and on. Check the ankle assignments and the BVH scale first. Mark short landings, moving platforms, slides and deliberate kicks by hand as needed. The option estimates stationary support from motion alone. An actor holding a foot still in the air can still fool it.
+
+The default height detector uses the lowest ankle across the timeline. The steady detector works separately on each side of each clip at 60 Hz. It smooths XYZ positions with weights ¼, ½ and ¼, leaving the end samples intact. At each sample it averages the incoming and outgoing 3D speeds. It uses only the available direction at a boundary. A candidate must stay below 0.65 m/s and within **Foot clearance** of the same ankle's lowest height over the surrounding 12 ticks in either direction. A run needs at least three ticks, including one at or below 0.35 m/s. To exclude high pauses, ankle drop below the root must exceed 60% of that foot's 90th percentile drop when the percentile reaches 10 cm.
+
+Manual edits override either detector. The full edited timeline determines contacts before tag selection, cleanup and retargeting. The project stores `values.steadyFeet` only when enabled. Switching detectors invalidates derived motion. Older readers ignore this option and use height detection. Re-export the controller, guide and foot clock together after a change.
+
+```sh
+cli=.build/release/neural-motion
+out=$(mktemp -d)
+"$cli" import walk.bvh --bvh-scale 0.01 --out "$out/Take.nmotionproject"
+"$cli" contacts "$out/Take.nmotionproject"
+"$cli" contacts "$out/Take.nmotionproject" --mode steady --out "$out/Steady.nmotionproject"
+"$cli" clean "$out/Steady.nmotionproject" --out "$out/Clean.nmotionproject"
+"$cli" foot-clock "$out/Clean.nmotionproject" --out "$out/Take.nmclock"
+```
+
+`--bvh-scale` is metres per BVH unit, from 0.001 to 1, and applies only to the BVH inputs. The example assumes centimetres. Use `--mode height` to return to the original detector. Without a mode, `contacts` reads the project without writing. The JSON report numbers clips from 1 and frames from 0, inclusive on the full visible timeline. Speeds use horizontal source travel between adjacent marked frames of one foot within one clip. A single marked frame has no speed. The count may exceed the timeline length during double support.
+
+### Recorded walking and running
+
+The first comparison used 14 recordings, including sequences 03_01–02 and 07, 08 and 09 takes 01–04 from the [CMU Graphics Lab](https://mocap.cs.cmu.edu/). We then froze the detector and tested 14 additional recordings. Both sets used Bruce Hahn's BVH conversion from the [same archive revision](https://github.com/Shriinivas/cmubvh/tree/3bc9c75c481ac6e622f3c378369b293d8de9be45). The recordings and derived animations are excluded from this repository.
+
+For these specific files we used the [CMU scale](https://mocap.cs.cmu.edu/faqs.php) of 0.0254/0.45 metres per unit and removed the initial reference pose at 60 Hz. Each take ran independently. Forward kinematics from the uncleaned Biped export agreed with an independent read of the original BVH within 0.007 mm on the second set.
+
+To compare identical moments, we selected every adjacent pair where the original toe joint moved at most 0.25 m/s in 3D. The table uses the same pairs for the original recording and both cleaned exports. Ankle speed is horizontal. Toe speed includes vertical motion. Figures are means in cm/s. These are motion measurements without pressure or force labels.
+
+| Confirmation takes | Timeline frames | Fixed pairs | Ankle, source | Ankle, height | Ankle, steady | Toe, height | Toe, steady |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 07 and 08, takes 05–08, walking | 1,425 | 1,189 | 13.12 | 12.65 | 6.51 | 15.16 | 13.07 |
+| 09, takes 05–08, running | 274 | 43 | 16.77 | 3.40 | 3.31 | 25.83 | 25.74 |
+| 03, takes 03–04, uneven ground | 4,642 | 4,358 | 12.01 | 11.65 | 2.37 | 10.80 | 11.40 |
+| Combined | 6,341 | 5,590 | 12.28 | 11.80 | 3.26 | 11.84 | 11.87 |
+
+Uneven terrain supplies most of the pairs. Steady detection found many more intervals there, including 118 frames that exceeded the cleanup solver's reach. On the earlier four running takes the height mode gave lower ankle speed, 2.83 versus 3.96 cm/s over just 37 pairs. Check toe roll and short strikes before using the result. These tests measure source cleanup only. Controller playback needs separate evaluation.
+
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
 ## Source foot cleanup
 

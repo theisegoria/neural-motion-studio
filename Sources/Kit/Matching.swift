@@ -51,7 +51,7 @@ struct Database: Sendable {
     static func prepare(_ project: Project, derived: URL? = nil, refresh: Bool = false) throws -> Prepared {
         let source = try Clip.load(project)
         let world = source.poses.map { $0.world(source.parents) }
-        let mask = contactMask(source,world,Float(project["contact"]),project.marks)
+        let mask = contactMask(source,world,Float(project["contact"]),project.marks,steady:project.steadyFeet)
         var result = Prepared(source:source,mask:mask)
         func compute(_ result: inout Prepared) throws {
             if project.cleanFeet {
@@ -80,7 +80,7 @@ struct Database: Sendable {
     private init(source project: Project, derived: URL?, refresh: Bool) throws {
         let threshold = Float(project["contact"])
         guard project.cleanFeet || project.retarget != nil else {
-            self.init(try Clip.load(project),threshold:threshold,annotations:project.marks)
+            self.init(try Clip.load(project),threshold:threshold,annotations:project.marks,steady:project.steadyFeet)
             return
         }
         let prepared = try Self.prepare(project,derived:derived,refresh:refresh)
@@ -88,16 +88,10 @@ struct Database: Sendable {
         store = prepared.store
     }
 
-    static func contactMask(_ clip: Clip,_ joints: [Pose],_ threshold: Float,_ annotations: [Annotation]) -> [[Float]] {
-        let ground = joints.lazy.map { min($0.t[clip.feet[0]].y, $0.t[clip.feet[1]].y) }.min()!
-        var contacts = Array(repeating:[Float](repeating:0,count:joints.count),count:2)
-        for f in joints.indices {
-            let left = max(clip.starts[f], f-1), right = min(f+1, clip.ends[f])
-            for (side,j) in clip.feet.enumerated() {
-                let speed = (joints[right].t[j].y - joints[left].t[j].y) * (60 / Float(right-left))
-                if joints[f].t[j].y - ground <= threshold && abs(speed) < 0.65 { contacts[side][f] = 1 }
-            }
-        }
+    static func contactMask(_ clip: Clip,_ joints: [Pose],_ threshold: Float,_ annotations: [Annotation],
+                            steady: Bool = false) -> [[Float]] {
+        var contacts = steady ? FootDetection.steady(clip,world:joints,clearance:threshold)
+                              : heightContacts(clip,joints,threshold)
         for mark in annotations where mark.valid && mark.first < joints.count {
             for i in mark.first...min(mark.last,joints.count-1) {
                 if let left = mark.left { contacts[0][i] = left ? 1 : 0 }
@@ -107,12 +101,25 @@ struct Database: Sendable {
         return contacts
     }
 
-    init(_ clip: Clip, threshold: Float, annotations: [Annotation] = [], mask: [[Float]]? = nil, cleanup: FootCleanupReport? = nil, retarget: RetargetReport? = nil) {
+    private static func heightContacts(_ clip: Clip,_ joints: [Pose],_ threshold: Float) -> [[Float]] {
+        let ground = joints.lazy.map { min($0.t[clip.feet[0]].y, $0.t[clip.feet[1]].y) }.min()!
+        var contacts = Array(repeating:[Float](repeating:0,count:joints.count),count:2)
+        for f in joints.indices {
+            let left = max(clip.starts[f], f-1), right = min(f+1, clip.ends[f])
+            for (side,j) in clip.feet.enumerated() {
+                let speed = (joints[right].t[j].y - joints[left].t[j].y) * (60 / Float(right-left))
+                if joints[f].t[j].y - ground <= threshold && abs(speed) < 0.65 { contacts[side][f] = 1 }
+            }
+        }
+        return contacts
+    }
+
+    init(_ clip: Clip, threshold: Float, annotations: [Annotation] = [], mask: [[Float]]? = nil, cleanup: FootCleanupReport? = nil, retarget: RetargetReport? = nil, steady: Bool = false) {
         self.clip = clip
         self.cleanup = cleanup
         self.retarget = retarget
         let joints = clip.poses.map { $0.world(clip.parents) }
-        contacts = mask ?? Self.contactMask(clip,joints,threshold,annotations)
+        contacts = mask ?? Self.contactMask(clip,joints,threshold,annotations,steady:steady)
         contactStarts = Self.contactStarts(contacts,clip)
         landings = Self.landings(contacts,clip,joints)
         parentWords = clip.parents.map { UInt32($0+1) }

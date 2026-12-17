@@ -108,6 +108,26 @@ struct Controls: View {
         }
     }
 
+    private var contactDetection: some View {
+        VStack(alignment:.leading,spacing:5) {
+            Toggle("Prefer steady feet",isOn:Binding(
+                get: { document.project.steadyFeet },
+                set: { enabled in
+                    var next = document.project
+                    next.steadyFeet = enabled
+                    document.change(next,undo:undo,name:studioString("Detect Foot Contacts"))
+                }
+            )).toggleStyle(.switch).controlSize(.small)
+            Group {
+                if document.project.steadyFeet {
+                    Text("Use local height and motion for each foot. Check short steps and runs. Manual edits still apply.")
+                } else {
+                    Text("Use the lowest point across all clips as the floor.")
+                }
+            }.font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+        }
+    }
+
     @ViewBuilder private var cleanup: some View {
         InspectorHeader("Footskate")
         Toggle("Clean planted feet",isOn:Binding(
@@ -228,6 +248,7 @@ struct Controls: View {
                 ClipInspector(spans:frame.clips,frames:frame.count,time:$time,edit:editClips)
                 Text("\(frame.count) frames · 60 Hz").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 InspectorHeader("Contacts")
+                contactDetection
                 rows(["contact"])
                 ContactEditor(document:document,time:$time,frames:frame.count).id(frame.clips)
             }

@@ -12,6 +12,8 @@ Open `NeuralMotionStudio.xcodeproj` with Xcode 27 and run the app, or use `./scr
 
 Choose **Both** and adjust speed and turn. Scrub the clip while watching the foot contacts and target trajectory.
 
+On slopes or steps, try [**Clips → Prefer steady feet**](docs/Engine.md#detecting-contact-on-uneven-ground). Review each foot on the timeline before applying cleanup. The detector examines local height and motion independently for each foot. Manual marks take priority.
+
 Use [the clip editor](docs/Engine.md#editing-a-collection-of-takes) to add, move, trim and remove takes without reimporting a whole collection. Foot contacts and tags move with their source frames. Original files stay on disk. The same operations are available through `neural-motion clips`.
 
 The current source adds [footskate cleanup](docs/Engine.md#source-foot-cleanup) in **Clips**. Toggle **Clean planted feet** to compare horizontal drift and review unreachable frames. In **Import**, choose **Load Rig** and select [LongLegs.json](Examples/LongLegs.json) to try [retargeting](docs/Engine.md#retarget-a-clip). The target has a longer stride, shorter arms and an extra spine joint. Both tools are newer than the 0.1 preview. A target or source with other joint axes states [reference rotations](docs/Engine.md#reference-axes) in a version 2 rig. `neural-motion derive` keeps the cleaned and retargeted poses with an operation journal in a [derived store](docs/Engine.md#derived-store). **Conditioned fit** in **Model** selects an optional [training method](docs/Engine.md#conditioned-fit). The original fit stays the default.

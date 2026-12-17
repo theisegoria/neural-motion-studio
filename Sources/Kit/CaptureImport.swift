@@ -217,7 +217,7 @@ public enum CaptureImport {
         }
 
         let world = clip.poses.map { $0.world(clip.parents) }
-        let mask = Database.contactMask(clip,world,Float(project["contact"]),[])
+        let mask = Database.contactMask(clip,world,Float(project["contact"]),[],steady:project.steadyFeet)
         let contacts = mask.map { side in side.indices.filter { side[$0] > 0 && ($0 == 0 || side[$0-1] == 0) }.count }
 
         let variance = raw.variance

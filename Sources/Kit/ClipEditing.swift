@@ -102,7 +102,7 @@ extension Project {
             next.matchTag = nil
             next.demoGetups = false
             next.clipTrims = nil
-            for key in ["trimStart","trimEnd","leftFoot","rightFoot","cleanFeet"] { next.values[key] = nil }
+            for key in ["trimStart","trimEnd","leftFoot","rightFoot","cleanFeet","steadyFeet"] { next.values[key] = nil }
             next.name = (inputs[0].name as NSString).deletingPathExtension
             next.setInputs(inputs)
         } else {

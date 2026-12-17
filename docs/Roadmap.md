@@ -10,6 +10,6 @@ A `.nmotionproject` project is a versioned JSON document with the tool identifie
 
 These are targets for continued development. A passing demo covers only the included fixture.
 
-1. [Held-out turns](Engine.md#held-out-turns) measure steering error and ankle drift on independent procedural takes. Compare against physical capture, including varied contact lengths and simultaneous support.
+1. [Held-out turns](Engine.md#held-out-turns) measure steering error and ankle drift on independent procedural takes. [Recorded walking and running](Engine.md#recorded-walking-and-running) compare source cleanup on CMU motion. Compare controller playback on measured, variable-length support next, including simultaneous support and flight.
 2. [Multi-clip editing](Engine.md#editing-a-collection-of-takes) and [tagged search](Engine.md#search-by-motion-tag) share the Clips timeline. The holdout command now scores disjoint tagged ranges separately. Compare the two fits on independent performers.
 3. Validate Swift, Core ML and ONNX adapters and pose interchange.

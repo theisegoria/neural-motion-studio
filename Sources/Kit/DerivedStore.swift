@@ -140,8 +140,10 @@ enum DerivedStore {
                                   text:["pairs":pairs.map(\.id).joined(separator:" ")]))
         }
         list.append(Operation(name:"feet",parameters:["left":Double(prepared.source.feet[0]),"right":Double(prepared.source.feet[1])]))
-        list.append(Operation(name:"contacts",parameters:["clearanceMeters":project["contact"],
-                                                           "editedRanges":Double(project.marks.filter { $0.left != nil || $0.right != nil }.count)]))
+        var contactParameters = ["clearanceMeters":project["contact"],
+                                 "editedRanges":Double(project.marks.filter { $0.left != nil || $0.right != nil }.count)]
+        if project.steadyFeet { contactParameters["steadyFeet"] = 1 }
+        list.append(Operation(name:"contacts",parameters:contactParameters))
         if project.cleanFeet {
             list.append(Operation(name:"clean",parameters:["easeFrames":Double(FootCleanup.easeFrames),
                                                             "rootDropLimitMeters":Double(FootCleanup.dropLimit)]))
