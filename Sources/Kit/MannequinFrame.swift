@@ -1,0 +1,36 @@
+import simd
+
+/// Only the character triangles change when switching display style. Keep diagnostic
+/// geometry in the same coordinates, including the trajectory and the matched pose.
+public struct MannequinFrame: Sendable {
+    public let transforms: [simd_float4x4]
+    public let gridEnd: Int
+    public let skeleton: Range<Int>
+    public let floor: Float
+    public let shadowPoints: [SIMD4<Float>]
+    private let asset: MannequinAsset
+
+    public var vertices: [Vertex] { asset.vertices }
+    public var indices: [UInt16] { asset.indices }
+    public var links: [UInt8] { asset.links }
+
+    init?(names: [String], parents: [Int], pose: Pose, gridEnd: Int, skeleton: Range<Int>,
+          floor: Float, asset: MannequinAsset? = .bundled) {
+        guard let asset, let maps = MannequinFit.transforms(names: names, parents: parents, pose: pose,
+                                                           rest: asset.rest),
+              maps.count == 18, maps.allSatisfy({ map in
+                  let determinant = simd_determinant(map)
+                  return determinant.isFinite && abs(determinant) > 1e-8
+              }) else { return nil }
+        self.asset = asset
+        transforms = maps
+        self.gridEnd = gridEnd
+        self.skeleton = skeleton
+        self.floor = floor
+        // Shadow anchors are transformed alongside the boots, pelvis, chest and head.
+        shadowPoints = [12,13,16,17,0,2,3,10,11,14,15].map { link in
+            let (a,b) = asset.rest[link]
+            return maps[link] * SIMD4<Float>((a + b) * 0.5, 1)
+        }
+    }
+}

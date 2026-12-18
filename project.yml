@@ -39,7 +39,9 @@ targets:
     platform: macOS
     sources:
       - path: App
-        excludes: ["Info.plist"]
+        excludes: ["Info.plist", "Mannequin"]
+      - path: App/Mannequin
+        buildPhase: resources
       - path: Resources/NeuralMotionStudio.icon
         type: file
         buildPhase: resources

@@ -50,6 +50,7 @@ final class RecoveryPreview: @unchecked Sendable {
             let length = max(0.5,(transform.map(\.y).max() ?? 1)-(transform.map(\.y).min() ?? 0))
             let origin = V3(pose.t[0].x,0,pose.t[0].z)
             let points = pose.t.map { floor+($0-origin)*(1.38/length) }
+            let gridEnd = mesh.vertices.count
             let color = f < run.report.normalAtTick ? V3(1,0.51,0.09):V3(0.25,0.77,1)
             for (j,p) in points.enumerated() {
                 let parent = clip.parents[j]
@@ -58,6 +59,9 @@ final class RecoveryPreview: @unchecked Sendable {
                     mesh.sphere(p,radius:clip.names[j].lowercased().hasSuffix("head") ? 0.083:0.03,color:V3(0.9,0.93,1))
                 }
             }
+            mesh.mannequin = MannequinFrame(names: clip.names, parents: clip.parents,
+                pose: Pose(t: points, q: pose.q), gridEnd: gridEnd,
+                skeleton: gridEnd..<mesh.vertices.count, floor: floor.y)
             return mesh
         }
         var meshes = [Mesh](), labels = [String]()

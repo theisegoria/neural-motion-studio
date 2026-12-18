@@ -24,6 +24,9 @@ fi
 xcodebuild "${common[@]}" -scheme "$scheme" -quiet build
 test -s "$app/Contents/Resources/default.metallib"
 test -s "$app/Contents/Resources/Assets.car"
+for file in mannequin.nbsbody mannequin.nbsshade; do
+    cmp "App/Mannequin/$file" "$app/Contents/Resources/$file"
+done
 codesign --verify --strict --deep "$app"
 "$app/Contents/MacOS/$cli" inspect "$sample" > "$work/embedded.json"
 cmp "$work/standalone.json" "$work/embedded.json"

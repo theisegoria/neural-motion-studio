@@ -33,6 +33,8 @@ fi
 stage_release_files "$work/checkout"
 mkdir "$work/checkout/script"
 cp "$root/script/release-files.txt" "$work/checkout/script/"
+mkdir -p "$work/checkout/App/Mannequin"
+cp "$root/App/Mannequin/"mannequin.{nbsbody,nbsshade} "$work/checkout/App/Mannequin/"
 root="$work/checkout"
 printf 'private\n' > "$root/Examples/local.jsonl"
 printf 'private\n' > "$root/docs/local.md"
@@ -47,6 +49,12 @@ for entry in "${release_files[@]}"; do
 done
 mkdir -p "$work/app/Contents/Resources"
 cp -R "$work/disk/Runtime" "$work/app/Contents/Resources/"
+cp "$root/App/Mannequin/mannequin.nbsbody" "$work/app/Contents/Resources/"
+if (verify_bundled_runtime "$work/app" "$work/disk") >/dev/null 2>&1; then fail "Accepted missing mannequin finishes."; fi
+cp "$root/App/Mannequin/mannequin.nbsshade" "$work/app/Contents/Resources/"
+printf 'truncated\n' > "$work/app/Contents/Resources/mannequin.nbsbody"
+if (verify_bundled_runtime "$work/app" "$work/disk") >/dev/null 2>&1; then fail "Accepted damaged mannequin geometry."; fi
+cp "$root/App/Mannequin/mannequin.nbsbody" "$work/app/Contents/Resources/"
 verify_bundled_runtime "$work/app" "$work/disk"
 printf 'different\n' > "$work/app/Contents/Resources/Runtime/other.h"
 if (verify_bundled_runtime "$work/app" "$work/disk") >/dev/null 2>&1; then fail "Accepted modified bundled Runtime."; fi

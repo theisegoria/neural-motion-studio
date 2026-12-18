@@ -8,6 +8,10 @@ Compare motion matching and a learned locomotion controller on the same trajecto
 
 ## Try the sample
 
+The viewport fits the articulated mannequin from Neural Biped Studio to compatible humanoid clips. Choose **Skeleton** to inspect the original joints or **Fit** (⌘0) to reset the camera. In **Match**, the two-person button overlays the matched database pose on the mannequin. Both comparison panes share one camera. **Review in Clips** returns to the source frame with the zoom reset.
+
+The 18 rigid links, contact shadows and surface finishes are for display only. The controller, contact bands and exports use the original rig. Unmapped or incomplete rigs fall back to the skeleton. See [asset credits](THIRD_PARTY_NOTICES.md).
+
 Open `NeuralMotionStudio.xcodeproj` with Xcode 27 and run the app, or use `./script/build_and_run.sh`. Open [Sample.nmotionproject](Examples/Sample.nmotionproject) from the File menu. The sample uses generated data and runs locally.
 
 Choose **Both** and adjust speed and turn. Scrub the clip while watching the foot contacts and target trajectory.

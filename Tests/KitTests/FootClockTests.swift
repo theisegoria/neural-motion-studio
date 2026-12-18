@@ -33,7 +33,7 @@ private func withClock(_ db: Database, model: MotionModel? = nil,
     let db = try Database(project:p)
     let rows = try #require(db.clip.sourceRows)
     #expect(db.clip.segments == [14,25,34,43])
-    let original = try db.pack(model:nil)
+    let original = db.pack(model:nil)
     let guide = try db.guideFile()
     let model = try MotionModel(db)
     let expected = db.footClock.feet
@@ -86,7 +86,7 @@ private func withClock(_ db: Database, model: MotionModel? = nil,
             }
         }
     }
-    #expect(try db.pack(model:nil) == original)
+    #expect(db.pack(model:nil) == original)
 }
 
 @Test func footClockFitsVisiblePhasesWithoutStretchingCutsOrReadingExcludedFrames() throws {

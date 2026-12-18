@@ -27,6 +27,8 @@ struct Editor: View {
     @State private var playing = false
     @State private var camera = Camera(yaw:-0.47,pitch:0.20)
     @State private var dragStart: Camera?
+    @State private var showMannequin = true
+    @State private var showMatchedPose = false
     @State private var importing = false
     @State private var replacing = false
     @State private var clipJob: Task<Void, Never>?
@@ -102,15 +104,21 @@ struct Editor: View {
         }
         .onChange(of:page) { _,_ in
             playing = false; mode = 0; status = nil; failure = nil; stick = nil
+            // This also covers Review in Clips from Export. Keep the viewing
+            // angle, but never carry a narrow comparison pane's zoom into Clips.
+            fitZoom()
         }
-        .onChange(of:document.project.inputName) { _,_ in run.cancel(); frame = nil; recoveryChoice = 0 }
+        .onChange(of:mode == 2) { fitZoom() }
+        .onChange(of:document.project.inputName) { _,_ in
+            run.cancel(); frame = nil; recoveryChoice = 0; fitZoom()
+        }
         .onChange(of:document.project.demoGetups) { _,enabled in recoveryChoice = enabled ? 1:0; time = 0 }
         .onChange(of:document.project.annotations) { _,_ in recoveryChoice = 0 }
         .onChange(of:document.project.matchTag) { _,_ in
             playing = false; recoveryChoice = 0
             if page == 2 { time = 0; frame = nil }
         }
-        .onChange(of:recoveryChoice) { _,_ in time = 0 }
+        .onChange(of:recoveryChoice) { _,_ in time = 0; fitZoom() }
         .onDisappear { run.cancel(); exportJob?.cancel(); stageJob?.cancel(); clipJob?.cancel() }
         .task(id:request) { await refresh(request) }
         .task(id:playing) { await playback() }
@@ -167,8 +175,9 @@ struct Editor: View {
     private func viewport(_ frame: StageFrame, index: Int) -> some View {
         ZStack {
             Theme.viewportBackground
-            Viewport(mesh:frame.panes[index],revision:revision,camera:camera) { rendererFailure = $0 }
-                .accessibilityLabel(Text(LocalizedStringKey(frame.titles[index])))
+            Viewport(mesh:frame.panes[index],revision:revision,camera:camera,
+                     showMannequin:showMannequin,showMatchedPose:showMatchedPose) { rendererFailure = $0 }
+                .accessibilityLabel(Text(LocalizedStringKey(paneTitle(frame,index))))
                 .accessibilityValue(accessibleDescription(frame,index))
                 .gesture(DragGesture().onChanged { value in
                     let start = dragStart ?? camera
@@ -230,15 +239,51 @@ struct Editor: View {
             }
             Spacer(minLength:2)
             if page != 3 && !exportingPage {
-                Button("Reset Camera",systemImage:"viewfinder") { resetCamera() }
-                    .labelStyle(.iconOnly).keyboardShortcut("0",modifiers:.command)
-                Slider(value:$camera.zoom,in:0.35...3) { Text("Zoom") }.frame(width:76)
+                if page == 2, recoveryChoice == 0, showMannequin,
+                   frame?.panes.contains(where: { $0.mannequin != nil }) == true {
+                    Toggle("Matched database frame",systemImage:"person.2",isOn:$showMatchedPose)
+                        .toggleStyle(.button).labelStyle(.iconOnly)
+                        .help("Overlay the matched pose on the mannequin.")
+                }
+                characterDisplay
+                Button("Fit",systemImage:"viewfinder") { resetCamera() }
+                    .fixedSize().keyboardShortcut("0",modifiers:.command)
+                    .accessibilityLabel("Fit character in view")
+                    .help("Reset the camera and fit the whole character in view.")
+                Slider(value:$camera.zoom,in:0.35...3) { Text("Zoom") }
+                    .labelsHidden().frame(minWidth:38,idealWidth:76,maxWidth:76)
                 Text(camera.zoom,format:.percent.precision(.fractionLength(0))).monospacedDigit().frame(width:40)
             }
         }.padding(.horizontal,12).frame(height:36).font(.caption).controlSize(.small)
     }
 
+    private var characterDisplay: some View {
+        // A clip with no usable body mapping shows its skeleton without
+        // overwriting this window's preference for the next clip.
+        let available = frame?.panes.contains { $0.mannequin != nil } == true
+        let selection = Binding(get:{ available && showMannequin },set:{ showMannequin = $0 })
+        let picker = Picker("Character display",selection:selection) {
+            Text("Mannequin").tag(true).disabled(!available)
+            Text("Skeleton").tag(false)
+        }.labelsHidden()
+        return ViewThatFits(in:.horizontal) {
+            picker.pickerStyle(.segmented).fixedSize()
+            picker.pickerStyle(.menu).fixedSize()
+            Menu("Character display",systemImage:"figure.stand") {
+                picker.pickerStyle(.inline)
+            }.labelStyle(.iconOnly).fixedSize()
+        }
+        .help(available ? LocalizedStringKey("Switch between the mannequin and the skeleton.") :
+                          LocalizedStringKey("This rig is available in skeleton view only."))
+    }
+
+    private func fitZoom() {
+        dragStart = nil
+        camera.zoom = 1
+    }
+
     private func resetCamera() {
+        dragStart = nil
         camera = Camera()
         if isMotion { camera.yaw = -0.47; camera.pitch = 0.20 }
     }
@@ -355,15 +400,20 @@ struct Editor: View {
         }
     }
 
+    private func paneTitle(_ frame: StageFrame,_ i: Int) -> String {
+        let title = frame.titles[i]
+        return title == "Skeleton" && showMannequin && frame.panes[i].mannequin != nil ? "Mannequin" : title
+    }
+
     private func accessibleDescription(_ frame: StageFrame,_ i: Int) -> String {
-        String(format:studioString("%@, matching %@ frame %lld, heading %lld degrees"),studioString(frame.titles[i]),frame.clip,frame.sourceFrame ?? frame.current,Int(document.project["turn"]))
+        String(format:studioString("%@, matching %@ frame %lld, heading %lld degrees"),studioString(paneTitle(frame,i)),frame.clip,frame.sourceFrame ?? frame.current,Int(document.project["turn"]))
     }
 
     @ViewBuilder private func panelOverlay(_ frame: StageFrame,_ i: Int) -> some View {
         VStack(alignment:.leading) {
             if showMetrics {
                 HStack(spacing:5) {
-                    StudioHUD(text:studioString(frame.titles[i]))
+                    StudioHUD(text:studioString(paneTitle(frame,i)))
                     if page == 2 && recoveryChoice != 0, let normal = frame.cuts.first {
                         StudioHUD(text:studioString(frame.current < normal ? "Getting up":"Normal control"))
                     } else if page == 2 && mode != 2 {
@@ -399,7 +449,9 @@ struct Editor: View {
                     if mode != 2 {
                         VStack(alignment:.leading,spacing:5) {
                             Label("Predicted trajectory",systemImage:"circle.fill").foregroundStyle(Theme.accent)
-                            Label("Matched database frame",systemImage:"figure.walk")
+                            if showMatchedPose || !showMannequin || frame.panes[i].mannequin == nil {
+                                Label("Matched database frame",systemImage:"figure.walk")
+                            }
                         }.font(.caption).padding(8).background(Theme.hudFill,in:RoundedRectangle(cornerRadius:7))
                     }
                 }

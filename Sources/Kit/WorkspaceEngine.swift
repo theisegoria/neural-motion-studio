@@ -75,7 +75,8 @@ extension Engine {
         let target = db.query(frame:f,project:p)
 
         func geometry(_ pose: Pose) -> Mesh {
-            let world = pose.world(source.parents).t
+            let articulated = pose.world(source.parents)
+            let world = articulated.t
             let bottom = world.map(\.y).min() ?? 0
             let height = max(0.12,(world.map(\.y).max() ?? 1)-bottom)
             let scale = 1.48/height
@@ -89,6 +90,7 @@ extension Engine {
                 mesh.line(V3(-3,floor,t),V3(3,floor,t),tint,width:0.006)
                 mesh.line(V3(t,floor,-3),V3(t,floor,3),tint,width:0.006)
             }
+            let gridEnd = mesh.vertices.count
             func bones(_ points: [V3], _ offset: V3, _ tint: V3, ghost: Bool) {
                 for i in points.indices {
                     let point = points[i]*scale+origin+offset
@@ -98,7 +100,7 @@ extension Engine {
                         mesh.line(points[parent]*scale+origin+offset,point,tint,width:ghost ? 0.021:0.065)
                     }
                     if points.count < 65 || head {
-                        mesh.sphere(point,radius:head ? 0.088 : (ghost ? 0.015:0.033),color:tint)
+                        mesh.sphere(point,radius:ghost ? (head ? 0.036:0.015) : (head ? 0.088:0.033),color:tint)
                     }
                 }
             }
@@ -106,7 +108,11 @@ extension Engine {
                 let reference = Pose.from(db.vector(id)).world(source.parents)
                 bones(reference.t,V3(0,0,-0.14),V3(0.38,0.21,0.075),ghost:true)
             }
+            let start = mesh.vertices.count
             bones(world,.zero,color,ghost:false)
+            mesh.mannequin = MannequinFrame(names: source.names, parents: source.parents,
+                pose: Pose(t: world.map { $0*scale+origin }, q: articulated.q),
+                gridEnd: gridEnd, skeleton: start..<mesh.vertices.count, floor: floor)
             let contactFrame = isMatch && (p.lockControllerFeet || p.guideStance) ? f : current
             for (j,foot) in source.feet.enumerated() where db.contacts[j][contactFrame] > 0 {
                 let q = world[foot]*scale+origin

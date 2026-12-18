@@ -2,3 +2,9 @@ Neural Motion Studio
 Copyright 2026 Benjamin Haire
 
 Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The articulated mannequin and its shading are adapted from Neural Biped Studio,
+Copyright 2026 Benjamin Haire, licensed under the Apache License, Version 2.0.
+The joint locations come from the realistic male rig in Human Base Meshes,
+Asset Bundle 1.4.1 by Blender Studio and the Blender community (blender.org),
+released into the public domain under CC0. See THIRD_PARTY_NOTICES.md.

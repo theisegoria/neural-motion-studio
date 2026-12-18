@@ -1,6 +1,14 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Overlay the matched pose on the mannequin.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Overlay the matched pose on the mannequin."}},"ja":{"stringUnit":{"state":"translated","value":"一致したポーズをマネキンに重ねて表示します。"}}}},
+    "Character display": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Character display"}},"ja":{"stringUnit":{"state":"translated","value":"キャラクターの表示"}}}},
+    "Mannequin": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Mannequin"}},"ja":{"stringUnit":{"state":"translated","value":"マネキン"}}}},
+    "Fit": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Fit"}},"ja":{"stringUnit":{"state":"translated","value":"全身表示"}}}},
+    "Fit character in view": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Fit character in view"}},"ja":{"stringUnit":{"state":"translated","value":"キャラクター全体を表示"}}}},
+    "Reset the camera and fit the whole character in view.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Reset the camera and fit the whole character in view."}},"ja":{"stringUnit":{"state":"translated","value":"カメラをリセットし、キャラクター全体を画面内に収めます。"}}}},
+    "Switch between the mannequin and the skeleton.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Switch between the mannequin and the skeleton."}},"ja":{"stringUnit":{"state":"translated","value":"マネキン表示と骨格表示を切り替えます。"}}}},
+    "This rig is available in skeleton view only.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"This rig is available in skeleton view only."}},"ja":{"stringUnit":{"state":"translated","value":"このリグは骨格表示にのみ対応しています。"}}}},
     "Review in Clips": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Review in Clips"}},"ja":{"stringUnit":{"state":"translated","value":"クリップで確認"}}}},
     "Stride available": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Stride available"}},"ja":{"stringUnit":{"state":"translated","value":"歩行周期を利用できます"}}}},
     "Replay only": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Replay only"}},"ja":{"stringUnit":{"state":"translated","value":"再生のみ"}}}},
@@ -3855,7 +3863,7 @@
         },
         "ja": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "骨格"
           }
         }

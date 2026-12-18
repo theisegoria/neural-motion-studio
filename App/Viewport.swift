@@ -12,6 +12,8 @@ struct Viewport: NSViewRepresentable {
     let mesh: Mesh
     let revision: Int
     let camera: Camera
+    var showMannequin = true
+    var showMatchedPose = false
     let onError: @MainActor (String) -> Void
 
     func makeCoordinator() -> Renderer { Renderer() }
@@ -37,15 +39,39 @@ struct Viewport: NSViewRepresentable {
             renderer.revision = revision
         }
         renderer.camera = camera
+        renderer.showMannequin = showMannequin
+        renderer.showMatchedPose = showMatchedPose
         view.needsDisplay = true
     }
 }
 
 @MainActor final class Renderer: NSObject, MTKViewDelegate {
     var camera = Camera()
+    var showMannequin = true
+    var showMatchedPose = false
     var revision = -1
     private var queue: MTLCommandQueue?
     private var pipeline: MTLRenderPipelineState?
+    private var bodyPipeline: MTLRenderPipelineState?
+    private var floorPipeline: MTLRenderPipelineState?
+    private var frame: MannequinFrame?
+    private struct BodyBuffers {
+        let vertices, links, indices: MTLBuffer
+        init?(device: MTLDevice, frame: MannequinFrame) {
+            func buffer<T>(_ items: [T]) -> MTLBuffer? {
+                items.withUnsafeBytes { bytes in
+                    guard let base = bytes.baseAddress, bytes.count > 0 else { return nil }
+                    return device.makeBuffer(bytes: base, length: bytes.count, options: .storageModeShared)
+                }
+            }
+            guard let v = buffer(frame.vertices), let l = buffer(frame.links),
+                  let i = buffer(frame.indices) else { return nil }
+            vertices = v
+            links = l
+            indices = i
+        }
+    }
+    private var body: BodyBuffers?
     private var vertices: MTLBuffer?
     private var depthState: MTLDepthStencilState?
     private var count = 0
@@ -63,6 +89,12 @@ struct Viewport: NSViewRepresentable {
         desc.depthAttachmentPixelFormat = view.depthStencilPixelFormat
         desc.rasterSampleCount = view.sampleCount
         pipeline = try gpu.makeRenderPipelineState(descriptor: desc)
+        desc.vertexFunction = library.makeFunction(name: "mannequinVertex")
+        desc.fragmentFunction = library.makeFunction(name: "mannequinFragment")
+        bodyPipeline = try gpu.makeRenderPipelineState(descriptor: desc)
+        desc.vertexFunction = library.makeFunction(name: "floorVertex")
+        desc.fragmentFunction = library.makeFunction(name: "floorFragment")
+        floorPipeline = try gpu.makeRenderPipelineState(descriptor: desc)
         let z = MTLDepthStencilDescriptor()
         z.depthCompareFunction = .less
         z.isDepthWriteEnabled = true
@@ -71,6 +103,10 @@ struct Viewport: NSViewRepresentable {
     }
 
     func upload(_ mesh: Mesh, to view: MTKView) {
+        frame = mesh.mannequin
+        if let frame, body == nil, let device = view.device {
+            body = BodyBuffers(device: device, frame: frame)
+        }
         count = mesh.vertices.count
         vertices = mesh.vertices.withUnsafeBytes { bytes in
             guard let base = bytes.baseAddress, bytes.count > 0 else { return nil }
@@ -95,7 +131,35 @@ struct Viewport: NSViewRepresentable {
             encoder.setDepthStencilState(depthState)
             encoder.setVertexBuffer(vertices, offset: 0, index: 0)
             encoder.setVertexBytes(&uniforms, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
-            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: count)
+            if showMannequin, let frame, let body, let bodyPipeline, let floorPipeline {
+                // Omit only the old grid and primary bones. Keep the measured contacts,
+                // matched reference, history and prediction in the same depth buffer.
+                if showMatchedPose, frame.skeleton.lowerBound > frame.gridEnd {
+                    encoder.drawPrimitives(type: .triangle, vertexStart: frame.gridEnd,
+                                           vertexCount: frame.skeleton.lowerBound - frame.gridEnd)
+                }
+                if count > frame.skeleton.upperBound {
+                    encoder.drawPrimitives(type: .triangle, vertexStart: frame.skeleton.upperBound,
+                                           vertexCount: count - frame.skeleton.upperBound)
+                }
+                encoder.setRenderPipelineState(floorPipeline)
+                var level = frame.floor
+                encoder.setVertexBytes(&level, length: MemoryLayout<Float>.stride, index: 2)
+                frame.shadowPoints.withUnsafeBytes { bytes in
+                    encoder.setFragmentBytes(bytes.baseAddress!, length: bytes.count, index: 0)
+                }
+                encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+                encoder.setRenderPipelineState(bodyPipeline)
+                encoder.setVertexBuffer(body.vertices, offset: 0, index: 0)
+                encoder.setVertexBuffer(body.links, offset: 0, index: 2)
+                frame.transforms.withUnsafeBytes { bytes in
+                    encoder.setVertexBytes(bytes.baseAddress!, length: bytes.count, index: 3)
+                }
+                encoder.drawIndexedPrimitives(type: .triangle, indexCount: frame.indices.count,
+                    indexType: .uint16, indexBuffer: body.indices, indexBufferOffset: 0)
+            } else {
+                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: count)
+            }
         }
         encoder.endEncoding()
     }
@@ -110,9 +174,13 @@ struct Viewport: NSViewRepresentable {
         do {
             let expected = try Project.read(Data(contentsOf: sample))
             guard expected == snapshot else { return }
-            let preview = try Engine.preview(snapshot, mode: 0, time: 0.25)
+            let preview = try Engine.stage(snapshot, page: 1, mode: 0, time: 0.25)
+            guard let mesh = preview.panes.first, mesh.mannequin != nil else {
+                throw StudioError("Sample mannequin could not be fitted.")
+            }
             let renderer = Renderer()
-            let triangles = try renderer.verify(preview.mesh)
+            let triangles = try renderer.verify(mesh)
+            guard renderer.body != nil else { throw StudioError("Missing mannequin vertex buffers.") }
             result = "Sample: Metal frame completed (\(triangles) triangles, offscreen pixel check)\n"
         } catch {
             result = "Sample failed: \(error.localizedDescription)\n"
@@ -164,6 +232,10 @@ struct Viewport: NSViewRepresentable {
         }
         guard pixels.filter({ $0 & 0xffffff != 0 }).count > 1000 else {
             throw StudioError("The scene did not cover enough pixels.")
+        }
+        if let frame, body != nil {
+            let omitted = showMatchedPose ? frame.gridEnd : frame.skeleton.lowerBound
+            return (count - frame.skeleton.count - omitted + frame.indices.count) / 3
         }
         return count / 3
     }

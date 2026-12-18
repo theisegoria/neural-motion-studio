@@ -47,6 +47,13 @@ verify_bundled_runtime() {
     [[ -d "$embedded" && ! -L "$embedded" && -d "$target/Runtime" ]] || fail "Missing bundled Runtime."
     [[ -z "$(find "$embedded" ! -type f ! -type d -print -quit)" ]] || fail "Unexpected link or special file in bundled Runtime."
     diff -qr "$target/Runtime" "$embedded" || fail "Bundled Runtime differs from published sources."
+    local file
+    for file in mannequin.nbsbody mannequin.nbsshade; do
+        [[ -f "$app_path/Contents/Resources/$file" && ! -L "$app_path/Contents/Resources/$file" ]] ||
+            fail "Missing bundled mannequin resource $file."
+        cmp -s "$root/App/Mannequin/$file" "$app_path/Contents/Resources/$file" ||
+            fail "Bundled mannequin differs from $file."
+    done
 }
 
 # git archive expands the second field. Never pick up a parent repository or
