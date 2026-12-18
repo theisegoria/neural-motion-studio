@@ -83,6 +83,7 @@ public enum Engine {
     holdout fit.nmotionproject test.nmotionproject [additional-test.nmotionproject ...] [--conditioned]
     networks project --out new-directory [--conditioned]
     cloth project --out new-directory
+    biped-check project|reference.nbref [--require-stride]
     biped project --out reference.nbref
     """
     static let cache = MotionCache()
@@ -135,6 +136,7 @@ public enum Engine {
         var arguments = args
         guard arguments.count >= 2 else { throw StudioError(help) }
         let source = URL(fileURLWithPath: arguments[1])
+        if arguments[0] == "biped-check" { return try BipedReadiness.command(arguments,source:source) }
         if arguments[0] == "clips" { return try editClips(arguments, source:source) }
         if arguments[0] == "contacts" { return try FootDetection.command(arguments,source:source) }
         if arguments[0] == "tags" { return try tagCommand(arguments, source:source) }
@@ -300,8 +302,8 @@ public enum Engine {
             guard source.standardizedFileURL.resolvingSymlinksInPath() != destination.standardizedFileURL.resolvingSymlinksInPath() else {
                 throw StudioError("Choose a reference file separate from the project.")
             }
-            try db.biped(p,to:destination)
-            return "Exported a 60 Hz Biped motion reference."
+            let report = try db.biped(p,to:destination)
+            return "Exported a 60 Hz Biped motion reference. " + report.summary
         case "cloth":
             try db.cloth(out())
             return "Exported local rotations, local translations and root track."

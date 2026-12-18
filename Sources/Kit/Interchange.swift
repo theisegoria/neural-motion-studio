@@ -126,7 +126,8 @@ struct BipedReference: Codable {
 }
 
 extension Database {
-    func biped(_ project: Project, to url: URL) throws {
+    /// The exporter and its preflight use exactly the same prepared, filtered take.
+    func bipedReference(_ project: Project) throws -> BipedReference {
         var rig = try project.retarget?.decode() ?? RetargetRig(clip)
         if project.retarget == nil {
             _ = try Clip.restRotations(project)
@@ -160,12 +161,20 @@ extension Database {
             poses.append(clip.poses[i].vector)
             flags.append((contacts[0][i] > 0.5 ? 1 : 0) | (contacts[1][i] > 0.5 ? 2 : 0))
         }
-        let take = BipedReference(names:clip.names,parents:clip.parents,chains:chains,rest:rest.vector,
-                                   clipEndExclusive:clip.segments,poses:poses,contacts:flags)
+        return BipedReference(names:clip.names,parents:clip.parents,chains:chains,rest:rest.vector,
+                              clipEndExclusive:clip.segments,poses:poses,contacts:flags)
+    }
+
+    @discardableResult
+    func biped(_ project: Project, to url: URL) throws -> BipedReadiness {
+        let take = try bipedReference(project)
+        let report = try take.readiness(sourceRows:clip.sourceRows)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let bytes = try encoder.encode(take)
+        try BipedReference.checkSize(bytes.count)
         try Task.checkCancellation()
         try bytes.write(to:url,options:.atomic)
+        return report
     }
 }

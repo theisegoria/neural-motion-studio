@@ -65,8 +65,50 @@ Both directory exports require a fresh destination. **networks** exports the thr
 
 ### Biped reference motion
 
-Choose **Export → Biped reference motion** or use the `biped` command. In Neural Biped Studio,
-run `neural-biped reference walk.nbref --out Library/Walk` to convert it into a replay.
+Choose **Export → Biped reference motion**. The inspector checks the exact motion selection, including
+tag cuts, manual contacts, cleanup and retargeting. **Stride available** means Neural Biped Studio can
+use a cycle to score hip and knee motion during training. **Replay only** means the reference still
+carries motion for playback. Neither result evaluates a trained policy. **Review in Clips** jumps
+to the first left landing of the candidate on the original timeline. When there is no candidate,
+it opens the first frame of the selection.
+
+The read-only command reports the same check as JSON for a project or an exported reference.
+Use `--require-stride` to stop a batch when a stride is unavailable. An invalid reference fails in both modes.
+
+```sh
+out="$(mktemp -d)"
+neural-motion biped-check Examples/Sample.nmotionproject
+neural-motion biped Examples/Sample.nmotionproject --out "$out/Walk.nbref"
+neural-motion biped-check "$out/Walk.nbref" --require-stride
+neural-motion contacts Examples/Sample.nmotionproject --mode steady --out "$out/Steady.nmotionproject"
+neural-motion biped-check "$out/Steady.nmotionproject"
+```
+
+Switchback has 79 left and 74 right contact frames under the original height detector. Its first
+usable cycle starts at frame 24. The next left landing is at 78. **Prefer steady feet** finds no
+stationary support in this generated take. Compare with it off. To correct an actual step, go to
+**Clips**, select **Set start** at touchdown, scrub to the final supported frame, select **Plant**
+on that foot and choose **Add range**. Leave the other side on **Auto**. Verify each mark on the
+timeline. Switch back to **Export** to check the result.
+
+Frames start at zero and clips at one. In the JSON, `cycle.first` and `cycle.next` are consecutive
+left landings on the export timeline. For filtered projects, `sourceFirst` and `sourceNext` point back
+to **Clips**. Each take starts a new search. Support already underway at a cut cannot start a
+cycle. The first pair 18 to 150 frames apart with right support from the first landing up to but
+excluding the next landing fixes the candidate. Shared support counts. Biped samples 16 poses in
+that cycle. The hips must differ by more than 0.1 radians in at least one sample and the sampled
+hip and knee rates must stay at or below 60 radians per second. If this first candidate fails,
+check leg mapping and abrupt rotations or use a tag to select a different take.
+
+In the [28 recorded walking and running takes](#recorded-walking-and-running), the height detector
+yielded a qualifying cycle on 10 takes. The steady detector yielded one on those same 10 and 11
+others. Seven takes had no qualifying cycle with either method. We checked each take separately
+before cleanup and compared all 56 exported files with Biped’s stride reader. Both tools agreed
+on eligibility. Inspect contact timing by eye even when a cycle qualifies. These counts measure
+whether the training objective can read a cycle. They do not measure foot placement accuracy
+or how well a trained character walks.
+
+Run `neural-biped reference walk.nbref --out Library/Walk` to convert the exported motion into a replay.
 Use a fresh destination under your selected library. The reference carries the original root path,
 including yaw and horizontal travel, so a host can replay the take before training.
 

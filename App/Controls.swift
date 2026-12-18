@@ -15,6 +15,7 @@ struct Controls: View {
     let choice: String
     @Binding var recoveryChoice: Int
     let editClips: (ClipEdit) -> Void
+    let reviewInClips: (Double) -> Void
     @Environment(\.undoManager) private var undo
     @Environment(\.colorScheme) private var appearance
     @State private var showingStanceStudy = false
@@ -177,7 +178,11 @@ struct Controls: View {
         }
         if choice == "Model" || choice == "Database" { recoverySettings }
         InspectorHeader("Interchange")
-        if choice == "FootClock" {
+        if choice == "Biped" {
+            BipedPreview(project:document.project.withoutHistory,review:reviewInClips)
+            Divider()
+            contactDetection.disabled(run.running)
+        } else if choice == "FootClock" {
             Text("Use the same motion selection for the controller, guide and clock. Tagged clips retain the original step timing at each cut.")
                 .font(.caption).foregroundStyle(.secondary)
         } else if choice == "StanceGuide" {
@@ -335,6 +340,75 @@ struct Controls: View {
         }
     }
 }
+
+/// The Export page has no stage refresh. Only changes to the selected motion
+/// should prepare a new preview, and stale results must never label another take.
+private struct BipedPreview: View {
+    let project: Project
+    let review: (Double) -> Void
+    @State private var checked: Project?
+    @State private var preview: (report: BipedReadiness, time: Double)?
+    @State private var issue: String?
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:7) {
+            if checked == project, let preview {
+                let report = preview.report
+                if report.status == .ready {
+                    Label("Stride available",systemImage:"figure.walk.motion")
+                        .font(.headline)
+                } else {
+                    Label("Replay only",systemImage:"play.rectangle").font(.headline)
+                }
+                Text(verbatim:studioString(report.detail))
+                    .font(.callout).fixedSize(horizontal:false,vertical:true)
+                Group {
+                    LabeledContent("Frames",value:report.frames.formatted())
+                    LabeledContent("Left contact frames",value:report.leftContactFrames.formatted())
+                    LabeledContent("Right contact frames",value:report.rightContactFrames.formatted())
+                    if let cycle = report.cycle {
+                        LabeledContent("Clip",value:cycle.clip.formatted())
+                        LabeledContent("Left landings",value:"\(cycle.first) → \(cycle.next)")
+                        if let first = cycle.sourceFirst, let next = cycle.sourceNext {
+                            LabeledContent("Source frames",value:"\(first) → \(next)")
+                        }
+                    }
+                }.monospacedDigit().font(.callout)
+                if let guidance = report.guidance {
+                    Text(verbatim:studioString(guidance))
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                }
+                Button("Review in Clips",systemImage:"timeline.selection") {
+                    review(preview.time)
+                }
+            } else if checked == project, let issue {
+                Label("Reference unavailable",systemImage:"exclamationmark.triangle").font(.headline)
+                Text(verbatim:studioString(issue)).font(.callout).fixedSize(horizontal:false,vertical:true)
+            } else {
+                ProgressView("Checking stride…").controlSize(.small)
+            }
+        }.task(id:project) {
+            do {
+                try await Task.sleep(for:.milliseconds(120))
+                let result = try await Self.check(project)
+                try Task.checkCancellation()
+                preview = result
+                issue = nil
+            } catch {
+                guard !Task.isCancelled else { return }
+                preview = nil
+                issue = error.localizedDescription
+            }
+            checked = project
+        }
+    }
+
+    @concurrent private static func check(_ project: Project) async throws -> (report: BipedReadiness, time: Double) {
+        try Task.checkCancellation()
+        return try Engine.bipedPreview(project)
+    }
+}
+
 private struct ContactEditor: View {
     let document: StudioDocument
     @Binding var time: Double

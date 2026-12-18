@@ -12,6 +12,8 @@ Open `NeuralMotionStudio.xcodeproj` with Xcode 27 and run the app, or use `./scr
 
 Choose **Both** and adjust speed and turn. Scrub the clip while watching the foot contacts and target trajectory.
 
+Choose [**Export → Biped reference motion**](docs/Engine.md#biped-reference-motion) to check whether the selected take can guide stride matching in Neural Biped Studio. The sample’s first usable cycle starts at frame 24 and ends at the next left landing at frame 78. You can export a replay even when no stride qualifies.
+
 On slopes or steps, try [**Clips → Prefer steady feet**](docs/Engine.md#detecting-contact-on-uneven-ground). Review each foot on the timeline before applying cleanup. The detector examines local height and motion independently for each foot. Manual marks take priority.
 
 Use [the clip editor](docs/Engine.md#editing-a-collection-of-takes) to add, move, trim and remove takes without reimporting a whole collection. Foot contacts and tags move with their source frames. Original files stay on disk. The same operations are available through `neural-motion clips`.

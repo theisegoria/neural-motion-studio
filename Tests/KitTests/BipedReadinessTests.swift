@@ -1,0 +1,157 @@
+import Foundation
+import Testing
+import simd
+@testable import StudioKit
+
+@Suite struct BipedReadinessTests {
+    @Test func switchbackAndManualContacts() throws {
+        var project = Project()
+        let original = try Engine.bipedReadiness(project)
+        #expect(original.status == .ready)
+        #expect(original.frames == 360 && original.clips == 1)
+        #expect(original.leftContactFrames == 79 && original.rightContactFrames == 74)
+        #expect(original.leftLandings == 6)
+        let cycle = try #require(original.cycle)
+        #expect(cycle.clip == 1 && cycle.first == 24 && cycle.next == 78)
+        project.steadyFeet = true
+        let steady = try Engine.bipedReadiness(project)
+        #expect(steady.status == .noContacts && steady.cycle == nil)
+        #expect(steady.leftContactFrames == 0 && steady.rightContactFrames == 0)
+        #expect(steady.guidance?.contains("Prefer steady feet") == true)
+        project.marks = [
+            Annotation(first:24,last:28,tag:"",left:true,right:nil),
+            Annotation(first:52,last:56,tag:"",left:nil,right:true),
+            Annotation(first:78,last:82,tag:"",left:true,right:nil)
+        ]
+        let marked = try Engine.bipedReadiness(project)
+        #expect(marked.status == .ready)
+        #expect(marked.cycle == cycle)
+        #expect(marked.leftContactFrames == 10 && marked.rightContactFrames == 5)
+        #expect(project.steadyFeet)
+    }
+
+    @Test func taggedIntervalsDoNotInventLandingsAtCuts() throws {
+        var project = Project()
+        project.matchTag = "walk"
+        project.marks = [Annotation(first:20,last:100,tag:"walk",left:nil,right:nil)]
+        let filtered = try Engine.bipedReadiness(project)
+        let cycle = try #require(filtered.cycle)
+        #expect(cycle.first == 4 && cycle.next == 58)
+        #expect(cycle.sourceFirst == 24 && cycle.sourceNext == 78)
+        let readyPreview = try Engine.bipedPreview(project)
+        #expect(Int(readyPreview.time * 360) == 24)
+        project.marks = [
+            Annotation(first:20,last:60,tag:"walk",left:nil,right:nil),
+            Annotation(first:70,last:100,tag:"walk",left:nil,right:nil)
+        ]
+        let split = try Engine.bipedReadiness(project)
+        #expect(split.leftLandings == 2 && split.clips == 2)
+        #expect(split.status == .missingLeftPair)
+        let splitPreview = try Engine.bipedPreview(project)
+        #expect(Int(splitPreview.time * 360) == 20)
+        project.marks = [Annotation(first:24,last:100,tag:"walk",left:nil,right:nil)]
+        let partial = try Engine.bipedReadiness(project)
+        #expect(partial.leftLandings == 1 && partial.cycle == nil)
+    }
+
+    private func take() throws -> BipedReference {
+        try Database(project:Project()).bipedReference(Project())
+    }
+
+    @Test func sameLandingRulesAsBiped() throws {
+        var ref = try take()
+        for n in [17,18,150,151] {
+            ref.contacts = Array(repeating:0,count:360)
+            ref.contacts[24] = 1
+            ref.contacts[24+n] = 3 // Right support here is already outside the cycle.
+            let expected: BipedReadiness.Status = (18...150).contains(n) ? .missingRightSupport : .outsideDuration
+            #expect(try ref.readiness().status == expected)
+            ref.contacts[24] = 3 // Double support at the start belongs to the cycle.
+            let result = try ref.readiness()
+            #expect(result.status == ((18...150).contains(n) ? .ready : .outsideDuration))
+        }
+        ref.contacts = Array(repeating:0,count:360)
+        ref.contacts[4] = 1
+        ref.contacts[18] = 1
+        ref.contacts[25] = 2
+        ref.contacts[44] = 1
+        #expect(try ref.readiness().cycle?.first == 18)
+    }
+
+    @Test func firstCandidateMotionAndMappedRestAxes() throws {
+        var ref = try take()
+        for i in 24...78 { ref.poses[i] = ref.rest }
+        let still = try ref.readiness()
+        #expect(still.status == .limitedMotion)
+        #expect(still.cycle?.first == 24)
+        #expect(still.cycle?.peakHipDifferenceRadians == 0)
+        // Start with a constant parent rotation about Z. The child delta is
+        // locally about -Y, which maps to X in the rest frame.
+        func set(_ row: inout [Float], _ joint: Int, _ q: simd_quatf) {
+            for k in 0..<4 { row[7 * joint + 3 + k] = q.vector[k] }
+        }
+        set(&ref.rest,0,simd_quatf(angle:.pi/2,axis:[0,0,1]))
+        for i in 24...78 {
+            set(&ref.poses[i],5,simd_quatf(angle:0.4,axis:[0,-1,0]))
+        }
+        let turned = try ref.readiness()
+        #expect(turned.status == .ready)
+        let chosen = try #require(turned.cycle)
+        #expect(abs(chosen.peakHipDifferenceRadians - 0.4) < 1e-6)
+        set(&ref.poses[25],6,simd_quatf(angle:1.3,axis:[0,-1,0]))
+        let jump = try ref.readiness()
+        #expect(jump.status == .rapidMotion)
+        #expect((jump.cycle?.peakJointRadiansPerSecond ?? 0) > 60)
+    }
+
+    @Test func malformedDataNeverClaimsReplay() throws {
+        let ref = try take()
+        var invalid = ref
+        invalid.clipEndExclusive = [80,79,360]
+        #expect(throws:StudioError.self) { try invalid.readiness() }
+        invalid = ref
+        invalid.chains["rightLeg"] = ref.chains["leftLeg"]
+        #expect(throws:StudioError.self) { try invalid.readiness() }
+        invalid = ref
+        invalid.parents[6] = 6
+        #expect(throws:StudioError.self) { try invalid.readiness() }
+        invalid = ref
+        invalid.poses[359][3] = .nan
+        #expect(throws:StudioError.self) { try invalid.readiness() }
+        invalid = ref
+        invalid.contacts[359] = 4
+        #expect(throws:StudioError.self) { try invalid.readiness() }
+        #expect(throws:StudioError.self) { try BipedReference.checkSize(256 * 1024 * 1024 + 1) }
+    }
+
+    @Test func cliChecksProjectAndExportAndStrictModePreservesInputs() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:false)
+        defer { try? FileManager.default.removeItem(at:dir) }
+        let input = dir.appendingPathComponent("take.nmotionproject")
+        let output = dir.appendingPathComponent("take.nbref")
+        var project = Project()
+        for steady in [false,true] {
+            project.steadyFeet = steady
+            let bytes = try project.encoded()
+            try bytes.write(to:input)
+            let message = try Engine.run(["biped",input.path,"--out",output.path])
+            #expect(message.contains(steady ? "Replay only" : "Stride available"))
+            let saved = try Data(contentsOf:output)
+            let expected = try Engine.bipedReadiness(project)
+            for url in [input,output] {
+                let args = ["biped-check",url.path]
+                let info = try Engine.run(args)
+                #expect(try JSONDecoder().decode(BipedReadiness.self,from:Data(info.utf8)) == expected)
+                if steady {
+                    #expect(throws:StudioError.self) { try Engine.run(args+["--require-stride"]) }
+                } else {
+                    #expect(try Engine.run(args+["--require-stride"]) == info)
+                }
+                #expect(throws:StudioError.self) { try Engine.run(args+["--out",url.path]) }
+            }
+            #expect(try Data(contentsOf:input) == bytes)
+            #expect(try Data(contentsOf:output) == saved)
+        }
+    }
+}

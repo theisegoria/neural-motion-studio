@@ -68,7 +68,12 @@ struct Editor: View {
                 .navigationSubtitle(document.project.name + "." + Studio.projectExtension)
                 .inspector(isPresented:$inspector) {
                     Controls(document:document,page:page,frame:frame,mode:$mode,time:$time,run:run,
-                             controller:$controller,connected:$connected,choice:exportChoice,recoveryChoice:$recoveryChoice,editClips:editClips)
+                             controller:$controller,connected:$connected,choice:exportChoice,recoveryChoice:$recoveryChoice,
+                             editClips:editClips,reviewInClips:{ position in
+                                 frame = nil
+                                 time = position
+                                 page = 1
+                             })
                         .disabled(clipJob != nil)
                         .inspectorColumnWidth(min:207,ideal:Theme.Size.inspector,max:350)
                 }
