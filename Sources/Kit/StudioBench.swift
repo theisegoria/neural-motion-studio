@@ -489,7 +489,7 @@ public enum StudioBench {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys,.withoutEscapingSlashes]
         for metric in measurements {
-            let record = Record(runID:runID,format:"studio.bench",schemaVersion:1,tool:Studio.cli,toolVersion:"0.1.0",
+            let record = Record(runID:runID,format:"studio.bench",schemaVersion:1,tool:Studio.cli,toolVersion:Studio.version,
                 gitCommit:revision,dirty:dirty,date:date,machine:machine,gate:gate,metric:metric.name,value:metric.value,
                 unit:metric.unit,better:metric.better,item:item,threshold:metric.threshold,seed:seed,hash:metric.hash)
             try record.validate()
