@@ -90,7 +90,7 @@ public enum StudioBench {
     }
 
     public static let usage = """
-    bench [--gate cpu|gpu] [--out history.jsonl]
+    bench [--gate cpu|long] [--out history.jsonl]
     bench report <history.jsonl or project directory>... --out <new folder> [--aliases <map.json>] [--confirm-with <repeats.jsonl>] [--fail-on-regression | --fail-on-confirmed]
     """
 
@@ -468,7 +468,7 @@ public enum StudioBench {
             }
             args.removeFirst()
             if a == "--out" { output = URL(fileURLWithPath:value) }
-            else if a == "--gate", ["cpu","gpu","long"].contains(value) { gate = value }
+            else if a == "--gate", ["cpu","long"].contains(value) { gate = value }
             else { throw StudioError(verbatim:usage) }
         }
         let destination = output ?? URL(fileURLWithPath:".bench/history.jsonl")
