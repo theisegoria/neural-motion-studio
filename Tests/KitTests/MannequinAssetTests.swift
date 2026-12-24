@@ -5,6 +5,28 @@ import simd
 @testable import StudioKit
 
 @Suite struct MannequinAssetTests {
+    @Test func sampleReadbackRequiresVisibleShellWithClearMargins() throws {
+        let side = 100
+        let background = [UInt32](repeating: 0xFF355373, count: side * side)
+        var pixels = background
+        for y in 25..<75 {
+            for x in 44..<56 { pixels[y * side + x] = 0xFFE3E6EA }
+        }
+        pixels[0] = 0xFFFFB326 // Orange diagnostics do not count as shell.
+        try MannequinFrame.validateSamplePixels(pixels, side: side)
+        for (x, y) in [(50, 0), (50, 99), (1, 50), (98, 50)] {
+            var cropped = pixels
+            cropped[y * side + x] = 0xFFFFFFFF
+            #expect(throws: StudioError.self) { try MannequinFrame.validateSamplePixels(cropped, side: side) }
+        }
+        var fragment = background
+        for x in 30..<70 { fragment[50 * side + x] = 0xFFFFFFFF }
+        for invalid in [background, fragment, Array(pixels.dropLast())] {
+            #expect(throws: StudioError.self) { try MannequinFrame.validateSamplePixels(invalid, side: side) }
+        }
+        #expect(throws: StudioError.self) { try MannequinFrame.validateSamplePixels([], side: 0) }
+    }
+
     private func files() throws -> (body: Data, coatings: Data) {
         let folder = URL(fileURLWithPath:#filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("App/Mannequin")

@@ -8,6 +8,7 @@ public enum Studio {
     public static let sample = "Switchback"
     public static let accent: UInt32 = 0xF59E0B
     public static let symbol = "figure.run"
-    public static let yaw = 0.0
-    public static let pitch = 0.04
+    /// Shared by the initial view, Fit and the offscreen sample.
+    public static let yaw = -0.47
+    public static let pitch = 0.20
 }

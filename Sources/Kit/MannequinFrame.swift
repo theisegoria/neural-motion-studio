@@ -18,6 +18,30 @@ public struct MannequinFrame: Sendable {
     public var links: [UInt8] { asset.links }
     public var bindings: [SIMD2<UInt8>] { asset.bindings }
 
+    /// Check the fixed Switchback sample in a square BGRA8 sRGB readback.
+    /// Interactive close-ups are intentionally unrestricted.
+    public static func validateSamplePixels(_ pixels: [UInt32], side: Int) throws {
+        guard side > 0, pixels.count / side == side, pixels.count % side == 0 else {
+            throw StudioError("Invalid Metal sample dimensions.")
+        }
+        let inset = max(1, side / 40)
+        var shell = 0, top = side, bottom = -1
+        for (index, pixel) in pixels.enumerated() {
+            // Ignore the blue floor, dark surround and orange diagnostics.
+            guard pixel & 255 > 140, (pixel >> 8) & 255 > 140, (pixel >> 16) & 255 > 140 else { continue }
+            let x = index % side, y = index / side
+            guard x >= inset, x < side - inset, y >= inset, y < side - inset else {
+                throw StudioError("The sample mannequin reaches the edge of the Metal preview.")
+            }
+            shell += 1
+            top = min(top, y)
+            bottom = max(bottom, y)
+        }
+        guard shell > pixels.count / 500, bottom - top + 1 >= side / 3 else {
+            throw StudioError("Missing or incomplete visible shell in the Metal preview.")
+        }
+    }
+
     init?(names: [String], parents: [Int], pose: Pose, gridEnd: Int, skeleton: Range<Int>,
           floor: Float, groundTransform: SIMD4<Float> = [0, 0, 0, 1], metresPerUnit: Float = 1,
           asset: MannequinAsset? = .bundled) {

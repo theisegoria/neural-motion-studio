@@ -189,14 +189,19 @@ struct Viewport: NSViewRepresentable {
                 throw StudioError("Sample mannequin could not be fitted.")
             }
             let renderer = Renderer()
+            let view = MTKView()
+            view.colorPixelFormat = .bgra8Unorm_srgb
+            view.depthStencilPixelFormat = .depth32Float
+            try renderer.prepare(view, multisample: false)
+            renderer.upload(mesh, to: view)
+            guard renderer.body != nil else { throw StudioError("Missing mannequin vertex buffers.") }
             let folder = URL(fileURLWithPath: receipt).deletingLastPathComponent()
             let capture = ProcessInfo.processInfo.environment["STUDIO_SMOKE_STILLS"] == "1"
-            let triangles = try renderer.verify(mesh, output: capture ? folder.appendingPathComponent("stage.png") : nil)
+            let triangles = try renderer.verify(view, output: capture ? folder.appendingPathComponent("stage.png") : nil)
             if capture {
-                renderer.camera.yaw += 1.1
-                _ = try renderer.verify(mesh, output: folder.appendingPathComponent("side.png"))
+                renderer.camera.yaw = .pi / 2
+                _ = try renderer.verify(view, output: folder.appendingPathComponent("side.png"))
             }
-            guard renderer.body != nil else { throw StudioError("Missing mannequin vertex buffers.") }
             result = "Sample: Metal frame completed (\(triangles) triangles, offscreen pixel check)\n"
         } catch {
             result = "Sample failed: \(error.localizedDescription)\n"
@@ -208,12 +213,7 @@ struct Viewport: NSViewRepresentable {
         exit(result.hasPrefix("Sample: Metal frame completed") ? EXIT_SUCCESS : EXIT_FAILURE)
     }
 
-    private func verify(_ mesh: Mesh, output: URL?) throws -> Int {
-        let view = MTKView()
-        view.colorPixelFormat = .bgra8Unorm_srgb
-        view.depthStencilPixelFormat = .depth32Float
-        try prepare(view, multisample: false)
-        upload(mesh, to: view)
+    private func verify(_ view: MTKView, output: URL?) throws -> Int {
         let size = output == nil ? 512 : 1024
         func target(_ format: MTLPixelFormat, _ storage: MTLStorageMode) throws -> MTLTexture {
             let spec = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: size, height: size, mipmapped: false)
@@ -246,12 +246,7 @@ struct Viewport: NSViewRepresentable {
         pixels.withUnsafeMutableBytes { dst in
             color.getBytes(dst.baseAddress!, bytesPerRow: 4*size, from: MTLRegionMake2D(0, 0, size, size), mipmapLevel: 0)
         }
-        // The surround and grid cover the target. Count bright neutral shell
-        // pixels independently of the blue floor and orange diagnostic lines.
-        let shell = pixels.lazy.filter { pixel in
-            (pixel & 255) > 140 && ((pixel >> 8) & 255) > 140 && ((pixel >> 16) & 255) > 140
-        }.count
-        guard shell > size * size / 500 else { throw StudioError("Missing visible shell in the Metal preview.") }
+        try MannequinFrame.validateSamplePixels(pixels, side: size)
         if let output {
             let bytes = pixels.withUnsafeBytes { Data($0) }
             let format = CGBitmapInfo.byteOrder32Little.union(CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue))

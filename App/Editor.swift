@@ -4,6 +4,11 @@ import UniformTypeIdentifiers
 import Charts
 import GameController
 
+// Keep the shared document implementation identical across the studio apps.
+@MainActor extension StudioDocument {
+    var motionCache: MotionCache { MotionCache.forDocument(self) }
+}
+
 private struct Request: Equatable, Sendable {
     var project: Project
     var page,mode,revision: Int
@@ -26,7 +31,7 @@ struct Editor: View {
     @State private var revision = 0
     @State private var time = 0.25
     @State private var playing = false
-    @State private var camera = Camera(yaw:-0.47,pitch:0.20)
+    @State private var camera = Camera()
     @State private var dragStart: Camera?
     @State private var showMannequin = true
     @State private var showMatchedPose = false
@@ -286,7 +291,6 @@ struct Editor: View {
     private func resetCamera() {
         dragStart = nil
         camera = Camera()
-        if isMotion { camera.yaw = -0.47; camera.pitch = 0.20 }
     }
     private func cancel() {
         clipJob?.cancel(); run.cancel(); previews.cancel(); exportJob?.cancel(); busy = false; playing = false

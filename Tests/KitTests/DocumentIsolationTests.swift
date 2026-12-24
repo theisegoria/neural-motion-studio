@@ -112,6 +112,19 @@ import Testing
 #if os(macOS)
 import Darwin
 
+@Test @MainActor func motionCacheFollowsDocumentIdentityAndLifetime() {
+    final class Owner {}
+    weak var released: MotionCache?
+    autoreleasepool {
+        let document = Owner(), copy = Owner()
+        let cache = MotionCache.forDocument(document)
+        released = cache
+        #expect(cache === MotionCache.forDocument(document))
+        #expect(cache !== MotionCache.forDocument(copy))
+    }
+    #expect(released == nil)
+}
+
 /// Opt-in CPU path from the main actor through the window's preview queue and
 /// back. Renderer submission and display timing have separate measurements.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["MOTION_INTERACTION_PATH"] != nil))

@@ -1,5 +1,8 @@
 import Foundation
 import simd
+#if os(macOS)
+import ObjectiveC
+#endif
 
 /// One document's most recently prepared motion. A fit borrows an immutable
 /// database and can pause indefinitely without holding the document lock.
@@ -22,6 +25,19 @@ public final class MotionCache: @unchecked Sendable {
     private var saved: Entry?
 
     public init() {}
+
+#if os(macOS)
+    // The owner is the open document, not a path, project UUID or editor window.
+    // Keep one sidecar writer per document and release it on close. Creation is
+    // main-actor only. Workers use the returned cache under its existing lock.
+    @MainActor private static var documentKey: UInt8 = 0
+    @MainActor public static func forDocument(_ owner: AnyObject) -> MotionCache {
+        if let cache = objc_getAssociatedObject(owner, &documentKey) as? MotionCache { return cache }
+        let cache = MotionCache()
+        objc_setAssociatedObject(owner, &documentKey, cache, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        return cache
+    }
+#endif
 
     /// Only a completed, current fit is eligible for reuse.
     var hasCurrentFit: Bool { lock.withLock { saved?.model != nil } }
