@@ -90,6 +90,14 @@ public struct TakeStore: Sendable {
                           existing.manifest.studio.part == partOptions.part else {
                         throw CaptureError("Another take occupies the recovery destination. It was left in place.")
                     }
+                    // A successful retry clears the recovery copy, including
+                    // its movie. Never treat a motion-only save as a video save.
+                    if written.isEmpty, let video {
+                        guard let published = existing.manifest.file(role: "video"),
+                              try CaptureRecovery.movieHash(video) == published.sha256 else {
+                            throw CaptureError("The saved take has a different or missing movie. Move it out of the library in Files and retry to keep both copies.")
+                        }
+                    }
                     written.append(Entry(url: url, manifest: existing.manifest, bytes: existing.totalBytes))
                     continue
                 }

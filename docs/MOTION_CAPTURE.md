@@ -18,13 +18,13 @@ When a library write fails, return to **Capture**. Identify the pending take by 
 - **This take is only in memory.** The recovery write also failed. Keep the app open, free some space or unlock the phone and choose **Retry Save**.
 - **Retry Recovery** appears if the private copy cannot be read. A new capture cannot overwrite the pending one. Unlock the phone and try again. **Discard… → Discard Take** deletes the private copy and abandons the unsaved take.
 
-The extra copy is attempted only after a completed recording fails to save. An interruption during recording, finishing a movie or writing the recovery files can still lose data. The simulator exercises process termination after a successful recovery write. Locking during capture and running out of physical storage need device tests.
+The extra copy is attempted only after a completed recording fails to save. The phone saves the recovery motion before copying a reference movie. If the app closes during the movie copy, reopen Capture to recover the motion. An interruption during recording, finishing a movie or writing the initial motion and its metadata can still lose data. The simulator exercises process termination after a successful recovery write. Locking during capture and running out of physical storage need device tests.
 
 ### How recovery works
 
 A recovery directory in the app’s private Application Support area holds the raw frames, filter settings, performer label, original timestamp, skeleton and an optional finished movie. It is excluded from backups and uses complete file protection on iOS. The app stages the directory before publishing it. It checks the motion and movie with SHA-256 when reopening. A missing or changed movie requires explicit permission to save motion alone. A corrupt motion file blocks recording until the copy can be read or is discarded.
 
-The recovery reader only opens fixed filenames inside that directory. Recovery files never appear as takes in Files or in transfer lists. The saved library format stays at version 1. A repeated save reuses a matching part only after checking its bundle, capture ID and raw-frame digest. This also handles quitting between writing a library entry and clearing the recovery copy. **Delete all takes** in Settings clears saved library entries. Discard a pending recording separately in Capture.
+The recovery reader only opens fixed filenames inside that directory. Recovery files never appear as takes in Files or in transfer lists. The saved library format stays at version 1. A repeated save checks each existing part's bundle, capture ID and raw-frame digest. If the retry includes video, the first saved part must also contain the same movie. If the movies differ or the library copy lacks the movie, move the saved take out of the capture folder in Files and retry to keep both copies. **Delete all takes** in Settings clears saved library entries. Discard a pending recording separately in Capture.
 
 For long sessions, leave **Settings → Capture → Reference video** off unless you need the movie.
 The recorder splits long motion into parts but keeps the whole reference movie in the first bundle.

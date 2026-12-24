@@ -83,7 +83,7 @@ public struct CaptureRecovery: Sendable {
         let captureRate: Double
         let rawSHA256: String
         let expectedMovie: Bool
-        let movieSHA256: String?
+        var movieSHA256: String?
     }
 
     public let folder: URL
@@ -115,7 +115,7 @@ public struct CaptureRecovery: Sendable {
         }
     }
 
-    private func requireFile(_ url: URL, limit: Int) throws {
+    private static func requireFile(_ url: URL, limit: Int) throws {
         let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
         guard attrs[.type] as? FileAttributeType == .typeRegular,
               let bytes = attrs[.size] as? NSNumber, (1...limit).contains(bytes.intValue) else {
@@ -131,7 +131,7 @@ public struct CaptureRecovery: Sendable {
         #endif
     }
 
-    private func movieHash(_ url: URL) throws -> String {
+    static func movieHash(_ url: URL) throws -> String {
         // The failed save can be due to the movie alone exceeding the bundle cap.
         try requireFile(url, limit: Int.max)
         let file = try FileHandle(forReadingFrom: url)
@@ -145,8 +145,17 @@ public struct CaptureRecovery: Sendable {
     public func hasPendingTake() throws -> Bool {
         guard try exists(folder) else { return false }
         try requireDirectory(folder)
-        if try exists(staging) { try FileManager.default.removeItem(at: staging) }
-        return try exists(committed)
+        if try exists(committed) { return true }
+        guard try exists(staging) else { return false }
+        try requireDirectory(staging)
+        // The atomic header is the last step of staging. If the app exited
+        // before the rename, keep the take for full validation in restore().
+        if try exists(staging.appendingPathComponent("take.json")) {
+            try FileManager.default.moveItem(at: staging, to: committed)
+            return true
+        }
+        try FileManager.default.removeItem(at: staging)
+        return false
     }
 
     /// A single writer serializes saves, retries and discard. Publish only a
@@ -168,42 +177,47 @@ public struct CaptureRecovery: Sendable {
         let raw = try take.recording.raw.encoded()
         guard raw.count <= Self.maxRawBytes else { throw CaptureError("The recording is too large for recovery.") }
         try raw.write(to: staging.appendingPathComponent("raw.bin"), options: options)
-        let movie = staging.appendingPathComponent("reference.mov")
-        var videoHash: String?
-        if let source = take.movie {
-            do {
-                try requireFile(source, limit: Int.max)
-                try fm.copyItem(at: source, to: movie)
-                try secure(movie)
-                videoHash = try movieHash(movie)
-            } catch {
-                if try exists(movie) { try fm.removeItem(at: movie) }
-            }
-        }
-        let meta = Header(version: 1, id: take.id, date: take.date, frameRate: take.options.frameRate,
+        var meta = Header(version: 1, id: take.id, date: take.date, frameRate: take.options.frameRate,
                           filter: take.options.filter, performer: take.options.performer,
                           dropUntracked: take.options.dropUntracked, skeleton: take.recording.skeleton,
                           estimatedScale: take.recording.estimatedScale, captureRate: take.recording.captureRate,
-                          rawSHA256: CaptureBundle.sha256(raw), expectedMovie: take.expectedMovie, movieSHA256: videoHash)
-        let data = try JSONEncoder().encode(meta)
-        guard data.count <= CaptureFormat.maximumManifestBytes else { throw CaptureError("The recovery details are too large.") }
-        try data.write(to: staging.appendingPathComponent("take.json"), options: options)
+                          rawSHA256: CaptureBundle.sha256(raw), expectedMovie: take.expectedMovie, movieSHA256: nil)
+        func writeHeader(in directory: URL) throws {
+            let data = try JSONEncoder().encode(meta)
+            guard data.count <= CaptureFormat.maximumManifestBytes else { throw CaptureError("The recovery details are too large.") }
+            try data.write(to: directory.appendingPathComponent("take.json"), options: options)
+        }
+        // Make motion recoverable before a potentially lengthy movie copy.
+        // The first header never authorizes playback of a partial movie.
+        try writeHeader(in: staging)
         try fm.moveItem(at: staging, to: committed)
-        return take.expectedMovie && videoHash == nil ? .motion : .complete
+        guard let source = take.movie else { return take.expectedMovie ? .motion : .complete }
+        let movie = committed.appendingPathComponent("reference.mov")
+        do {
+            try Self.requireFile(source, limit: Int.max)
+            try fm.copyItem(at: source, to: movie)
+            try secure(movie)
+            meta.movieSHA256 = try Self.movieHash(movie)
+            try writeHeader(in: committed)
+            return .complete
+        } catch {
+            try? fm.removeItem(at: movie)
+            return .motion
+        }
     }
 
     public func restore() throws -> PendingTake {
         try requireDirectory(folder)
         try requireDirectory(committed)
         let headerURL = committed.appendingPathComponent("take.json")
-        try requireFile(headerURL, limit: CaptureFormat.maximumManifestBytes)
+        try Self.requireFile(headerURL, limit: CaptureFormat.maximumManifestBytes)
         let meta = try JSONDecoder().decode(Header.self, from: Data(contentsOf: headerURL))
         guard meta.version == 1, [30.0, 60.0].contains(meta.frameRate), meta.filter.valid,
               meta.captureRate.isFinite, meta.captureRate > 0, meta.date.timeIntervalSince1970.isFinite else {
             throw CaptureError("The saved recovery details are not supported.")
         }
         let rawURL = committed.appendingPathComponent("raw.bin")
-        try requireFile(rawURL, limit: Self.maxRawBytes)
+        try Self.requireFile(rawURL, limit: Self.maxRawBytes)
         let data = try Data(contentsOf: rawURL, options: .mappedIfSafe)
         guard CaptureBundle.sha256(data) == meta.rawSHA256 else { throw CaptureError("The recovery motion checksum failed.") }
         let index = try RawTake.index(data)
@@ -218,7 +232,7 @@ public struct CaptureRecovery: Sendable {
                                             dropUntracked: meta.dropUntracked)
         let video = committed.appendingPathComponent("reference.mov")
         let movie: URL?
-        if let hash = meta.movieSHA256, hash == (try? movieHash(video)) { movie = video } else { movie = nil }
+        if let hash = meta.movieSHA256, hash == (try? Self.movieHash(video)) { movie = video } else { movie = nil }
         return PendingTake(id: meta.id, recording: recording, options: options, movie: movie, date: meta.date,
                            expectedMovie: meta.expectedMovie)
     }

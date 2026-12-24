@@ -431,6 +431,63 @@ func recoveryRoundTripsRawTakeAndOriginalOptions(useVision: Bool) throws {
     #expect(try Data(contentsOf: movie) == bytes)
 }
 
+@Test(arguments: [false, true])
+func launchRescuesStagedMotionBeforeOrAfterMovieCommit(movieComplete: Bool) throws {
+    let fm = FileManager.default, root = try scratch()
+    defer { try? fm.removeItem(at: root) }
+    let folder = root.appendingPathComponent("private")
+    let recovery = CaptureRecovery(folder: folder, protect: false)
+    let original = root.appendingPathComponent("recording.mov")
+    let take = try pendingFixture(movie: original)
+    let bytes = Data("finished reference video".utf8)
+    if movieComplete { try bytes.write(to: original) }
+    #expect(try recovery.preserve(take) == (movieComplete ? .complete : .motion))
+    // Simulate exiting after the atomic metadata write, before the rename.
+    let staging = folder.appendingPathComponent("writing")
+    try fm.moveItem(at: folder.appendingPathComponent("pending"), to: staging)
+    if !movieComplete { try Data([1]).write(to: staging.appendingPathComponent("reference.mov")) }
+    let next = CaptureRecovery(folder: folder, protect: false)
+    try #require(try next.hasPendingTake())
+    let restored = try next.restore()
+    #expect(restored.id == take.id && restored.recording.raw == take.recording.raw)
+    #expect(restored.expectedMovie && restored.options == take.options)
+    if movieComplete {
+        let movie = try #require(restored.movie)
+        #expect(try Data(contentsOf: movie) == bytes)
+    } else {
+        #expect(restored.movie == nil)
+    }
+    #expect(try next.hasPendingTake())
+    #expect(!fm.fileExists(atPath: staging.path))
+}
+
+@Test(arguments: [false, true])
+func recoveredMovieMustMatchAnAlreadyPublishedTake(hasMovie: Bool) throws {
+    let fm = FileManager.default, root = try scratch()
+    defer { try? fm.removeItem(at: root) }
+    let movie = root.appendingPathComponent("original.mov")
+    let bytes = Data("original movie".utf8)
+    try bytes.write(to: movie)
+    let take = try pendingFixture(movie: movie)
+    let store = TakeStore(folder: root.appendingPathComponent("library"), protect: false)
+    func retry(_ source: URL?) throws -> [TakeStore.Entry] {
+        try store.save(take.recording, options: take.options, app: app, device: device, video: source,
+                       now: take.date, recoveryID: take.id)
+    }
+    let first = try retry(hasMovie ? movie : nil)
+    if hasMovie { #expect(try retry(movie) == first) }
+    let changed = Data("different movie".utf8)
+    try changed.write(to: movie)
+    #expect(throws: CaptureError.self) { try retry(movie) }
+    #expect(try Data(contentsOf: movie) == changed)
+    #expect(store.entries().map(\.manifest) == first.map(\.manifest))
+    if hasMovie {
+        #expect(try CaptureBundle.open(first[0].url).data(role: "video") == bytes)
+    } else {
+        #expect(try retry(nil) == first)
+    }
+}
+
 @Test func recoveryRejectsTruncatedMotionOrUnknownVersionAndPreservesTheCopy() throws {
     let fm = FileManager.default, root = try scratch()
     defer { try? fm.removeItem(at: root) }
