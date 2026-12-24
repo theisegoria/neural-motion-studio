@@ -22,11 +22,13 @@ static inline void nmotion_unit(float *q) {
 /* The caller supplies raw 27-D features. Use one instance per character and
    reset on a change of model. Read c->pose after success. Root world motion
    and contact constraints remain under the host's control. */
-static inline int nmotion_tick(const nmotion *m, nmotion_controller *c,
-                               const float *query, float emphasis, unsigned interval,
-                               float half_life) {
-    if (!m || !c || !query || !interval || interval>120 ||
-        !isfinite(half_life) || half_life<0 || !isfinite(emphasis) || emphasis<0) return 0;
+static inline int nmotion_tick_weighted(const nmotion *m, nmotion_controller *c,
+                                        const float *query, const float *weights, unsigned interval,
+                                        float half_life) {
+    if (!m || !c || !query || !interval || interval>120 || !weights ||
+        !isfinite(half_life) || half_life<0) return 0;
+    for (int k=0;k<NMOTION_FEATURES;k++)
+        if (weights[k]<0 || !isfinite(weights[k])) return 0;
     int search=!c->initialized || c->age>=interval ||
                (!m->learned && c->row+1>=c->limit);
     int startup=!c->initialized;
@@ -38,7 +40,7 @@ static inline int nmotion_tick(const nmotion *m, nmotion_controller *c,
         if (m->learned) {
             nmotion_network(m->projector,x,27,c->state,59);
         } else {
-            int row=nmotion_nearest(m,x,emphasis,c->pose,NULL);
+            int row=nmotion_nearest_weighted(m,x,weights,c->pose,NULL);
             if (row<0) return 0;
             c->row=(uint32_t)row; c->limit=m->frames;
             if (m->ends) for (unsigned j=0;j<m->segments;j++) {
@@ -72,5 +74,12 @@ static inline int nmotion_tick(const nmotion *m, nmotion_controller *c,
     }
     c->age++;
     return 1;
+}
+static inline int nmotion_tick(const nmotion *m, nmotion_controller *c,
+                               const float *query, float emphasis, unsigned interval,
+                               float half_life) {
+    float weights[NMOTION_FEATURES];
+    for (int k=0;k<NMOTION_FEATURES;k++) weights[k]=k>=15 ? emphasis:1;
+    return nmotion_tick_weighted(m,c,query,weights,interval,half_life);
 }
 #endif

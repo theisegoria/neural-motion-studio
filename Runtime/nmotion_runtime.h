@@ -144,10 +144,13 @@ static inline int nmotion_open(nmotion *out, const void *data, size_t length) {
 static inline void nmotion_normalize(const nmotion *m, const float *x, float *out) {
     for (int i=0;i<27;i++) out[i]=(x[i]-nmotion_f32(m->center+4*i))*nmotion_f32(m->scale+4*i);
 }
-/* Write joint-local tx,ty,tz,qx,qy,qz,qw tuples. Returns the selected row, or -1. */
-static inline int nmotion_nearest(const nmotion *m, const float *query, float trajectory,
-                                   float *out, float *contacts) {
-    if (!m || m->learned || !query || !out || trajectory<0 || !isfinite(trajectory)) return -1;
+/* Write joint-local tx,ty,tz,qx,qy,qz,qw tuples. Each of the 27 weights
+   multiplies a squared standardized distance. Returns the selected row, or -1. */
+static inline int nmotion_nearest_weighted(const nmotion *m, const float *query, const float *weights,
+                                            float *out, float *contacts) {
+    if (!m || m->learned || !query || !weights || !out) return -1;
+    for (int k=0;k<NMOTION_FEATURES;k++)
+        if (weights[k]<0 || !isfinite(weights[k]) || !isfinite(query[k])) return -1;
     float best=INFINITY;
     int id=-1;
     size_t stride=(29+7*m->joints)*4;
@@ -156,7 +159,7 @@ static inline int nmotion_nearest(const nmotion *m, const float *query, float tr
         float d=0;
         for (int k=0;k<27;k++) {
             float delta=nmotion_f32(row+4*k)-query[k];
-            d+=delta*delta*(k>=15 ? trajectory:1);
+            d+=delta*delta*weights[k];
             if (d>best) break;
         }
         if (d<best) { best=d; id=(int)j; }
@@ -167,6 +170,12 @@ static inline int nmotion_nearest(const nmotion *m, const float *query, float tr
         memcpy(out,row+116,28*m->joints);
     }
     return id;
+}
+static inline int nmotion_nearest(const nmotion *m, const float *query, float trajectory,
+                                   float *out, float *contacts) {
+    float weights[NMOTION_FEATURES];
+    for (int k=0;k<NMOTION_FEATURES;k++) weights[k]=k>=15 ? trajectory:1;
+    return nmotion_nearest_weighted(m,query,weights,out,contacts);
 }
 static inline void nmotion_network(const unsigned char *w, const float *x, unsigned in,
                                     float *y, unsigned out) {

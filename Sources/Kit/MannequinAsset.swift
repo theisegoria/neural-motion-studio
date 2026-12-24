@@ -8,6 +8,8 @@ struct MannequinAsset: Sendable {
     let rest: [(V3,V3)]
     let vertices: [Vertex]
     let links: [UInt8]
+    /// Static Metal stream. Both link and finish are constant within each triangle.
+    let bindings: [SIMD2<UInt8>]
     let indices: [UInt16]
 
     static let bundled: MannequinAsset? = {
@@ -105,6 +107,7 @@ struct MannequinAsset: Sendable {
         rest = bones
         vertices = points
         self.links = links
+        bindings = links.indices.map { SIMD2(links[$0], paint[12 + 2 * $0]) }
         self.indices = indices
     }
 

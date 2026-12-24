@@ -3,11 +3,26 @@ import simd
 internal import CMotion
 
 extension MotionHoldout {
+    /// The C runtime takes playback settings from its host. The binary stores the fit.
+    struct PlaybackSettings: Encodable {
+        let interval: UInt32
+        let halfLife: Float
+        let weights: [Float]
+
+        init(_ project: Project = Project()) {
+            interval = UInt32(max(1, min(30, project["interval"])))
+            halfLife = Float(project["blend"])
+            weights = Engine.weights(project)
+        }
+    }
+
     struct Tracking: Encodable {
         let error: Score
         let poseSHA256: String
         let steering: [Steering]
         let contact: Contact
+        let maxJointStepMeters: Double
+        let meanRootHeightErrorMeters: Double
         var support: SupportScore?
     }
 
@@ -97,17 +112,26 @@ extension MotionHoldout {
     /// body features and vertical trajectory are never fed into the actor.
     static func track(_ fit: Fit,_ observed: Database,learned: Bool,
                       clock: StanceClock? = nil,guide: Data? = nil) throws -> Tracking {
+        try track(learned ? fit.learned : fit.database, train: fit.train.db, observed: observed,
+                  learned: learned, limit: 3600, clock: clock, guide: guide)
+    }
+
+    /// Streaming validation uses the exact supplied controller. Test poses
+    /// supply host travel and score the output, never the next body query.
+    static func track(_ bytes: Data, train: Database, observed: Database, learned: Bool, limit: Int,
+                      settings: PlaybackSettings = .init(),
+                      clock: StanceClock? = nil, guide: Data? = nil) throws -> Tracking {
         let clip = observed.clip, width = 7*clip.names.count
-        let initial = Pose.from(fit.train.db.vector(0)).world(clip.parents)
+        let initial = Pose.from(train.vector(0)).world(clip.parents)
         let forward = V3(0,0,1)
         func heading(_ frame: Int) -> Q {
             let z = clip.poses[frame].q[0].act(forward)
             return Q(angle:atan2(z.x,z.z),axis:V3(0,1,0))
         }
         var history = Data(), stats = Errors(), drift = Drift()
-        var tracker = clock.map { SupportTracker(fit.train.db,clock:$0,learned:learned) }
+        var tracker = clock.map { SupportTracker(train,clock:$0,learned:learned) }
         var forecasts = (0..<3).map { Forecast(horizon:$0) }
-        let bytes = learned ? fit.learned:fit.database
+        var largestStep: Float = 0, heightError = 0.0
         try bytes.withUnsafeBytes { ptr in
             var rig = nmotion(), actor = nmotion_controller()
             guard nmotion_open(&rig,ptr.baseAddress,ptr.count)==1 else { throw StudioError("Invalid NMOT.") }
@@ -119,7 +143,7 @@ extension MotionHoldout {
             }
             var prior = initial, raw = initial
             var advance = V3.zero, turn = identityQ
-            for f in clip.poses.indices.prefix(3600) {
+            for f in clip.poses.indices.prefix(limit) {
                 try Task.checkCancellation()
                 if f == clip.starts[f] {
                     nmotion_reset(&actor)
@@ -131,10 +155,10 @@ extension MotionHoldout {
                     let status = nmotion_stance_query(&profile,&request,stance.mask,UInt32(stance.age),UInt32(clock.ticks))
                     guard status == 1 else { throw StudioError("The test clock has no corresponding support interval.") }
                 }
-                guard nmotion_tick(&rig,&actor,request,0.9,10,2.5)==1 else {
+                guard nmotion_tick_weighted(&rig, &actor, request, settings.weights,
+                                            settings.interval, settings.halfLife) == 1 else {
                     throw StudioError("Invalid trajectory-following output.")
                 }
-                let train = fit.train.db
                 let state = learned ? withUnsafeBytes(of:&actor.state) {
                     Array($0.bindMemory(to:Float.self).prefix(27))
                 } : train.standardized[Int(actor.row)]
@@ -151,6 +175,13 @@ extension MotionHoldout {
                 prior = raw
                 let pose = Pose.from(value)
                 raw = pose.world(clip.parents)
+                if f > clip.starts[f] {
+                    for joint in raw.t.indices {
+                        let delta = advance + turn.act(raw.t[joint]) - prior.t[joint]
+                        largestStep = max(largestStep, simd_length(delta))
+                    }
+                }
+                heightError += abs(Double(raw.t[0].y - clip.poses[f].t[0].y))
                 drift.record(observed,frame:f,old:prior,new:raw,turn:turn,advance:advance)
                 history.floats(value)
                 let target = Pose.from(observed.vector(f)).world(clip.parents)
@@ -161,7 +192,9 @@ extension MotionHoldout {
         }
         guard let score = stats.score() else { throw StudioError("No tracking samples.") }
         return .init(error:score,poseSHA256:RetargetBinding.hash(history),
-                     steering:forecasts.map(\.score),contact:drift.score,support:tracker?.score)
+                     steering:forecasts.map(\.score),contact:drift.score,
+                     maxJointStepMeters:Double(largestStep),meanRootHeightErrorMeters:heightError/Double(score.samples),
+                     support:tracker?.score)
     }
 
     struct Playback: Encodable {

@@ -101,6 +101,7 @@ enum DerivedStore {
         }
         var hash = SHA256()
         hash.update(data:Data("studio.motion.derived \(revision)\n".utf8))
+        if p.steadyFeet { hash.update(data:Data("stationary support 2\n".utf8)) }
         hash.update(data:try p.encoded())
         return hash.finalize().map { String(format:"%02x",$0) }.joined()
     }
@@ -142,7 +143,10 @@ enum DerivedStore {
         list.append(Operation(name:"feet",parameters:["left":Double(prepared.source.feet[0]),"right":Double(prepared.source.feet[1])]))
         var contactParameters = ["clearanceMeters":project["contact"],
                                  "editedRanges":Double(project.marks.filter { $0.left != nil || $0.right != nil }.count)]
-        if project.steadyFeet { contactParameters["steadyFeet"] = 1 }
+        if project.steadyFeet {
+            contactParameters["steadyFeet"] = 1
+            contactParameters["supportRevision"] = 2
+        }
         list.append(Operation(name:"contacts",parameters:contactParameters))
         if project.cleanFeet {
             list.append(Operation(name:"clean",parameters:["easeFrames":Double(FootCleanup.easeFrames),

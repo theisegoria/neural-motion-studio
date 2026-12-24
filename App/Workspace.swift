@@ -110,8 +110,9 @@ struct ExportList: View {
                 document.change(snapshot,undo:undo,name:studioString("Training checkpoint"))
             }
         }
+        let session = document.motionCache
         let worker = Task.detached(priority:.userInitiated) {
-            try Engine.train(p.withoutHistory,source:preparedSource) { fraction,title,sample in
+            try Engine.train(p.withoutHistory,source:preparedSource,session:session) { fraction,title,sample in
                 try handle.check()
                 if let sample { handle.append(sample) }
                 Task { @MainActor in receive(fraction,title,sample) }

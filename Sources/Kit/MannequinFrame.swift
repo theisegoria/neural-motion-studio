@@ -7,15 +7,20 @@ public struct MannequinFrame: Sendable {
     public let gridEnd: Int
     public let skeleton: Range<Int>
     public let floor: Float
+    /// Source displacement in stage units, then sin and cos of the source heading.
+    public let groundTransform: SIMD4<Float>
+    public let metresPerUnit: Float
     public let shadowPoints: [SIMD4<Float>]
     private let asset: MannequinAsset
 
     public var vertices: [Vertex] { asset.vertices }
     public var indices: [UInt16] { asset.indices }
     public var links: [UInt8] { asset.links }
+    public var bindings: [SIMD2<UInt8>] { asset.bindings }
 
     init?(names: [String], parents: [Int], pose: Pose, gridEnd: Int, skeleton: Range<Int>,
-          floor: Float, asset: MannequinAsset? = .bundled) {
+          floor: Float, groundTransform: SIMD4<Float> = [0, 0, 0, 1], metresPerUnit: Float = 1,
+          asset: MannequinAsset? = .bundled) {
         guard let asset, let maps = MannequinFit.transforms(names: names, parents: parents, pose: pose,
                                                            rest: asset.rest),
               maps.count == 18, maps.allSatisfy({ map in
@@ -27,6 +32,8 @@ public struct MannequinFrame: Sendable {
         self.gridEnd = gridEnd
         self.skeleton = skeleton
         self.floor = floor
+        self.groundTransform = groundTransform
+        self.metresPerUnit = metresPerUnit
         // Shadow anchors are transformed alongside the boots, pelvis, chest and head.
         shadowPoints = [12,13,16,17,0,2,3,10,11,14,15].map { link in
             let (a,b) = asset.rest[link]

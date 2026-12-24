@@ -43,7 +43,15 @@ enum FootDetection {
                         // foot's local floor, independent of the opposite foot.
                         let v = (speed[max(0,i-1)] + speed[min(i,n-2)]) * 0.5
                         var low = p[i].y
-                        for j in max(0,i-12)...min(n-1,i+12) { low = min(low,p[j].y) }
+                        // A different tread must not suppress contact on this one.
+                        // Ignore the other side of an intervening swing.
+                        for direction in [-1,1] {
+                            for distance in 1...12 {
+                                let j = i + direction*distance
+                                guard j >= 0, j < n, speed[min(j,j-direction)] < 0.65 else { break }
+                                low = min(low,p[j].y)
+                            }
+                        }
                         if v < 0.65, p[i].y - low <= clearance,
                            extended < 0.1 || drop[i] > 0.6 * extended {
                             hasRest = hasRest || v <= 0.35

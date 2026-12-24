@@ -7,6 +7,7 @@ struct Database: Sendable {
     let contacts: [[Float]]
     let contactStarts: [[Int]]
     let landings: [[SIMD3<Float>]]
+    let stageSupports: [Int: StageSupports]
     var stanceGuide: StanceGuide
     /// Present only when a tag cut can shorten a marked support interval.
     var selectedClock: FootClock?
@@ -122,6 +123,7 @@ struct Database: Sendable {
         contacts = mask ?? Self.contactMask(clip,joints,threshold,annotations,steady:steady)
         contactStarts = Self.contactStarts(contacts,clip)
         landings = Self.landings(contacts,clip,joints)
+        stageSupports = StageSupports.measure(clip, joints, contactStarts, landings)
         parentWords = clip.parents.map { UInt32($0+1) }
         let bind = clip.poses[0].t
         let rigid = clip.poses.allSatisfy { pose in

@@ -1,32 +1,63 @@
 import Foundation
 import simd
 
-final class MotionCache: @unchecked Sendable {
+/// One document's most recently prepared motion. A fit borrows an immutable
+/// database and can pause indefinitely without holding the document lock.
+public final class MotionCache: @unchecked Sendable {
+    private final class Entry {
+        let key: Project
+        let directory: String?
+        let database: Database
+        // Read and published only under lock. Replacing the entry invalidates
+        // outstanding fits, even if an edit is later undone.
+        var model: MotionModel?
+
+        init(key: Project, directory: String?, database: Database) {
+            self.key = key
+            self.directory = directory
+            self.database = database
+        }
+    }
     private let lock = NSLock()
-    private var saved: (Project,Database,MotionModel?)?
-    /// The store directory the saved database was restored from or written to.
-    private var directory: String?
+    private var saved: Entry?
+
+    public init() {}
+
+    /// Only a completed, current fit is eligible for reuse.
+    var hasCurrentFit: Bool { lock.withLock { saved?.model != nil } }
+
     /// `derived` names a store directory. With `refresh` it is the store beside an open
     /// project file: it is written after a computation and followed when the file moves.
     func read(_ project: Project, train: Bool, progress: TrainingProgress? = nil, derived: URL? = nil,
               refresh: Bool = false) throws -> (Database,MotionModel?) {
-        try lock.withLock {
-            var key = project
-            for option in ["speed","turn","interval","trajectory","blend","learned","footPosition","footVelocity","hipVelocity","facing"] { key[option] = 0 }
-            key.lockControllerFeet = false
-            key.guideStance = false
-            key.values["recoveryPreview"] = nil
-            let store = refresh && (project.cleanFeet || project.retarget != nil) ? derived?.standardizedFileURL.path : nil
-            let hit = saved?.0 == key && (store == nil || store == directory)
-            let db = try hit ? saved!.1 : Database(project:project,derived:derived,refresh:refresh)
-            if !hit { directory = store }
-            var model = hit ? saved!.2 : nil
-            if train && (model == nil || progress != nil) {
-                model = try MotionModel(db,conditioned:project.conditionedFit,progress:progress)
+        var key = project
+        for option in ["speed","turn","interval","trajectory","blend","learned","footPosition","footVelocity","hipVelocity","facing"] { key[option] = 0 }
+        key.lockControllerFeet = false
+        key.guideStance = false
+        key.values["recoveryPreview"] = nil
+        let store = refresh && (project.cleanFeet || project.retarget != nil) ? derived?.standardizedFileURL.path : nil
+
+        // Serialize preparation and sidecar replacement for this document.
+        // Fitting, progress callbacks and cancellation waits all run outside.
+        let (entry, previous) = try lock.withLock { () throws -> (Entry, MotionModel?) in
+            try Task.checkCancellation()
+            if let saved, saved.key == key, store == nil || saved.directory == store {
+                return (saved, saved.model)
             }
-            saved = (key,db,model)
-            return (db,train ? model : nil)
+            let database = try Database(project: project, derived: derived, refresh: refresh)
+            let next = Entry(key: key, directory: store, database: database)
+            saved = next
+            return (next, nil)
         }
+        guard train else { return (entry.database, nil) }
+        if let previous, progress == nil { return (entry.database, previous) }
+        try Task.checkCancellation()
+        let model = try MotionModel(entry.database, conditioned: project.conditionedFit, progress: progress)
+        try Task.checkCancellation()
+        lock.withLock {
+            if saved === entry { entry.model = model }
+        }
+        return (entry.database, model)
     }
 }
 
@@ -80,6 +111,7 @@ public enum Engine {
     evaluate project [--guide-stance] [--lock-feet] [--conditioned]
     holdout --synthetic|--confirmation|--tag-study|--stance-study [--conditioned]
     holdout --stance-study --csv
+    holdout --exports database.nmotion learned.nmotion fit.nmotionproject test.nmotionproject [additional-test.nmotionproject ...]
     holdout fit.nmotionproject test.nmotionproject [additional-test.nmotionproject ...] [--conditioned]
     networks project --out new-directory [--conditioned]
     cloth project --out new-directory
@@ -125,8 +157,19 @@ public enum Engine {
         return Preview(mesh: mesh,metrics: [("Source","\(db.features.count) frames · \(db.clip.segments.count) clips"),("Skeleton","\(db.clip.names.count) joints"),("Match","Frame \(id)"),("Features","27 · 60 Hz")], curves: db.contacts, labels: ["Left foot","Right foot"],duration:Double(db.features.count) / 60)
     }
 
-    /// `source` is the project file. A current derived store beside it is used.
+    public static func checkDestination(_ url: URL, source: URL?) throws {
+        guard let source else { return }
+        let a = url.standardizedFileURL.resolvingSymlinksInPath()
+        let b = source.standardizedFileURL.resolvingSymlinksInPath()
+        let first = try? a.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
+        let second = try? b.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
+        guard a.path != b.path, first?.isEqual(second) != true else {
+            throw StudioError("Choose an output separate from the source project.")
+        }
+    }
+
     public static func export(_ project: Project, to url: URL, source: URL? = nil) throws {
+        try checkDestination(url, source: source)
         let (db,model) = try cache.read(project,train: project["learned"] > 0.5,derived:source.flatMap(DerivedStore.sidecar))
         try db.pack(model: model).write(to: url,options: .atomic)
     }
@@ -143,7 +186,9 @@ public enum Engine {
         if arguments[0] == "recover" { return try RecoveryRun.command(arguments) }
         func out() throws -> URL {
             guard arguments.count == 4, arguments[2] == "--out" else { throw StudioError(help) }
-            return URL(fileURLWithPath: arguments[3])
+            let destination = URL(fileURLWithPath: arguments[3])
+            try checkDestination(destination, source: source)
+            return destination
         }
         if arguments[0] == "import" {
             var p = Project()
@@ -165,7 +210,11 @@ public enum Engine {
                 }
             }
             let clip = try Clip.load(p)
-            try p.encoded().write(to: URL(fileURLWithPath:arguments.last!), options: .atomic)
+            let destination = URL(fileURLWithPath:arguments.last!)
+            for file in arguments[1..<(arguments.count-2)] {
+                try checkDestination(destination, source: URL(fileURLWithPath:file))
+            }
+            try p.encoded().write(to:destination, options: .atomic)
             return "Imported \(clip.poses.count) frames at 60 Hz."
         }
         if arguments[0] == "rig", ["glb","gltf"].contains(source.pathExtension.lowercased()) {

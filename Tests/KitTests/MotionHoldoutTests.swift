@@ -391,6 +391,37 @@ func holdoutCleanupAndIndependentTransferAtNewCadences() throws {
         let digest = try RetargetBinding.hash(Data(contentsOf:url))
         #expect(audit[tag] as? String == digest)
     }
+    let paths = [path("features.nmotion"), path("train.nmotion"), fit, test]
+    let exact = try MotionHoldout.exported(paths)
+    #expect(exact.databaseSHA256 == audit["databaseSHA256"] as? String)
+    #expect(exact.learnedSHA256 == audit["learnedSHA256"] as? String)
+    #expect(exact.takes.first?.learned.samples == 84)
+    #expect(exact.takes.first?.database.samples == 84)
+    let tracked = try #require(exact.takes.first)
+    #expect(tracked.streamingDatabase.error.samples == 84)
+    #expect(tracked.streamingLearned.error.samples == 84)
+    #expect(tracked.streamingDatabase.contact.pairs == tracked.streamingLearned.contact.pairs)
+    #expect(tracked.streamingLearned.maxJointStepMeters.isFinite)
+    #expect(tracked.streamingLearned.meanRootHeightErrorMeters >= 0)
+    #expect(tracked.databasePlaybackSeconds > 0 && tracked.learnedPlaybackSeconds > 0)
+    var custom = try Project.read(Data(contentsOf: URL(fileURLWithPath: fit)))
+    custom["interval"] = 4
+    custom["blend"] = 0.3
+    custom["footVelocity"] = 0
+    custom["facing"] = 3.5
+    let adjusted = path("playback.nmotionproject")
+    try custom.encoded().write(to: URL(fileURLWithPath: adjusted))
+    let alternate = try H.exported([paths[0], paths[1], adjusted, test])
+    #expect(alternate.playback.interval == 4 && alternate.playback.halfLife == 0.3)
+    #expect(alternate.playback.weights == Engine.weights(custom))
+    #expect(alternate.playback.weights[6] == 0 && alternate.playback.weights[26] == 3.5)
+    #expect(alternate.takes.first?.streamingDatabase.poseSHA256 != tracked.streamingDatabase.poseSHA256)
+    #expect(alternate.takes.first?.streamingLearned.poseSHA256 != tracked.streamingLearned.poseSHA256)
+    #expect(throws: StudioError.self) { try MotionHoldout.exported([paths[0], paths[0], fit, test]) }
+    #expect(throws: StudioError.self) { try MotionHoldout.exported(paths + [test]) }
+    let tampered = path("truncated.nmotion")
+    try Data(contentsOf: URL(fileURLWithPath: paths[1])).dropLast().write(to: URL(fileURLWithPath: tampered))
+    #expect(throws: StudioError.self) { try MotionHoldout.exported([paths[0], tampered, fit, test]) }
     let rows = try #require(runs.first?["playback"] as? [[String:Any]])
     let incomplete = rows.filter { $0["stopped"] != nil }
     #expect(root["playbackComplete"] as? Bool == incomplete.isEmpty)

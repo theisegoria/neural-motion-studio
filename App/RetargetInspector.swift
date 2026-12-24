@@ -101,7 +101,6 @@ struct RetargetInspector: View {
     private func apply(url: URL?) {
         let input = document.project
         let json = draft
-        let file = document.configuration?.fileURL
         working = true; error = nil
         Task {
             defer { working = false }
@@ -115,7 +114,8 @@ struct RetargetInspector: View {
                     } else {
                         try next.setTarget(Data(json.utf8),filename:input.targetName ?? "retarget.json")
                     }
-                    _ = try Engine.stage(next.withoutHistory,page:0,mode:0,time:0,source:file)
+                    // Validate privately. The document might change before this rig is accepted.
+                    _ = try Engine.stage(next.withoutHistory,page:0,mode:0,time:0,session:MotionCache())
                     return next
                 }.value
                 guard input == document.project else { throw StudioError("Project changed during import. Please retry.") }

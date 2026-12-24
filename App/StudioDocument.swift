@@ -44,6 +44,7 @@ struct StudioDocumentWriter: DocumentWriter {
 @Observable final class StudioDocument: Document {
     static let readableContentTypes = [UTType(exportedAs: Studio.identifier + ".project",conformingTo:.json)]
     private(set) var project = Project()
+    let motionCache = MotionCache()
     let gameLink = GameLinkSession()
     private(set) var history: HistoryTimeline?
     let configuration: URLDocumentConfiguration?

@@ -126,3 +126,35 @@ private func stepClip(_ points: [V3], cuts: [Int]? = nil, root: [V3]? = nil) thr
     #expect(p.input == raw)
     #expect(abs(try Clip.load(p).poses[0].t[0].y - 0.9031111) < 1e-5)
 }
+
+@Test func supportChangesLevelWithoutStretchingOrErasingTheStep() throws {
+    for delta: Float in [-0.18,0.18] {
+        let a = Array(repeating:V3.zero,count:16)
+        let b = Array(repeating:V3(0,delta,0.35),count:16)
+        let points = a+b+a
+        let clip = try stepClip(points,cuts:[32,48],root:points.map { $0 + V3(0,1,0) })
+        let db = Database(clip,threshold:0.055,steady:true)
+        let first = StagePlacement(clip,frame:0), second = StagePlacement(clip,frame:21)
+        #expect(db.contacts[0][10] == 1 && db.contacts[0][21] == 1)
+        #expect(db.contacts[0][15] == 0 && db.contacts[0][16] == 0)
+        #expect(first.origin == second.origin && first.scale == second.scale)
+        let before = first.marker(landing:db.landings[0][10])
+        let after = second.marker(landing:db.landings[0][21])
+        let rootChange = Pose.from(db.vector(21)).t[0].y - Pose.from(db.vector(10)).t[0].y
+        #expect(abs(rootChange - delta) < 1e-6)
+        #expect(abs(after-before-rootChange*first.scale) < 1e-6)
+        let supports = try #require(db.stageSupports[0])
+        let early = supports.layout(clip, 10, first)
+        let later = supports.layout(clip, 21, second)
+        #expect(early.floor == later.floor)
+        #expect(early.floor <= min(before, after) - 0.0179)
+        #expect(early.pads.contains { abs($0.center.y + 0.018 - after) < 1e-5 })
+        #expect(later.pads.contains { abs($0.center.y + 0.018 - before) < 1e-5 })
+        #expect(abs(later.transform.y - 0.35 * first.scale) < 1e-5)
+        #expect(supports.pads.allSatisfy { $0.end < 32 })
+        let next = StagePlacement(clip,frame:32)
+        let flat = try #require(db.stageSupports[32])
+        #expect(flat.layout(clip, 32, next).pads.isEmpty)
+        #expect(abs(next.marker(landing:db.landings[0][32]) - before) < 1e-6)
+    }
+}

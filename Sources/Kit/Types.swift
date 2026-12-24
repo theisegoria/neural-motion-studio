@@ -140,12 +140,14 @@ public struct Mesh: Sendable {
         }
     }
 
-    public mutating func box(_ center: SIMD3<Float>, size: SIMD3<Float>, color: SIMD3<Float>) {
+    public mutating func box(_ center: SIMD3<Float>, size: SIMD3<Float>, color: SIMD3<Float>,
+                             rotation: simd_quatf? = nil) {
         let h = size * 0.5
         var corners: [SIMD3<Float>] = []
         for i in 0..<8 {
             let sign = SIMD3<Float>(i & 1 == 0 ? -1:1, i & 2 == 0 ? -1:1, i & 4 == 0 ? -1:1)
-            corners.append(center + sign * h)
+            let offset = sign * h
+            corners.append(center + (rotation?.act(offset) ?? offset))
         }
         for (a,b,c,d) in [(0,1,3,2),(4,6,7,5),(0,4,5,1),(2,3,7,6),(0,2,6,4),(1,5,7,3)] {
             triangle(corners[a], corners[b], corners[c], color)

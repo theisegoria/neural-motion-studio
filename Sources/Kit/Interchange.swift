@@ -75,18 +75,59 @@ extension Regressor {
     }
 }
 
+/// Commit a whole bundle in a single same-volume move. Never merge with an existing export.
+func writeMotionDirectory(to target: URL, populate: (URL) throws -> Void) throws {
+    let files = FileManager.default
+    let temporary = target.deletingLastPathComponent().appendingPathComponent(".motion-" + UUID().uuidString)
+    try Task.checkCancellation()
+    try files.createDirectory(at: temporary, withIntermediateDirectories: false)
+    var committed = false
+    defer { if !committed { try? files.removeItem(at: temporary) } }
+    try populate(temporary)
+    try Task.checkCancellation()
+    try files.moveItem(at: temporary, to: target)
+    committed = true
+}
+
+extension Engine {
+    public static func copyRuntime(_ runtime: URL, to target: URL) throws {
+        let files = FileManager.default
+        try writeMotionDirectory(to: target) { temporary in
+            for source in try files.contentsOfDirectory(at:runtime,includingPropertiesForKeys:nil) {
+                try Task.checkCancellation()
+                try files.copyItem(at: source, to: temporary.appendingPathComponent(source.lastPathComponent))
+            }
+        }
+    }
+}
+
 extension Database {
     func exportNetworks(_ model: MotionModel, directory: URL) throws {
-        try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:false)
+        try writeMotionDirectory(to: directory) { try writeNetworks(model, directory: $0) }
+    }
+
+    private func writeNetworks(_ model: MotionModel, directory: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys,.prettyPrinted]
         for (name,mlp) in [("projector",model.projector),("stepper",model.stepper),("decompressor",model.decompressor)] {
+            try Task.checkCancellation()
             try mlp.coreML().write(to:directory.appendingPathComponent(name + ".mlmodel"),options:.atomic)
             try mlp.onnx(name:name).write(to:directory.appendingPathComponent(name + ".onnx"),options:.atomic)
             let input = (0..<mlp.widths[0]).map { sin(Float($0) * 0.37) }
             let check = try encoder.encode(["x":input,"y":mlp(input)])
             try check.write(to:directory.appendingPathComponent(name + ".json"),options:.atomic)
         }
+        // Include actual motion features and the states they reach, plus the original synthetic probes.
+        let count = min(16, standardized.count)
+        var probes = [String: [[String: [Float]]]]()
+        for i in 0..<count {
+            let row = i * (standardized.count - 1) / max(1, count - 1)
+            let query = standardized[row], state = model.projector(query)
+            probes["projector", default: []].append(["x":query, "y":state])
+            probes["stepper", default: []].append(["x":state, "y":model.stepper(state)])
+            probes["decompressor", default: []].append(["x":state, "y":model.decompressor(state)])
+        }
+        try encoder.encode(probes).write(to:directory.appendingPathComponent("motion-vectors.json"),options:.atomic)
         try encoder.encode(["mean":mean,"inverseSD":invSD]).write(to:directory.appendingPathComponent("normalization.json"),options:.atomic)
         try skeleton(directory)
     }
@@ -98,7 +139,10 @@ extension Database {
     }
 
     func cloth(_ directory: URL) throws {
-        try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:false)
+        try writeMotionDirectory(to: directory, populate: writeCloth)
+    }
+
+    private func writeCloth(_ directory: URL) throws {
         try skeleton(directory)
         var rotations = Data(), translations = Data(), roots = Data()
         for pose in clip.poses {

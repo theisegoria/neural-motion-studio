@@ -53,10 +53,11 @@ struct Viewport: NSViewRepresentable {
     private var queue: MTLCommandQueue?
     private var pipeline: MTLRenderPipelineState?
     private var bodyPipeline: MTLRenderPipelineState?
+    private var wallPipeline: MTLRenderPipelineState?
     private var floorPipeline: MTLRenderPipelineState?
     private var frame: MannequinFrame?
     private struct BodyBuffers {
-        let vertices, links, indices: MTLBuffer
+        let vertices, bindings, indices: MTLBuffer
         init?(device: MTLDevice, frame: MannequinFrame) {
             func buffer<T>(_ items: [T]) -> MTLBuffer? {
                 items.withUnsafeBytes { bytes in
@@ -64,10 +65,10 @@ struct Viewport: NSViewRepresentable {
                     return device.makeBuffer(bytes: base, length: bytes.count, options: .storageModeShared)
                 }
             }
-            guard let v = buffer(frame.vertices), let l = buffer(frame.links),
+            guard let v = buffer(frame.vertices), let l = buffer(frame.bindings),
                   let i = buffer(frame.indices) else { return nil }
             vertices = v
-            links = l
+            bindings = l
             indices = i
         }
     }
@@ -92,6 +93,9 @@ struct Viewport: NSViewRepresentable {
         desc.vertexFunction = library.makeFunction(name: "mannequinVertex")
         desc.fragmentFunction = library.makeFunction(name: "mannequinFragment")
         bodyPipeline = try gpu.makeRenderPipelineState(descriptor: desc)
+        desc.vertexFunction = library.makeFunction(name: "wallVertex")
+        desc.fragmentFunction = library.makeFunction(name: "wallFragment")
+        wallPipeline = try gpu.makeRenderPipelineState(descriptor: desc)
         desc.vertexFunction = library.makeFunction(name: "floorVertex")
         desc.fragmentFunction = library.makeFunction(name: "floorFragment")
         floorPipeline = try gpu.makeRenderPipelineState(descriptor: desc)
@@ -127,8 +131,12 @@ struct Viewport: NSViewRepresentable {
     private func encode(_ encoder: MTLRenderCommandEncoder, aspect: Float) {
         if let vertices, let pipeline, count > 0 {
             var uniforms = SIMD4<Float>(Float(camera.yaw), Float(camera.pitch), Float(camera.zoom), aspect)
-            encoder.setRenderPipelineState(pipeline)
             encoder.setDepthStencilState(depthState)
+            if let wallPipeline {
+                encoder.setRenderPipelineState(wallPipeline)
+                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            }
+            encoder.setRenderPipelineState(pipeline)
             encoder.setVertexBuffer(vertices, offset: 0, index: 0)
             encoder.setVertexBytes(&uniforms, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
             if showMannequin, let frame, let body, let bodyPipeline, let floorPipeline {
@@ -145,13 +153,15 @@ struct Viewport: NSViewRepresentable {
                 encoder.setRenderPipelineState(floorPipeline)
                 var level = frame.floor
                 encoder.setVertexBytes(&level, length: MemoryLayout<Float>.stride, index: 2)
+                var ground = frame.groundTransform * frame.metresPerUnit
+                encoder.setFragmentBytes(&ground, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
                 frame.shadowPoints.withUnsafeBytes { bytes in
                     encoder.setFragmentBytes(bytes.baseAddress!, length: bytes.count, index: 0)
                 }
                 encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
                 encoder.setRenderPipelineState(bodyPipeline)
                 encoder.setVertexBuffer(body.vertices, offset: 0, index: 0)
-                encoder.setVertexBuffer(body.links, offset: 0, index: 2)
+                encoder.setVertexBuffer(body.bindings, offset: 0, index: 2)
                 frame.transforms.withUnsafeBytes { bytes in
                     encoder.setVertexBytes(bytes.baseAddress!, length: bytes.count, index: 3)
                 }
@@ -179,7 +189,13 @@ struct Viewport: NSViewRepresentable {
                 throw StudioError("Sample mannequin could not be fitted.")
             }
             let renderer = Renderer()
-            let triangles = try renderer.verify(mesh)
+            let folder = URL(fileURLWithPath: receipt).deletingLastPathComponent()
+            let capture = ProcessInfo.processInfo.environment["STUDIO_SMOKE_STILLS"] == "1"
+            let triangles = try renderer.verify(mesh, output: capture ? folder.appendingPathComponent("stage.png") : nil)
+            if capture {
+                renderer.camera.yaw += 1.1
+                _ = try renderer.verify(mesh, output: folder.appendingPathComponent("side.png"))
+            }
             guard renderer.body != nil else { throw StudioError("Missing mannequin vertex buffers.") }
             result = "Sample: Metal frame completed (\(triangles) triangles, offscreen pixel check)\n"
         } catch {
@@ -192,13 +208,13 @@ struct Viewport: NSViewRepresentable {
         exit(result.hasPrefix("Sample: Metal frame completed") ? EXIT_SUCCESS : EXIT_FAILURE)
     }
 
-    private func verify(_ mesh: Mesh) throws -> Int {
+    private func verify(_ mesh: Mesh, output: URL?) throws -> Int {
         let view = MTKView()
         view.colorPixelFormat = .bgra8Unorm_srgb
         view.depthStencilPixelFormat = .depth32Float
         try prepare(view, multisample: false)
         upload(mesh, to: view)
-        let size = 512
+        let size = output == nil ? 512 : 1024
         func target(_ format: MTLPixelFormat, _ storage: MTLStorageMode) throws -> MTLTexture {
             let spec = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: size, height: size, mipmapped: false)
             spec.storageMode = storage
@@ -230,8 +246,22 @@ struct Viewport: NSViewRepresentable {
         pixels.withUnsafeMutableBytes { dst in
             color.getBytes(dst.baseAddress!, bytesPerRow: 4*size, from: MTLRegionMake2D(0, 0, size, size), mipmapLevel: 0)
         }
-        guard pixels.filter({ $0 & 0xffffff != 0 }).count > 1000 else {
-            throw StudioError("The scene did not cover enough pixels.")
+        // The surround and grid cover the target. Count bright neutral shell
+        // pixels independently of the blue floor and orange diagnostic lines.
+        let shell = pixels.lazy.filter { pixel in
+            (pixel & 255) > 140 && ((pixel >> 8) & 255) > 140 && ((pixel >> 16) & 255) > 140
+        }.count
+        guard shell > size * size / 500 else { throw StudioError("Missing visible shell in the Metal preview.") }
+        if let output {
+            let bytes = pixels.withUnsafeBytes { Data($0) }
+            let format = CGBitmapInfo.byteOrder32Little.union(CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue))
+            guard let source = CGDataProvider(data: bytes as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let cg = CGImage(width: size, height: size, bitsPerComponent: 8, bitsPerPixel: 32,
+                                   bytesPerRow: size * 4, space: space, bitmapInfo: format, provider: source,
+                                   decode: nil, shouldInterpolate: false, intent: .defaultIntent),
+                  let image = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])
+            else { throw StudioError("Cannot encode the viewport capture.") }
+            try image.write(to: output, options: .atomic)
         }
         if let frame, body != nil {
             let omitted = showMatchedPose ? frame.gridEnd : frame.skeleton.lowerBound

@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 import Charts
 import GameController
 
-private struct Request: Equatable {
+private struct Request: Equatable, Sendable {
     var project: Project
     var page,mode,revision: Int
     var time: Double
@@ -16,6 +16,7 @@ struct Editor: View {
     let document: StudioDocument
     @Environment(\.undoManager) private var undo
     @Environment(\.appearsActive) private var active
+    @Environment(\.scenePhase) private var scenePhase
     @SceneStorage("workspace") private var page = 2
     @SceneStorage("inspector") private var inspector = true
     @State private var frame: StageFrame?
@@ -45,7 +46,7 @@ struct Editor: View {
     @State private var connected = false
     @State private var stick: CGPoint?
     @State private var exportJob: Task<Void,Never>?
-    @State private var stageJob: Task<StageFrame,Error>?
+    @State private var previews = StagePreviewQueue()
     @AppStorage("metrics") private var showMetrics = true
     @AppStorage("hints") private var hints = true
     @AppStorage("savePreparedMotion") private var savePreparedMotion = false
@@ -119,9 +120,9 @@ struct Editor: View {
             if page == 2 { time = 0; frame = nil }
         }
         .onChange(of:recoveryChoice) { _,_ in time = 0; fitZoom() }
-        .onDisappear { run.cancel(); exportJob?.cancel(); stageJob?.cancel(); clipJob?.cancel() }
-        .task(id:request) { await refresh(request) }
-        .task(id:playing) { await playback() }
+        .onDisappear { run.cancel(); exportJob?.cancel(); previews.cancel(); clipJob?.cancel() }
+        .onChange(of:request,initial:true) { _,input in refresh(input) }
+        .task(id:playing && scenePhase != .background) { await playback() }
         .fileImporter(isPresented:$importing,allowedContentTypes:Engine.inputExtensions.map { UTType(filenameExtension:$0) ?? .data },allowsMultipleSelection:isMotion) { result in
             switch result {
             case .success(let urls): load(urls, replace:replacing)
@@ -288,49 +289,64 @@ struct Editor: View {
         if isMotion { camera.yaw = -0.47; camera.pitch = 0.20 }
     }
     private func cancel() {
-        clipJob?.cancel(); run.cancel(); stageJob?.cancel(); exportJob?.cancel(); busy = false; playing = false
+        clipJob?.cancel(); run.cancel(); previews.cancel(); exportJob?.cancel(); busy = false; playing = false
         status = "Cancelled"
     }
 
     private func playback() async {
-        guard playing else { return }
-        var last = ProcessInfo.processInfo.systemUptime
+        guard playing, scenePhase != .background else { return }
+        let clock = ContinuousClock()
+        var next = clock.now, last = next
         while !Task.isCancelled {
-            do { try await Task.sleep(for:.milliseconds(16)) } catch { return }
+            next += .seconds(1.0/60)
+            if clock.now > next { next = clock.now }
+            do { try await Task.sleep(until:next,clock:clock) } catch { return }
             guard !busy,let frame,frame.duration > 0 else { continue }
             if isMotion && controller && active, let pad = GCController.controllers().first?.extendedGamepad {
                 let axis = pad.leftThumbstick
                 stick = CGPoint(x:Double(axis.xAxis.value),y:max(0,Double(axis.yAxis.value)))
             }
-            let now = ProcessInfo.processInfo.systemUptime
-            time = (time+(now-last)/frame.duration).truncatingRemainder(dividingBy:1)
+            let now = clock.now
+            // Advance with wall time but never jump across a take after a stalled fit.
+            let delta = min(0.1,(now-last) / .seconds(1))
+            time = (time+delta/frame.duration).truncatingRemainder(dividingBy:1)
             last = now
         }
     }
 
-    private func refresh(_ input: Request) async {
-        guard input.page != 3 && input.page != Workspace.names.count-1 else { busy = false; return }
-        if Task.isCancelled { return }
-        busy = true
-        do {
-            if !playing { try await Task.sleep(for:.milliseconds(55)) }
-            let task = Task.detached(priority:.userInitiated) {
-                try Engine.stage(input.project,page:input.page,mode:input.mode,time:input.time,source:input.source)
-            }
-            stageJob = task
-            let result = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
-            try Task.checkCancellation()
-            frame = result; revision += 1; failure = nil
-        } catch {
-            guard !Task.isCancelled else { return }
-            if !(error is CancellationError) { failure = error.localizedDescription; frame = nil; playing = false }
+    private func refresh(_ input: Request) {
+        guard input.page != 3 && input.page != Workspace.names.count-1 else {
+            previews.cancel()
+            busy = false
+            return
         }
-        busy = false
+        busy = true
+        let session = document.motionCache
+        previews.submit {
+            try Engine.stage(input.project,page:input.page,mode:input.mode,time:input.time,
+                             source:input.source,session:session)
+        } publish: { result in
+            guard input == request else { return }
+            busy = false
+            switch result {
+            case .success(let next):
+                frame = next
+                revision += 1
+                failure = nil
+            case .failure(let error):
+                if !(error is CancellationError) {
+                    failure = error.localizedDescription
+                    frame = nil
+                    playing = false
+                }
+            }
+        }
     }
 
     private func save() {
         let source = document.project.withoutHistory
         let file = preparedSource
+        let original = document.configuration?.fileURL
         let choice = exportChoice
         guard let item = Workspace.exports.first(where:{ $0.id == choice }) else { return }
         let panel = NSSavePanel()
@@ -338,16 +354,18 @@ struct Editor: View {
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let runtime = Bundle.main.resourceURL?.appendingPathComponent("Runtime")
+        let session = document.motionCache
         exporting = true; failure = nil; output = nil
         exportJob = Task {
             defer { exporting = false }
             do {
                 let worker = Task.detached(priority:.userInitiated) {
+                    try Engine.checkDestination(url,source:original)
                     if choice == "Runtime" {
                         guard let runtime else { throw StudioError("Runtime files are missing from this build.") }
-                        try FileManager.default.copyItem(at:runtime,to:url)
+                        try Engine.copyRuntime(runtime,to:url)
                     } else {
-                        try Engine.exportChoice(source,name:choice,to:url,source:file)
+                        try Engine.exportChoice(source,name:choice,to:url,source:file,session:session)
                     }
                 }
                 try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }

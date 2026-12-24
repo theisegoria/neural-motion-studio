@@ -284,6 +284,10 @@ enum MotionHoldout {
         if conditioned { args.removeLast() }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted,.sortedKeys]
+        if args.first == "--exports" {
+            guard !conditioned else { throw StudioError("An exported controller already has a fixed fit.") }
+            return String(decoding: try encoder.encode(exported(Array(args.dropFirst()))), as: UTF8.self)
+        }
         if args == ["--stance-study"] {
             return String(decoding:try encoder.encode(stanceStudy(conditioned:conditioned)),as:UTF8.self)
         }
@@ -308,5 +312,96 @@ enum MotionHoldout {
             }]
         }
         return String(decoding:try encoder.encode(Report(runs:runs)),as:UTF8.self)
+    }
+}
+
+extension MotionHoldout {
+    struct ExportTake: Encodable {
+        let take: Identity
+        let database, learned: Score
+        let streamingDatabase, streamingLearned: Tracking
+        /// Includes host queries, playback, hashing and comparison work.
+        let databasePlaybackSeconds, learnedPlaybackSeconds: Double
+    }
+
+    struct ExportReport: Encodable {
+        let format = "nmotion.export-holdout/1"
+        let databaseSHA256, learnedSHA256: String
+        let playback: PlaybackSettings
+        let takes: [ExportTake]
+    }
+
+    /// Reopen the exact two user-selected files without running the fitter. Check the fit
+    /// project's rows, joint order, segment boundaries and normalization before a C call.
+    static func exported(_ args: [String]) throws -> ExportReport {
+        guard (4...19).contains(args.count), !args.contains(where: { $0.hasPrefix("--") }) else {
+            throw StudioError("Use holdout --exports database.nmotion learned.nmotion fit.nmotionproject test.nmotionproject …")
+        }
+        func data(_ i: Int) throws -> Data { try Data(contentsOf: URL(fileURLWithPath: args[i])) }
+        let database = try data(0), learned = try data(1)
+        let project = try Project.read(data(2))
+        let train = try Take.read(project, tag: "fit")
+        let settings = PlaybackSettings(project)
+        let metadataEnd = 32 + train.db.featureMetadata().count
+        guard database == train.db.pack(model: nil), learned.count >= metadataEnd,
+              database.prefix(8) == learned.prefix(8), database[12..<metadataEnd] == learned[12..<metadataEnd] else {
+            throw StudioError("The exported model, database and fit project do not describe the same motion.")
+        }
+        var split = Split(train), results = [ExportTake]()
+        try database.withUnsafeBytes { dbBytes in
+            try learned.withUnsafeBytes { netBytes in
+                var db = nmotion(), net = nmotion()
+                guard nmotion_open(&db, dbBytes.baseAddress, dbBytes.count) == 1, db.learned == 0,
+                      nmotion_open(&net, netBytes.baseAddress, netBytes.count) == 1, net.learned == 1 else {
+                    throw StudioError("Cannot reopen the supplied database and learned controller.")
+                }
+                var normalized = [Float](repeating: 0, count: 27)
+                var out = [Float](repeating: 0, count: train.db.clip.names.count * 7)
+                for i in 3..<args.count {
+                    let take = try Take.read(Project.read(data(i)), tag: "test-\(i-2)")
+                    try split.admit(take, against: train)
+                    for j in take.ids.indices {
+                        let observed = try take.interval(j), parents = observed.clip.parents
+                        var nearest = Errors(), predicted = Errors()
+                        for f in observed.features.indices {
+                            try Task.checkCancellation()
+                            let target = Pose.from(observed.vector(f)).world(parents)
+                            nmotion_normalize(&db, observed.features[f], &normalized)
+                            guard normalized.allSatisfy(\.isFinite),
+                                  nmotion_nearest_weighted(&db, normalized, settings.weights, &out, nil) >= 0,
+                                  out.allSatisfy(\.isFinite) else {
+                                throw StudioError("Invalid nearest-neighbour output at frame \(f).")
+                            }
+                            try nearest.record(Pose.from(out), target, parents: parents, frame: f)
+                            guard nmotion_predict(&net, normalized, 0, &out) == 1, out.allSatisfy(\.isFinite) else {
+                                throw StudioError("Invalid learned output at frame \(f).")
+                            }
+                            try predicted.record(Pose.from(out), target, parents: parents, frame: f)
+                        }
+                        guard let a = nearest.score(), let b = predicted.score(),
+                              a.samples == take.ids[j].frames, b.samples == a.samples else {
+                            throw StudioError("Incomplete coverage of the reserved take.")
+                        }
+                        let clock = ContinuousClock(), start = clock.now
+                        let classic = try track(database, train: train.db, observed: observed, learned: false,
+                                                limit: a.samples, settings: settings)
+                        let middle = clock.now
+                        let network = try track(learned, train: train.db, observed: observed, learned: true,
+                                                limit: b.samples, settings: settings)
+                        let end = clock.now
+                        guard classic.error.samples == a.samples, network.error.samples == b.samples,
+                              classic.contact.pairs == network.contact.pairs else {
+                            throw StudioError("Unequal streaming playback coverage.")
+                        }
+                        results.append(.init(take: take.ids[j], database: a, learned: b,
+                                             streamingDatabase: classic, streamingLearned: network,
+                                             databasePlaybackSeconds: (middle - start) / .seconds(1),
+                                             learnedPlaybackSeconds: (end - middle) / .seconds(1)))
+                    }
+                }
+            }
+        }
+        return ExportReport(databaseSHA256: RetargetBinding.hash(database), learnedSHA256: RetargetBinding.hash(learned),
+                            playback: settings, takes: results)
     }
 }

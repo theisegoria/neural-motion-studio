@@ -33,6 +33,49 @@ public struct StageFrame: Sendable {
     public var metrics: [(String,String)] = []
 }
 
+/// A single stage renderer per window. Scrubbing can replace the pending
+/// request, but never queues work for every intermediate slider position.
+@MainActor public final class StagePreviewQueue {
+    private struct Request {
+        let render: @Sendable () throws -> StageFrame
+        let publish: @MainActor (Result<StageFrame, Error>) -> Void
+    }
+    private var pending: Request?
+    private var current: Task<StageFrame, Error>?
+    private var consumer: Task<Void, Never>?
+    private var cancelled = false
+
+    public init() {}
+
+    public func submit(_ render: @escaping @Sendable () throws -> StageFrame,
+                       publish: @escaping @MainActor (Result<StageFrame, Error>) -> Void) {
+        pending = Request(render: render, publish: publish)
+        current?.cancel()
+        guard consumer == nil else { return }
+        consumer = Task {
+            defer { consumer = nil }
+            while let request = pending {
+                pending = nil
+                cancelled = false
+                let work = Task.detached(priority: .userInitiated, operation: request.render)
+                current = work
+                let result = await work.result
+                current = nil
+                // A superseded error is as stale as a superseded frame.
+                if !cancelled && pending == nil { request.publish(result) }
+            }
+        }
+    }
+
+    public func cancel() {
+        pending = nil
+        cancelled = true
+        current?.cancel()
+    }
+
+    func waitUntilIdle() async { await consumer?.value }
+}
+
 /// Background jobs check this gate at computation boundaries. UI controls never wait for the worker.
 public final class TrainingGate: @unchecked Sendable {
     private let condition = NSCondition()
