@@ -78,6 +78,8 @@ Open a writable copy of [History.nmotionproject](Examples/History.nmotionproject
 
 A project with history may contain deleted data. Use the [history commands](docs/STUDIO_PROJECT.md) to make a clean copy of the current content before sharing.
 
+The `mirror`, `clean`, `retarget`, `lock-feet`, `fit-mode`, `getups` and `tag-getup` commands write a new project and preserve existing output files. For a project with saved history, choose a new `.nmotionproject` beside the original so linked assets still resolve. A change adds one undo step. Reapplying the same setting keeps pending redo steps.
+
 ```sh
 mkdir -p build
 work=$(mktemp -d "$PWD/build/history-demo.XXXXXXXX")

@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import simd
 #if os(macOS)
 import ObjectiveC
@@ -242,7 +243,44 @@ public enum Engine {
             let rotated = rig.joints.filter { $0.rotation != nil }.count
             return "Wrote a version 2 rig with \(rig.joints.count) joints and \(rotated) rest rotations."
         }
-        var p = try Project.read(Data(contentsOf: source))
+        // A project edit must carry the verified timeline and linked assets into
+        // the copy. Runtime exports continue to read only the visible payload.
+        let editName = [
+            "fit-mode": "Change training method", "getups": "Include four get-ups",
+            "tag-getup": "Tag get-up", "lock-feet": "Lock controller feet",
+            "retarget": "Apply Rig", "clean": "Clean planted feet", "mirror": "Mirror motion"
+        ][arguments[0]]
+        let timeline = try editName.map { _ in
+            try HistoryTimeline(data: HistoryTimeline.file(source), tool: Studio.cli)
+        }
+        let original = try Project.read(timeline?.current ?? Data(contentsOf: source))
+        func saveEdit(_ project: Project, to destination: URL) throws {
+            guard var history = timeline, let editName, history.warnings.isEmpty else {
+                throw StudioError("Verify the project history before editing.")
+            }
+            if history.enrolled {
+                guard destination.pathExtension == Studio.projectExtension,
+                      destination.deletingLastPathComponent().standardizedFileURL ==
+                        source.deletingLastPathComponent().standardizedFileURL else {
+                    throw StudioError("Choose a new .nmotionproject beside the original to keep relative history references valid.")
+                }
+            }
+            // Leave redo intact when the setting already has the requested value.
+            if project != original { try history.record(project.encoded(), op: editName) }
+            // Publish the complete document at once, even if another command
+            // claims the requested path while this motion is being prepared.
+            let scratch = destination.deletingLastPathComponent()
+                .appendingPathComponent(".motion-edit-" + UUID().uuidString)
+            try Task.checkCancellation()
+            try history.encoded().write(to: scratch, options: .atomic)
+            defer { try? FileManager.default.removeItem(at: scratch) }
+            try Task.checkCancellation()
+            guard renamex_np(scratch.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
+                if errno == EEXIST { throw StudioError("Choose a new output path. Existing files are preserved.") }
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+        }
+        var p = original
         if arguments[0] == "derive" { return try DerivedStore.command(p,source:source,Array(arguments.dropFirst(2))) }
         // A current store beside the project supplies cleaned and retargeted poses.
         let derived = DerivedStore.sidecar(source)
@@ -250,7 +288,7 @@ public enum Engine {
             guard arguments.count == 5, ["--conditioned","--original"].contains(arguments[2]),
                   arguments[3] == "--out" else { throw StudioError(help) }
             p.conditionedFit = arguments[2] == "--conditioned"
-            try p.encoded().write(to:URL(fileURLWithPath:arguments[4]),options:.withoutOverwriting)
+            try saveEdit(p, to: URL(fileURLWithPath:arguments[4]))
             return p.conditionedFit ? "Saved the conditioned fit.":"Saved the original fit."
         }
         if ["train","networks","evaluate"].contains(arguments[0]), arguments.last == "--conditioned" {
@@ -269,7 +307,7 @@ public enum Engine {
             }
             let target = try out()
             _ = try Database(project:p)
-            try p.encoded().write(to:target,options:.withoutOverwriting)
+            try saveEdit(p, to: target)
             return "Saved a project with recovery. Export features or train to include the get-up set."
         }
         if ["match","evaluate"].contains(arguments[0]),
@@ -287,7 +325,7 @@ public enum Engine {
             guard destination.standardizedFileURL != source.standardizedFileURL else { throw StudioError(help) }
             p.lockControllerFeet = true
             try Database(project:p).validatePlantChains()
-            try p.encoded().write(to:destination,options:.atomic)
+            try saveEdit(p, to: destination)
             return "Enabled controller plants. NMOT model bytes are unchanged."
         }
         if arguments[0] == "rig" {
@@ -321,7 +359,7 @@ public enum Engine {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys,.prettyPrinted]
             let json = try encoder.encode(report)
-            try next.encoded().write(to:output,options:.atomic)
+            try saveEdit(next, to: output)
             return String(decoding:json,as:UTF8.self)
         }
         if arguments[0] == "clean" {
@@ -336,14 +374,14 @@ public enum Engine {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted,.sortedKeys]
             let json = try encoder.encode(report)
-            try next.encoded().write(to:destination,options:.atomic)
+            try saveEdit(next, to: destination)
             return String(decoding:json,as:UTF8.self)
         }
         if arguments[0] == "mirror" {
             var reflected = p
             reflected["mirror"] = p["mirror"] > 0.5 ? 0:1
             _ = try Clip.load(reflected)
-            try reflected.encoded().write(to:out(),options:.atomic)
+            try saveEdit(reflected, to: out())
             return "Saved reflected project."
         }
         let (db,model) = try cache.read(p,train: ["train","evaluate","networks"].contains(arguments[0]),derived:derived)
