@@ -37,7 +37,7 @@ func execute() throws -> String {
     case "--version" where args.count == 1:
         return "\(Studio.cli) \(Studio.version)"
     case "demo" where args.count == 3 && args[1] == "--out":
-        try Project().encoded().write(to: URL(fileURLWithPath: args[2]), options: .atomic)
+        try Engine.writeDemo(to: URL(fileURLWithPath: args[2]))
         return args[2]
     case "inspect" where args.count == 2 && args[1].hasSuffix("." + Studio.projectExtension):
         let p = try read(args[1])

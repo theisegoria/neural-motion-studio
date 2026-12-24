@@ -18,7 +18,7 @@ The importer recognizes foot, ankle and toe names. For unusual naming it uses th
 
 ## Command line
 
-Run these after building and adding the product directory to PATH.
+Run these after building and adding the product directory to PATH. Choose a new path for `demo`. It preserves existing files and links. The `export` command also rejects paths that refer to its input project.
 
 ```sh
 neural-motion demo --out walk.nmotionproject

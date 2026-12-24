@@ -191,6 +191,25 @@ public enum Engine {
         try db.pack(model: model).write(to: url,options: .atomic)
     }
 
+    public static func writeDemo(to destination: URL) throws {
+        try writeNewProject(Project().encoded(), to: destination)
+    }
+
+    // Publish the complete document at once, even if another command claims
+    // the requested path while this motion is being prepared.
+    private static func writeNewProject(_ bytes: Data, to destination: URL) throws {
+        let scratch = destination.deletingLastPathComponent()
+            .appendingPathComponent(".motion-edit-" + UUID().uuidString)
+        try Task.checkCancellation()
+        try bytes.write(to: scratch, options: .atomic)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        try Task.checkCancellation()
+        guard renamex_np(scratch.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
+            if errno == EEXIST { throw StudioError("Choose a new output path. Existing files are preserved.") }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
     public static func run(_ args: [String]) throws -> String {
         if args.first == "holdout" { return try MotionHoldout.command(Array(args.dropFirst())) }
         var arguments = args
@@ -267,18 +286,7 @@ public enum Engine {
             }
             // Leave redo intact when the setting already has the requested value.
             if project != original { try history.record(project.encoded(), op: editName) }
-            // Publish the complete document at once, even if another command
-            // claims the requested path while this motion is being prepared.
-            let scratch = destination.deletingLastPathComponent()
-                .appendingPathComponent(".motion-edit-" + UUID().uuidString)
-            try Task.checkCancellation()
-            try history.encoded().write(to: scratch, options: .atomic)
-            defer { try? FileManager.default.removeItem(at: scratch) }
-            try Task.checkCancellation()
-            guard renamex_np(scratch.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
-                if errno == EEXIST { throw StudioError("Choose a new output path. Existing files are preserved.") }
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-            }
+            try writeNewProject(history.encoded(), to: destination)
         }
         var p = original
         if arguments[0] == "derive" { return try DerivedStore.command(p,source:source,Array(arguments.dropFirst(2))) }
