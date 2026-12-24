@@ -13,6 +13,7 @@ trap cleanup EXIT
 read_release_files
 # Keep the byte-for-byte copy tests below independent of the final link pass.
 stage_release_files "$work/links"
+[[ -s "$work/links/docs/RecordedPlayback.md" ]] || fail "Missing the recorded playback guide linked from README.md."
 revision="$(release_revision)"
 if [[ -z "$revision" ]]; then
     pin_release_links "$work/links" ""

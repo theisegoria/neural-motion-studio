@@ -31,6 +31,7 @@ docs/Engine.md
 docs/HANDOFF.md
 docs/MOTION_CAPTURE.md
 docs/NMOTION_FORMAT.md
+docs/RecordedPlayback.md
 docs/Release.md
 docs/Roadmap.md
 docs/STUDIOLINK.md
