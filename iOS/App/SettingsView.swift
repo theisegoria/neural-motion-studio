@@ -1,5 +1,18 @@
+import CompanionFormat
 import MotionCaptureCore
 import SwiftUI
+
+struct PerformerWarning: View {
+    let label: String
+
+    var body: some View {
+        if !CaptureFormat.acceptsPerformer(label) {
+            Text("Shorten this label. It uses \(label.utf8.count) UTF-8 bytes. The limit is \(CaptureFormat.maximumPerformerBytes).")
+                .font(.footnote).foregroundStyle(.red)
+                .accessibilityIdentifier("performer-warning")
+        }
+    }
+}
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
@@ -19,6 +32,7 @@ struct SettingsView: View {
                     Toggle("Use camera pose (Vision) always", isOn: $model.settings.forceVision).accessibilityIdentifier("force-vision")
                     Toggle("Leave out joints that were never tracked", isOn: $model.settings.dropUntracked)
                     TextField("Default label, such as walk 1", text: $model.settings.performer).accessibilityIdentifier("default-performer")
+                    PerformerWarning(label: model.settings.performer)
                 } header: {
                     Text("Capture")
                 } footer: {

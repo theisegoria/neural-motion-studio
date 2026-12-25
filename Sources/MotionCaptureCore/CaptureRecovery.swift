@@ -8,7 +8,10 @@ import simd
 public struct PendingTake: Sendable {
     public let id: UUID
     public let recording: CapturePipeline.Recording
-    public let options: MotionCapture.Options
+    public private(set) var options: MotionCapture.Options
+    /// Keep a correction editable until publication succeeds, even if a retry
+    /// fails after the replacement itself has passed the byte limit.
+    public let allowsLabelRepair: Bool
     public let date: Date
     public let movie: URL?
     public let expectedMovie: Bool
@@ -18,9 +21,20 @@ public struct PendingTake: Sendable {
         self.id = id
         self.recording = recording
         self.options = options
+        allowsLabelRepair = !CaptureFormat.acceptsPerformer(options.performer)
         self.movie = movie
         self.date = date
         self.expectedMovie = expectedMovie || movie != nil
+    }
+
+    /// A previous version could archive a label that the library cannot publish.
+    /// All other metadata, including valid labels, belongs to the original take.
+    public func repairingLabel(_ replacement: String) throws -> PendingTake {
+        guard allowsLabelRepair else { return self }
+        try CaptureFormat.checkPerformer(replacement)
+        var corrected = self
+        corrected.options.performer = replacement
+        return corrected
     }
 }
 

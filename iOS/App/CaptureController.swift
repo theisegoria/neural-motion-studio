@@ -46,7 +46,12 @@ import UIKit
     @ObservationIgnored private let finishVideo: @MainActor (ReferenceVideo?) async -> URL?
     @ObservationIgnored private var pipeline: CapturePipeline?
     @ObservationIgnored private var sourceID = UUID()
-    private(set) var pending: PendingTake?
+    @ObservationIgnored private var recordingPerformer = ""
+    private(set) var pending: PendingTake? {
+        didSet { recoveryPerformer = pending?.options.performer ?? "" }
+    }
+    var recoveryPerformer = ""
+    var needsLabelRepair: Bool { pending?.allowsLabelRepair == true }
     @ObservationIgnored private var live = [LiveSource]()
     @ObservationIgnored private var tap = VideoTap()
     @ObservationIgnored private var countdown: Task<Void, Never>?
@@ -172,7 +177,9 @@ import UIKit
     }
 
     private func begin() {
-        guard pipeline != nil else { return }
+        guard pipeline != nil, let performer = model?.settings.performer,
+              CaptureFormat.acceptsPerformer(performer) else { return }
+        recordingPerformer = performer
         failure = nil
         saved = nil
         let seconds = options.countdown
@@ -212,7 +219,7 @@ import UIKit
         // Never pair a take with a movie from a different tracking session.
         if cameraSource != recording.raw.source { writer?.discard() }
         let settings = model.settings
-        let options = MotionCapture.Options(frameRate: settings.frameRate, filter: settings.filter, performer: settings.performer,
+        let options = MotionCapture.Options(frameRate: settings.frameRate, filter: settings.filter, performer: recordingPerformer,
                                             dropUntracked: settings.dropUntracked)
         let date = Date()
         let time = SaveTime()
@@ -258,15 +265,11 @@ import UIKit
     private func save(_ request: PendingTake, to model: AppModel, withoutVideo: Bool = false) async {
         let store = model.store, app = AppModel.app, device = model.device(), recovery = model.recovery
         do {
-            guard withoutVideo || !request.expectedMovie || request.movie != nil else {
-                throw CaptureError("The reference movie could not be completed. Save the motion without video or discard the take.")
-            }
             #if targetEnvironment(simulator)
             if options.simulateWriteFailure { throw CocoaError(.fileWriteOutOfSpace) }
             #endif
             let entries = try await Task.detached {
-                try store.save(request.recording, options: request.options, app: app, device: device,
-                               video: withoutVideo ? nil : request.movie, now: request.date, recoveryID: request.id)
+                try store.save(request, app: app, device: device, withoutVideo: withoutVideo)
             }.value
             model.refresh()
             if recoveryCoverage != .none {
@@ -301,12 +304,18 @@ import UIKit
     func retrySave(withoutVideo: Bool = false) {
         guard phase == .saveFailed, let pending, let model else { return }
         guard withoutVideo ? canSaveWithoutVideo : !movieMissing else { return }
+        let request: PendingTake
+        do { request = try pending.repairingLabel(recoveryPerformer) }
+        catch {
+            failure = error.localizedDescription
+            return
+        }
         phase = .saving
         failure = nil
         let time = SaveTime()
         Task {
             defer { time.end() }
-            await save(pending, to: model, withoutVideo: withoutVideo)
+            await save(request, to: model, withoutVideo: withoutVideo)
         }
     }
 

@@ -10,6 +10,17 @@ public enum CaptureFormat {
     public static let maximumBundleBytes = 1 << 30
     public static let manifestName = "manifest.json"
     public static let maximumManifestBytes = 1 << 20
+    public static let maximumPerformerBytes = 256
+
+    public static func acceptsPerformer(_ label: String) -> Bool {
+        label.utf8.count <= maximumPerformerBytes
+    }
+
+    public static func checkPerformer(_ label: String) throws {
+        guard acceptsPerformer(label) else {
+            throw CaptureError("Shorten the performer label to \(maximumPerformerBytes) UTF-8 bytes or fewer.")
+        }
+    }
 }
 
 public struct CaptureError: LocalizedError, Sendable, Equatable {
@@ -221,11 +232,12 @@ public struct CaptureManifest: Codable, Equatable, Sendable {
                 throw CaptureError("The capture trim must name a first and last raw frame.")
             }
         }
+        try CaptureFormat.checkPerformer(studio.performer)
         guard ["arkit", "vision"].contains(studio.source), (1...240).contains(studio.frameRate),
               (2...72_000).contains(studio.frameCount), (3...256).contains(studio.jointCount),
               (0...studio.frameCount).contains(studio.untrackedFrames),
               studio.markers?.allSatisfy({ (0..<studio.frameCount).contains($0) }) ?? true,
-              studio.filter.valid, studio.performer.utf8.count <= 256, (notes?.utf8.count ?? 0) <= 4096,
+              studio.filter.valid, (notes?.utf8.count ?? 0) <= 4096,
               studio.estimatedScale.map({ $0.isFinite && $0 > 0 }) ?? true else {
             throw CaptureError("Invalid studio block in the manifest.")
         }

@@ -522,6 +522,125 @@ func recoveryRoundTripsRawTakeAndOriginalOptions(useVision: Bool) throws {
     #expect(store.entries().count == 1)
 }
 
+@Test func recoveryRepairsOversizedPerformerWithoutChangingTheRecording() throws {
+    let fm = FileManager.default, root = try scratch()
+    defer { try? fm.removeItem(at: root) }
+    let movie = root.appendingPathComponent("reference.mov")
+    let video = Data("test movie".utf8)
+    try video.write(to: movie)
+    let original = try pendingFixture(movie: movie)
+    let exact = String(repeating: "歩", count: 85) + "A"
+    #expect(exact.utf8.count == 256 && CaptureFormat.acceptsPerformer(exact))
+    #expect(CaptureFormat.acceptsPerformer("") && !CaptureFormat.acceptsPerformer(exact + "B"))
+    #expect(try original.repairingLabel(exact).options == original.options)
+    var options = original.options
+    options.performer = String(repeating: "歩", count: 86)
+    let legacy = PendingTake(id: original.id, recording: original.recording, options: options,
+                             movie: movie, date: original.date)
+    let store = TakeStore(folder: root.appendingPathComponent("captures"), protect: false)
+    #expect(throws: CaptureError.self) {
+        try store.save(legacy.recording, options: options, app: app, device: device, video: movie)
+    }
+    #expect(!fm.fileExists(atPath: store.folder.path))
+    let recovery = CaptureRecovery(folder: root.appendingPathComponent("private"), protect: false)
+    #expect(try recovery.preserve(legacy) == .complete)
+    try fm.removeItem(at: movie)
+    let restored = try recovery.restore()
+    #expect(throws: CaptureError.self) { try restored.repairingLabel(exact + "B") }
+    let repaired = try restored.repairingLabel(exact)
+    options.performer = exact
+    #expect(repaired.id == original.id && repaired.date == original.date && repaired.options == options)
+    #expect(repaired.movie == restored.movie && repaired.expectedMovie)
+    #expect(try recovery.restore().options == legacy.options)
+    let saved = try #require(store.save(repaired, app: app, device: device).first)
+    let bundle = try store.open(saved)
+    #expect(bundle.manifest.studio.performer == exact)
+    #expect(UUID(uuidString: bundle.manifest.captureId) == original.id)
+    let originalRaw = try original.recording.raw.encoded()
+    #expect(try bundle.data(role: "raw") == originalRaw)
+    #expect(try bundle.data(role: "video") == video)
+    #expect(throws: CaptureError.self) { try store.rewrite(saved, options: legacy.options) }
+    #expect(try store.open(saved).manifestData == bundle.manifestData)
+    var invalid = bundle.manifest
+    invalid.studio.performer = legacy.options.performer
+    #expect(throws: CaptureError.self) { try invalid.validate() }
+}
+
+@Test func oversizedActionCannotReplaceOrPublishAnUnreadableTake() throws {
+    let fm = FileManager.default, root = try scratch()
+    defer { try? fm.removeItem(at: root) }
+    let movie = root.appendingPathComponent("reference.mov")
+    let video = Data("preserved reference".utf8)
+    try video.write(to: movie)
+    let original = try pendingFixture(movie: movie)
+    let store = TakeStore(folder: root.appendingPathComponent("captures"), protect: false)
+    let first = try #require(store.save(original, app: app, device: device).first)
+    let before = try store.open(first)
+    let raw = try before.data(role: "raw")
+
+    // Quotes and line breaks take more bytes in JSON than in the text field.
+    var draft = before.manifest
+    let prefix = "歩\n\""
+    draft.studio.action = prefix
+    let room = CaptureFormat.maximumManifestBytes - (try draft.encoded().count)
+    let exact = prefix + String(repeating: "\"", count: room / 2) + String(repeating: "x", count: room % 2)
+    var options = original.options
+    options.action = exact + "x"
+    draft.studio.action = options.action
+    #expect(try draft.encoded().count == CaptureFormat.maximumManifestBytes + 1)
+    #expect(throws: CaptureError.self) { try store.rewrite(first, options: options) }
+    #expect(throws: CaptureError.self) {
+        try store.save(original.recording, options: options, app: app, device: device, video: movie)
+    }
+    #expect(try fm.contentsOfDirectory(atPath: store.folder.path) == [first.id])
+    let unchanged = try store.open(first)
+    #expect(unchanged.manifestData == before.manifestData)
+    #expect(try unchanged.data(role: "raw") == raw)
+    #expect(try unchanged.data(role: "video") == video)
+
+    options.action = exact
+    let retry = try store.rewrite(first, options: options)
+    let saved = try store.open(retry)
+    #expect(saved.manifestData.count == CaptureFormat.maximumManifestBytes)
+    #expect(saved.manifest.studio.action == exact)
+    #expect(try saved.data(role: "raw") == raw)
+    #expect(try saved.data(role: "video") == video)
+}
+
+@Test func repairedLabelRetryRequiresExactBytesButNormalRecoveryPreservesLibraryEdits() throws {
+    let fm = FileManager.default, root = try scratch()
+    defer { try? fm.removeItem(at: root) }
+    let store = TakeStore(folder: root.appendingPathComponent("captures"), protect: false)
+    let recovery = CaptureRecovery(folder: root.appendingPathComponent("private"), protect: false)
+    let original = try pendingFixture()
+    var options = original.options
+    options.performer = String(repeating: "歩", count: 86)
+    let legacy = PendingTake(id: original.id, recording: original.recording, options: options,
+                             movie: nil, date: original.date)
+    try #require(try recovery.preserve(legacy) == .complete)
+    let previous = try legacy.repairingLabel("Café")
+    let first = try #require(store.save(previous, app: app, device: device).first)
+    let before = try store.open(first).manifestData
+    // Relaunch after publication but before the recovery copy was cleared.
+    let request = try recovery.restore().repairingLabel("Cafe\u{301}")
+    #expect(request.options.performer == previous.options.performer)
+    #expect(!request.options.performer.utf8.elementsEqual(previous.options.performer.utf8))
+    #expect(throws: CaptureError.self) { try store.save(request, app: app, device: device) }
+    #expect(throws: CaptureError.self) {
+        try store.save(request.repairingLabel("Other"), app: app, device: device)
+    }
+    #expect(try recovery.restore().options == legacy.options)
+    #expect(try store.open(first).manifestData == before)
+    let retry = try request.repairingLabel("Café")
+    #expect(try store.save(retry, app: app, device: device) == [first])
+
+    // A regular retry never requests a new label. Keep the version already
+    // edited in the library even if it differs from the original header.
+    #expect(!original.allowsLabelRepair)
+    #expect(try store.save(original, app: app, device: device) == [first])
+    #expect(try store.open(first).manifestData == before)
+}
+
 @Test func recoveryRetainsMotionIfMovieDisappearsOrChanges() throws {
     let fm = FileManager.default, root = try scratch()
     defer { try? fm.removeItem(at: root) }

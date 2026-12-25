@@ -11,6 +11,21 @@ Leaving **Capture** or switching away from the app cancels a countdown. During a
 live preview and asks iOS for time to save the take. Check **Library** when you return. A usable take needs
 at least two frames and a tracked body in at least one frame.
 
+The performer label can use up to 256 UTF-8 bytes. For example, 85 copies of 歩 use 255 bytes.
+Shorten or clear an oversized default in **Settings → Capture** before recording. Review checks
+the same limit when you edit a saved take.
+
+If an older unsaved take has a label over the limit, edit the label in **Capture** and choose
+**Retry Save**. Changing the default in Settings does not rename that recording. The original
+recovery copy stays intact until saving succeeds or you discard it. If you close the app before
+the save succeeds, you may need to shorten the label again. If an interrupted save left a
+part in the library, use the same repaired label or move the saved take out of the capture
+folder in Files before retrying. Ordinary retries keep any label already edited in the library.
+
+The complete manifest must fit within 1 MiB after JSON encoding. If a long action pushes
+the description over this limit, shorten it and save again. The original take and reference
+movie remain available after a rejected edit.
+
 If the library write fails or the reference movie cannot be completed, return to **Capture**. Identify the pending take by its performer, date, frame count and duration. If tracking data is available, the preview shows the first and last tracked poses from the front and a pose near the midpoint from the side. It skips gaps in tracking. Read the recovery message before closing the app.
 
 - **A protected copy is on this phone.** Open Capture again after restarting the app. Unlock the phone, check available space and choose **Retry Save**.

@@ -265,6 +265,76 @@ private func defaults() throws -> UserDefaults {
     #expect(capture.saved?.manifest.studio.performer == "Original")
 }
 
+@MainActor @Test func invalidDefaultBlocksRecordingAndLegacyLabelsCanBeRepaired() async throws {
+    let fm = FileManager.default, directory = scratch()
+    try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: directory) }
+    let folder = directory.appendingPathComponent("captures")
+    try Data([1]).write(to: folder) // Keep the first publication from succeeding.
+    let launch = LaunchOptions(arguments: ["-replay", "-countdown", "0"])
+    let model = AppModel(options: launch, defaults: try defaults(), folder: folder)
+    let invalid = String(repeating: "歩", count: 86), exact = String(repeating: "歩", count: 85) + "A"
+    let capture = model.capture
+    model.settings.performer = invalid
+    capture.start()
+    defer { capture.stop() }
+    capture.toggle()
+    try #require(capture.phase == .idle && capture.pending == nil)
+    model.settings.performer = exact
+    capture.toggle()
+    try #require(await wait { capture.status.frames >= 20 })
+    model.settings.performer = invalid
+    capture.stop()
+    try #require(await wait { capture.phase == .saveFailed })
+    let source = try model.recovery.restore()
+    #expect(source.options.performer == exact)
+
+    // Simulate a protected take from a build that accepted oversized defaults.
+    let movie = directory.appendingPathComponent("reference.mov")
+    let bytes = Data("archived video".utf8)
+    try bytes.write(to: movie)
+    var options = source.options
+    options.performer = invalid
+    let legacy = PendingTake(id: source.id, recording: source.recording, options: options, movie: movie, date: source.date)
+    try model.recovery.clear()
+    try #require(try model.recovery.preserve(legacy) == .complete)
+    try fm.removeItem(at: movie)
+    let reopened = AppModel(options: launch, defaults: try defaults(), folder: folder)
+    let next = reopened.capture
+    try #require(await wait { next.phase == .saveFailed })
+    try #require(next.needsLabelRepair && next.recoveryPerformer == invalid)
+    next.retrySave(withoutVideo: true)
+    next.retrySave()
+    #expect(next.phase == .saveFailed && next.pending?.id == source.id)
+    next.recoveryPerformer = exact
+    next.retrySave()
+    try #require(await wait { next.phase == .saveFailed })
+    #expect(next.pending?.options.performer == exact)
+    #expect(try reopened.recovery.restore().options == legacy.options)
+    try fm.removeItem(at: folder)
+
+    // One write made it to the library before cleanup. A different repair
+    // must leave the protected copy and its movie available for another try.
+    let repaired = try #require(next.pending)
+    let published = try #require(reopened.store.save(repaired, app: AppModel.app, device: reopened.device()).first)
+    next.recoveryPerformer = "different"
+    next.retrySave()
+    try #require(await wait { next.phase == .saveFailed })
+    #expect(next.needsLabelRepair && next.recoveryPerformer == "different")
+    #expect(next.failure?.contains("different performer label") == true)
+    #expect(try reopened.recovery.restore().options == legacy.options)
+    #expect(try reopened.store.open(published).data(role: "video") == bytes)
+    next.recoveryPerformer = exact
+    next.retrySave()
+    try #require(await wait { next.phase == .idle && next.saved != nil })
+    let entry = try #require(next.saved)
+    #expect(reopened.entries.count == 1 && entry.manifest.studio.performer == exact)
+    #expect(UUID(uuidString: entry.manifest.captureId) == legacy.id)
+    #expect(try reopened.store.load(entry).raw == legacy.recording.raw)
+    #expect(try reopened.store.open(entry).data(role: "video") == bytes)
+    #expect(try !reopened.recovery.hasPendingTake())
+}
+
 enum VideoRecovery: CaseIterable, Sendable {
     case motionOnly, withVideo, discard
 }

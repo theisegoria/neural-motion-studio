@@ -1,3 +1,4 @@
+import CompanionFormat
 import MotionCaptureCore
 import simd
 import SwiftUI
@@ -75,7 +76,9 @@ struct CaptureView: View {
     }
 
     private func recovery(_ capture: CaptureController) -> some View {
-        ScrollView {
+        @Bindable var capture = capture
+        let invalidLabel = capture.needsLabelRepair && !CaptureFormat.acceptsPerformer(capture.recoveryPerformer)
+        return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Label(capture.needsRestore ? "Recovery unavailable" : "Unsaved take",
                       systemImage: capture.needsRestore ? "lock.trianglebadge.exclamationmark" : "tray.and.arrow.down")
@@ -84,7 +87,13 @@ struct CaptureView: View {
                     let frames = take.recording.raw.frames
                     let duration = max(0, (frames.last?.timestamp ?? 0) - (frames.first?.timestamp ?? 0))
                     VStack(alignment: .leading, spacing: 10) {
-                        if !take.options.performer.isEmpty {
+                        if capture.needsLabelRepair {
+                            Text("Edit this take’s label before saving.").font(.headline)
+                            TextField("Performer and take", text: $capture.recoveryPerformer)
+                                .textFieldStyle(.roundedBorder)
+                                .accessibilityIdentifier("recovery-performer")
+                            PerformerWarning(label: capture.recoveryPerformer)
+                        } else if !take.options.performer.isEmpty {
                             Text(verbatim: take.options.performer).font(.headline).lineLimit(2)
                         }
                         Text(take.date, format: .dateTime.month(.abbreviated).day().hour().minute().second())
@@ -122,11 +131,13 @@ struct CaptureView: View {
                     } else if !capture.movieMissing {
                         Button("Retry Save") { capture.retrySave() }
                             .buttonStyle(.borderedProminent)
+                            .disabled(invalidLabel)
                             .accessibilityIdentifier("retry-save")
                     }
                     if capture.canSaveWithoutVideo {
                         Button("Save Without Video…") { confirmWithoutVideo = true }
                             .buttonStyle(.bordered)
+                            .disabled(invalidLabel)
                             .confirmationDialog("Save this take without its reference video?",
                                                 isPresented: $confirmWithoutVideo, titleVisibility: .visible) {
                                 Button("Save Without Video", role: .destructive) { capture.retrySave(withoutVideo: true) }
@@ -176,7 +187,13 @@ struct CaptureView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("source-message")
             }
-            if let failure = capture.failure {
+            if capture.phase == .idle, !CaptureFormat.acceptsPerformer(model.settings.performer) {
+                Text("Shorten the default label in Settings to \(CaptureFormat.maximumPerformerBytes) UTF-8 bytes or fewer before recording.")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("record-label-warning")
+            } else if let failure = capture.failure {
                 Text(failure)
                     .font(.footnote)
                     .foregroundStyle(.orange)
@@ -211,7 +228,7 @@ struct CaptureView: View {
                     }
                 }
             }
-            .disabled(capture.phase == .saving)
+            .disabled(capture.phase == .saving || (capture.phase == .idle && !CaptureFormat.acceptsPerformer(model.settings.performer)))
             .accessibilityLabel(capture.phase == .idle ? "Record" : capture.phase == .recording ? "Stop" : "Cancel")
             .accessibilityIdentifier("record")
             Button { capture.mark() } label: {

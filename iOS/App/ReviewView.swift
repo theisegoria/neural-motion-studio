@@ -161,6 +161,7 @@ struct ReviewView: View {
             .disabled(trim.count <= 2 || working)
             Section("Label") {
                 TextField("Performer and take, such as walk 1", text: $performer).accessibilityIdentifier("performer")
+                PerformerWarning(label: performer)
                 TextField("Action", text: $action).accessibilityIdentifier("action")
             }
             .disabled(raw == nil || working)
@@ -181,7 +182,8 @@ struct ReviewView: View {
                 if let failure { Text(failure).foregroundStyle(.red).accessibilityIdentifier("review-failure") }
             }
             Section {
-                Button("Save changes") { save() }.disabled(working || !ready || model.deleting || model.link.sending)
+                Button("Save changes") { save() }
+                    .disabled(working || !ready || model.deleting || model.link.sending || !CaptureFormat.acceptsPerformer(performer))
                     .accessibilityIdentifier("save-take")
                 ShareLink(item: SharedTake(entry: entry, store: model.store), preview: SharePreview(entry.id)) {
                     Label("Share", systemImage: "square.and.arrow.up")

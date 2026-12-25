@@ -117,6 +117,11 @@ public struct CaptureBundle: Sendable {
             }
             try listed.validate()
             let data = try listed.encoded()
+            // The reader bounds the complete JSON document, including payload
+            // metadata and any escaping in free text. Check it before publication.
+            guard data.count <= CaptureFormat.maximumManifestBytes else {
+                throw CaptureError("The take description exceeds 1 MiB. Shorten the action or other labels and save again.")
+            }
             try data.write(to: staging.appendingPathComponent(CaptureFormat.manifestName), options: options)
             if protect { try protectTree(staging) }
             try fm.moveItem(at: staging, to: url)

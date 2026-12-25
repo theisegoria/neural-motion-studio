@@ -131,6 +131,28 @@ public struct TakeStore: Sendable {
     @discardableResult
     public func save(_ recording: CapturePipeline.Recording, options: MotionCapture.Options, app: CaptureManifest.App,
                      device: CaptureManifest.Device, video: URL? = nil, now: Date = Date(), recoveryID: UUID? = nil) throws -> [Entry] {
+        try publish(recording, options: options, app: app, device: device, video: video, now: now,
+                    recoveryID: recoveryID, matchRepairedLabel: false)
+    }
+
+    /// Preserve the intent of a user's explicit label repair across repeated
+    /// saves. Unedited retries can still reopen a take renamed in the library.
+    @discardableResult
+    public func save(_ take: PendingTake, app: CaptureManifest.App, device: CaptureManifest.Device,
+                     withoutVideo: Bool = false) throws -> [Entry] {
+        guard withoutVideo || !take.expectedMovie || take.movie != nil else {
+            throw CaptureError("The reference movie could not be completed. Save the motion without video or discard the take.")
+        }
+        return try publish(take.recording, options: take.options, app: app, device: device,
+                           video: withoutVideo ? nil : take.movie, now: take.date,
+                           recoveryID: take.id, matchRepairedLabel: take.allowsLabelRepair)
+    }
+
+    private func publish(_ recording: CapturePipeline.Recording, options: MotionCapture.Options,
+                         app: CaptureManifest.App, device: CaptureManifest.Device, video: URL?, now: Date,
+                         recoveryID: UUID?, matchRepairedLabel: Bool) throws -> [Entry] {
+        // Reject an invalid label before encoding the take or copying a movie.
+        try CaptureFormat.checkPerformer(options.performer)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         guard isDirectory(folder) else { throw CaptureError("The captures folder must be a directory, not a link.") }
         let raw = recording.raw
@@ -159,6 +181,10 @@ public struct TakeStore: Sendable {
                           existing.manifest.file(role: "raw")?.sha256 == CaptureBundle.sha256(rawData),
                           existing.manifest.studio.part == partOptions.part else {
                         throw CaptureError("Another take occupies the recovery destination. It was left in place.")
+                    }
+                    if matchRepairedLabel,
+                       !existing.manifest.studio.performer.utf8.elementsEqual(partOptions.performer.utf8) {
+                        throw CaptureError("A saved part has a different performer label. Use its label or move the saved take out of the library in Files before retrying.")
                     }
                     // A successful retry clears the recovery copy, including
                     // its movie. Never treat a motion-only save as a video save.
@@ -199,6 +225,7 @@ public struct TakeStore: Sendable {
     /// frames, the capture ID, the date and the video stay as they were.
     @discardableResult
     public func rewrite(_ entry: Entry, options: MotionCapture.Options) throws -> Entry {
+        try CaptureFormat.checkPerformer(options.performer)
         let bundle = try open(entry)
         let rawData = try bundle.data(role: "raw")
         let raw = try RawTake(data: rawData)
