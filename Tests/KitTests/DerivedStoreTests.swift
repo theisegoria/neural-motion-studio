@@ -193,13 +193,15 @@ private func json<T: Encodable>(_ value: T) throws -> Data {
 
     let index = store.appendingPathComponent(DerivedStore.indexName)
     let saved = try Data(contentsOf:index)
-    // Old resampling could stop short of the final pose even with an
-    // unchanged frame count. Never mix such poses with new contact data.
+    // Old imports could lose the final pose (revision 2) or include a mesh
+    // as a joint (revision 3). Never mix those poses with new contact data.
     var previous = try JSONDecoder().decode(DerivedStore.Index.self,from:saved)
-    previous.revision = 2
-    try JSONEncoder().encode(previous).write(to:index)
-    #expect(state(project) == .stale)
-    #expect(try Database(project:project,derived:store).pack(model:nil) == reference)
+    for revision in [2,3] {
+        previous.revision = revision
+        try JSONEncoder().encode(previous).write(to:index)
+        #expect(state(project) == .stale)
+        #expect(try Database(project:project,derived:store).pack(model:nil) == reference)
+    }
 
     // An interrupted refresh has no index. A truncated index restores nothing.
     try saved.prefix(saved.count/2).write(to:index)

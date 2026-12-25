@@ -323,9 +323,11 @@ extension Clip {
         var duration: Float = 0
         var total = 0
         for channel in animation.channels {
-            guard let id = channel.target.node, let j = slots[id], animation.samplers.indices.contains(channel.sampler) else { throw StudioError("Invalid animation channel.") }
-            let sampler = animation.samplers[channel.sampler]
+            guard let id = channel.target.node, g.nodes.indices.contains(id),
+                  animation.samplers.indices.contains(channel.sampler) else { throw StudioError("Invalid animation channel.") }
             if channel.target.path == "weights" { continue }
+            guard let j = slots[id] else { throw StudioError("Invalid animation channel.") }
+            let sampler = animation.samplers[channel.sampler]
             let rotation = channel.target.path == "rotation"
             let scale = channel.target.path == "scale"
             guard rotation || channel.target.path == "translation" || scale,

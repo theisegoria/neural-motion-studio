@@ -16,7 +16,7 @@ import simd
 /// the project and every array matches its recorded hash.
 enum DerivedStore {
     /// Increase when cleanup, transfer or import arithmetic changes stored results.
-    static let revision = 3
+    static let revision = 4
     static let indexName = "derived.json"
 
     struct Operation: Codable, Equatable {

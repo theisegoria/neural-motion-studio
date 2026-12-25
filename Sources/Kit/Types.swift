@@ -29,12 +29,26 @@ public struct Project: Codable, Sendable, Equatable {
     public let format: String
     public let version: Int
     public var name: String
-    public var values: [String: Double]
+    public var values: [String: Double] {
+        didSet { recordJointLayout() }
+    }
     public var input: Data?
     public var inputName: String?
     var retarget: RetargetBinding?
     public var trainingHistory: [TrainingRecord]?
-    public var mirrorPairs: [MirrorPair]?
+    public var mirrorPairs: [MirrorPair]? {
+        didSet { recordJointLayout() }
+    }
+    /// Only present for explicit source slots. Unmarked saved glTF settings
+    /// predate the removal of morph-only mesh nodes from the skeleton.
+    var rigidJointSlots: Bool?
+    var hasJointSlots: Bool {
+        values["leftFoot"] != nil || values["rightFoot"] != nil || mirrorPairs?.isEmpty == false
+    }
+
+    private mutating func recordJointLayout() {
+        rigidJointSlots = hasJointSlots ? true : nil
+    }
     public var annotations: [Annotation]?
     /// Nil keeps all ordinary motion. A missing selected tag must never broaden a search.
     public var matchTag: String?
@@ -82,6 +96,7 @@ public struct Project: Codable, Sendable, Equatable {
         }
         try project.checkClipSettings()
         _ = try project.retarget?.decode()
+        try project.resolveLegacyJointSlots()
         return project
     }
 

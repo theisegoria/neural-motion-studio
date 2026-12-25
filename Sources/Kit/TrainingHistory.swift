@@ -73,6 +73,7 @@ extension Project {
         source.input = input; source.inputName = inputName; source.name = name
         source.trainingHistory = trainingHistory
         source.additionalClips = additionalClips
+        try source.resolveLegacyJointSlots()
         return source
     }
 

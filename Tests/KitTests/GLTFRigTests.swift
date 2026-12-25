@@ -58,6 +58,98 @@ private func close(_ a: SIMD4<Float>?, _ b: Q?) -> Bool {
 private let blenderRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent()
 
+/// One metre of root travel with a separate facial mesh and a single morph weight.
+private func facialTake(sibling: Bool, facialPath: String? = "weights", sampler: Int = 1) -> Data {
+    var payload = Data()
+    payload.floats([0,0,0, 1,0,0, 0,1,0, 0,0,0, 0,0,0, 0,0.1,0])
+    payload.floats([0,1, 0,1,0, 0,1,1, 0,1])
+    let channel = facialPath.map { ",{\"sampler\":\(sampler),\"target\":{\"node\":8,\"path\":\"\($0)\"}}" } ?? ""
+    let file = """
+    {"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":\(sibling ? "[7]" : "[7,8]")}],
+    "nodes":[{"name":"Hips","children":[1,2]},
+    {"name":"LeftThigh","translation":[-0.1,0,0],"children":[3]},
+    {"name":"RightThigh","translation":[0.1,0,0],"children":[4]},
+    {"name":"LeftShin","translation":[0,-0.5,0],"children":[5]},
+    {"name":"RightShin","translation":[0,-0.5,0],"children":[6]},
+    {"name":"LeftFoot","translation":[0,-0.5,0]},{"name":"RightFoot","translation":[0,-0.5,0]},
+    {"name":"Armature","children":\(sibling ? "[0,8]" : "[0]")},{"name":"Face","mesh":0}],
+    "skins":[{"joints":[0,1,2,3,4,5,6]}],
+    "meshes":[{"primitives":[{"attributes":{"POSITION":0},"targets":[{"POSITION":1}]}]}],
+    "buffers":[{"byteLength":112,"uri":"data:application/octet-stream;base64,\(payload.base64EncodedString())"}],
+    "bufferViews":[{"buffer":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":36},
+    {"buffer":0,"byteOffset":72,"byteLength":8},{"buffer":0,"byteOffset":80,"byteLength":24},
+    {"buffer":0,"byteOffset":104,"byteLength":8}],
+    "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},
+    {"bufferView":1,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[0,0.1,0]},
+    {"bufferView":2,"componentType":5126,"count":2,"type":"SCALAR","min":[0],"max":[1]},
+    {"bufferView":3,"componentType":5126,"count":2,"type":"VEC3"},
+    {"bufferView":4,"componentType":5126,"count":2,"type":"SCALAR"}],
+    "animations":[{"samplers":[{"input":2,"output":3},{"input":2,"output":4}],
+    "channels":[{"sampler":0,"target":{"node":0,"path":"translation"}}\(channel)]}]}
+    """
+    return Data(file.utf8)
+}
+
+@Test func gltfMorphOnlyMeshesNeverChangeBodyMotion() throws {
+    let baseline = try Clip.gltf(GLTF(facialTake(sibling:false,facialPath:nil)))
+    for sibling in [false,true] {
+        let scene = try GLTF(facialTake(sibling:sibling))
+        let input = try Clip.gltf(scene)
+        #expect(input.names == baseline.names && input.parents == baseline.parents)
+        #expect(input.names.first == "Hips" && input.names.count == 7)
+        #expect(input.poses.map(\.vector) == baseline.poses.map(\.vector))
+        #expect(input.poses.last?.t[0].z == 1)
+        #expect(try scene.skeleton().names == baseline.names)
+
+        // A body-only first take and a talking second take share the same rig.
+        var project = Project()
+        project.input = facialTake(sibling:false,facialPath:nil)
+        project.inputName = "walk.gltf"
+        project.additionalClips = [ClipInput(name:"talk.gltf",bytes:facialTake(sibling:sibling))]
+        let combined = try Clip.concatenate(Project.read(project.encoded()))
+        #expect(combined.names == baseline.names && combined.feet == baseline.feet)
+        #expect(combined.segments == [baseline.poses.count, 2 * baseline.poses.count])
+        #expect(combined.poses.map(\.vector) == (baseline.poses + baseline.poses).map(\.vector))
+    }
+    // A second animated transform root remains unsupported, and a morph
+    // channel with a missing sampler must still fail validation.
+    #expect(throws:StudioError.self) { try Clip.gltf(GLTF(facialTake(sibling:false,facialPath:"translation",sampler:0))) }
+    #expect(throws:StudioError.self) { try Clip.gltf(GLTF(facialTake(sibling:true,sampler:8))) }
+}
+
+@Test func gltfLegacyFootAndMirrorAssignmentsFollowJointIdentity() throws {
+    let bytes = facialTake(sibling:true)
+    var old = project(bytes)
+    // The former breadth-first order began with Armature, Hips, Face.
+    // Each shin now occupies the slot two places before its former index.
+    old["leftFoot"] = 5
+    old["rightFoot"] = 6
+    old.mirrorPairs = [MirrorPair(3,4),MirrorPair(5,6),MirrorPair(7,8)]
+    func unmarked(_ bytes: Data) throws -> Data {
+        var json = try #require(JSONSerialization.jsonObject(with:bytes) as? [String:Any])
+        json.removeValue(forKey:"rigidJointSlots")
+        return try JSONSerialization.data(withJSONObject:json)
+    }
+    let restored = try Project.read(unmarked(old.encoded()))
+    let clip = try Clip.load(restored)
+    #expect(clip.feet.map { clip.names[$0] } == ["LeftShin","RightShin"])
+    #expect(restored.mirrorPairs == [MirrorPair(1,2),MirrorPair(3,4),MirrorPair(5,6)])
+    #expect(restored.input == bytes)
+    #expect(try Project.read(restored.encoded()) == restored)
+
+    let record = try TrainingRecord(project:old)
+    var saved = try #require(JSONSerialization.jsonObject(with:JSONEncoder().encode(record)) as? [String:Any])
+    saved["settings"] = try unmarked(record.settings).base64EncodedString()
+    let previous = try JSONDecoder().decode(TrainingRecord.self,from:JSONSerialization.data(withJSONObject:saved))
+    let recovered = try project(bytes).restoring(previous)
+    #expect(recovered == restored)
+    var current = restored
+    current["leftFoot"] = 5
+    #expect(try Clip.load(Project.read(current.encoded())).feet == [5,4])
+    old["leftFoot"] = 2 // The old mesh slot can never silently select a different joint.
+    #expect(throws:StudioError.self) { try Project.read(unmarked(old.encoded())) }
+}
+
 @Test func blenderWalkMatchesEvaluatedWorldPositionsAndTransfers() throws {
     let data = try Data(contentsOf: blenderRoot.appendingPathComponent("Examples/Blender/Walk.glb"))
     let expected = try JSONDecoder().decode([Int: [String: V3]].self, from:

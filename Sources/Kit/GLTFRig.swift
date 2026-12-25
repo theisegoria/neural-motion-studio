@@ -17,10 +17,34 @@ extension GLTF {
         let rest: Pose
     }
 
-    /// The first skin's joints and every animated node, with their ancestors.
+    /// Morph weights animate the mesh, not a rigid transform. Keep a mesh node
+    /// only when a skin, a transform channel or the joint hierarchy needs it.
     func skeleton() throws -> Skeleton {
+        let ids = try jointIDs(includingMorphTargets:false)
+        let slots = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
+        var rest = Pose(t: [],q: [])
+        for id in ids {
+            let node = nodes[id]
+            guard node.matrix == nil, Self.isUnitScale(node.scale ?? [1,1,1]) else { throw StudioError("Bake scale and use TRS joints before importing.") }
+            let t = node.translation ?? [0,0,0], q = node.rotation ?? [0,0,0,1]
+            rest.t.append(V3(t[0], t[1], t[2]))
+            let r = SIMD4<Float>(q[0],q[1],q[2],q[3])
+            guard simd_length_squared(r) > 1e-8 else { throw StudioError("Invalid rest quaternion.") }
+            rest.q.append(Q(vector: simd_normalize(r)))
+        }
+        return Skeleton(ids: ids, names: ids.map { nodes[$0].name ?? "Node \($0)" },
+                        parents: ids.map { slots[parents[$0]] ?? -1 }, rest: rest)
+    }
+
+    /// Only legacy project migration needs the old ordering, which counted morph targets.
+    fileprivate func jointIDs(includingMorphTargets: Bool) throws -> [Int] {
+        var animated = Set<Int>()
+        for channel in animation?.channels ?? [] {
+            guard let id = channel.target.node, nodes.indices.contains(id) else { throw StudioError("Invalid animated node.") }
+            if includingMorphTargets || channel.target.path != "weights" { animated.insert(id) }
+        }
         var used = Set<Int>()
-        for id in (skins.first?.joints ?? []) + (animation?.channels.compactMap { $0.target.node } ?? []) {
+        for id in (skins.first?.joints ?? []) + Array(animated) {
             guard nodes.indices.contains(id) else { throw StudioError("Invalid animated node.") }
             var v = id
             while v >= 0, used.insert(v).inserted { v = parents[v] }
@@ -33,7 +57,6 @@ extension GLTF {
         // A static identity armature object above a single skin root has no influence on
         // any position. Keeping it as joint zero loses locomotion on the moving hips.
         let joints = Set(skins.first?.joints ?? [])
-        let animated = Set(animation?.channels.compactMap { $0.target.node } ?? [])
         if let firstJoint = ids.firstIndex(where: joints.contains), firstJoint > 0 {
             let wrappers = ids.prefix(firstJoint)
             let neutral = wrappers.allSatisfy { id in
@@ -49,19 +72,7 @@ extension GLTF {
         guard (3...256).contains(ids.count) else {
             throw StudioError("Select one animated rig with 3–256 bones.")
         }
-        let slots = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
-        var rest = Pose(t: [],q: [])
-        for id in ids {
-            let node = nodes[id]
-            guard node.matrix == nil, Self.isUnitScale(node.scale ?? [1,1,1]) else { throw StudioError("Bake scale and use TRS joints before importing.") }
-            let t = node.translation ?? [0,0,0], q = node.rotation ?? [0,0,0,1]
-            rest.t.append(V3(t[0], t[1], t[2]))
-            let r = SIMD4<Float>(q[0],q[1],q[2],q[3])
-            guard simd_length_squared(r) > 1e-8 else { throw StudioError("Invalid rest quaternion.") }
-            rest.q.append(Q(vector: simd_normalize(r)))
-        }
-        return Skeleton(ids: ids, names: ids.map { nodes[$0].name ?? "Node \($0)" },
-                        parents: ids.map { slots[parents[$0]] ?? -1 }, rest: rest)
+        return ids
     }
 
     /// A self-contained binary glTF of one rig: TRS rest pose, one skin and, when
@@ -128,6 +139,32 @@ extension GLTF.Skeleton {
             throw StudioError("The \(role) glTF root joint \(names[0]) is rotated in its rest pose. Apply that rotation to the scene before export, or state the reference rotations in the rig JSON.")
         }
         return rest.q.enumerated().map { j,q in j == 0 || RetargetRig.isIdentity(q.vector) ? nil : q }
+    }
+}
+
+extension Project {
+    /// Numeric selections refer to the first source's joint order. Use the
+    /// original node IDs, even if two joints have similar or generated names.
+    mutating func resolveLegacyJointSlots() throws {
+        guard rigidJointSlots != true, hasJointSlots, let input,
+              inputName?.lowercased().hasSuffix(".bvh") != true, !input.starts(with:"HIERARCHY".utf8) else { return }
+        let scene = try GLTF(input)
+        guard scene.animation?.channels.contains(where: { $0.target.path == "weights" }) == true else { return }
+        let old = try scene.jointIDs(includingMorphTargets:true)
+        let current = try scene.jointIDs(includingMorphTargets:false)
+        func slot(_ index: Int) throws -> Int {
+            guard old.indices.contains(index), let mapped = current.firstIndex(of:old[index]) else {
+                throw StudioError("A saved foot or mirror assignment refers to a removed mesh or wrapper. Assign a skeleton joint in the original project.")
+            }
+            return mapped
+        }
+        for key in ["leftFoot","rightFoot"] {
+            if let value = values[key] {
+                guard value >= 0 else { throw StudioError("Invalid foot assignment.") }
+                values[key] = Double(try slot(Int(value)))
+            }
+        }
+        mirrorPairs = try mirrorPairs?.map { try MirrorPair(slot($0.left),slot($0.right)) }
     }
 }
 
