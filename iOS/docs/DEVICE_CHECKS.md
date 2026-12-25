@@ -48,10 +48,12 @@ of `iOS/project.yml`, then run `xcodegen generate` in `iOS/`.
 | 37 | Restore after termination | Block the library destination on a test device, wait for a protected recovery copy, close and reopen the app, restore the destination and retry. Verify one take with the original label, markers and movie | Unverified | |
 | 38 | Protected recovery storage | Run the cold-launch movie test on a device. Check protection and backup exclusion. Lock and unlock while a copy exists and check that retry keeps both files | Unverified | |
 | 39 | No recovery space | On a low-storage test phone, check that a failed recovery write warns that the take is only in memory. Free space with the app open, retry and verify the take | Unverified | |
+| 40 | Reference video under sustained load | Enable reference video and live preview, record a long tracked walk in portrait and stop while moving. Check that the HEVC movie plays upright, follows capture time through frame drops, and stops with the take. Immediately record a second take and check both files. | Unverified | |
 
 Leaving Capture cancels the countdown or ends the recording. Read the
 [recovery messages](../../docs/MOTION_CAPTURE.md#recovering-an-interrupted-take)
 before closing the app. Tests exercise a simulated failed library write and real
-process relaunch with synthetic motion. The movie lifetime checks use stand-in
-bytes. A camera recording, physical file protection, real storage exhaustion
+process relaunch with synthetic motion. The recovery file checks use stand-in
+bytes. Separate writer tests encode and decode synthetic images and check portrait
+orientation, timing gaps and pending frame limits. A camera recording, physical file protection, real storage exhaustion
 and device locking still need the checks above.

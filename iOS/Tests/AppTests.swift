@@ -1,3 +1,5 @@
+import AVFoundation
+import CoreVideo
 import ARKit
 import CompanionFormat
 import CompanionLink
@@ -283,7 +285,7 @@ func failedVideoWritePreservesTheOriginalUntilResolved(_ recovery: VideoRecovery
     let model = AppModel(options: LaunchOptions(arguments: ["-replay", "-countdown", "0"]), defaults: try defaults(), folder: folder)
     model.settings.performer = "Interrupted"
     model.settings.referenceVideo = true
-    let capture = CaptureController(options: model.options) { _ in movie }
+    let capture = CaptureController(options: model.options, finishVideo: { _ in movie })
     capture.model = model
     capture.start()
     defer { capture.stop() }
@@ -393,7 +395,7 @@ func coldLaunchRestoresTheTakeWithItsOriginalMovieAndSettings(_ recovery: VideoR
     model.settings.performer = "Recovered"
     model.settings.filterEnabled = true
     model.settings.frameRate = 30
-    let capture = CaptureController(options: options) { _ in movie }
+    let capture = CaptureController(options: options, finishVideo: { _ in movie })
     capture.model = model
     capture.start()
     capture.toggle()
@@ -483,4 +485,177 @@ func coldLaunchRestoresTheTakeWithItsOriginalMovieAndSettings(_ recovery: VideoR
     #expect(capture.phase == .saveFailed && fm.fileExists(atPath: pending.path))
     capture.discardPending()
     #expect(capture.phase == .idle && !fm.fileExists(atPath: pending.path))
+}
+
+// Synthetic frames exercise the production HEVC writer without a camera.
+private func swatch(_ channel: UInt8, time: Double) throws -> CameraImage {
+    var buffer: CVPixelBuffer?
+    let status = CVPixelBufferCreate(nil, 320, 240, kCVPixelFormatType_32BGRA,
+                                     [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
+    try #require(status == kCVReturnSuccess)
+    let pixels = try #require(buffer)
+    try #require(CVPixelBufferLockBaseAddress(pixels, []) == kCVReturnSuccess)
+    defer { CVPixelBufferUnlockBaseAddress(pixels, []) }
+    let base = try #require(CVPixelBufferGetBaseAddress(pixels))
+    let rowSize = CVPixelBufferGetBytesPerRow(pixels)
+    let value = 0xff00_0000 | (UInt32(channel) * 0x010101)
+    for row in 0..<240 {
+        base.advanced(by: row * rowSize).assumingMemoryBound(to: UInt32.self).initialize(repeating: value, count: 320)
+    }
+    return CameraImage(buffer: pixels, time: time)
+}
+
+private func submit(_ image: CameraImage, to video: ReferenceVideo) async -> Bool {
+    await withCheckedContinuation { continuation in
+        video.append(image) { accepted in continuation.resume(returning: accepted) }
+    }
+}
+
+private func writeSwatch(_ image: CameraImage, to video: ReferenceVideo) async throws {
+    let deadline = ContinuousClock.now + .seconds(4)
+    while !(await submit(image, to: video)) {
+        try #require(ContinuousClock.now < deadline, "The encoder did not accept a synthetic frame.")
+        try await Task.sleep(for: .milliseconds(10))
+    }
+}
+
+private func gray(_ image: CGImage) throws -> UInt8 {
+    var value: UInt8 = 0
+    try withUnsafeMutableBytes(of: &value) { pixel in
+        let context = try #require(CGContext(data: pixel.baseAddress, width: 1, height: 1, bitsPerComponent: 8,
+                                             bytesPerRow: 1, space: CGColorSpaceCreateDeviceGray(),
+                                             bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+    }
+    return value
+}
+
+@Test func moviePreservesPortraitTransformPixelsAndCaptureClock() async throws {
+    let video = ReferenceVideo()
+    defer { try? FileManager.default.removeItem(at: video.url) }
+    let first = try swatch(18, time: 42)
+    try await writeSwatch(first, to: video)
+    #expect(await submit(first, to: video) == false)
+    #expect(await submit(try swatch(80, time: 41.5), to: video) == false)
+    #expect(await submit(try swatch(80, time: .nan), to: video) == false)
+    try await writeSwatch(try swatch(235, time: 42.5), to: video)
+    try await writeSwatch(try swatch(112, time: 42.625), to: video)
+    let url = try #require(await video.finish())
+    #expect(await submit(first, to: video) == false)
+    #expect(await video.finish() == nil)
+    video.discard()
+    let asset = AVURLAsset(url: url)
+    let tracks = try await asset.loadTracks(withMediaType: .video)
+    let track = try #require(tracks.first)
+    let formats = try await track.load(.formatDescriptions)
+    #expect(formats.first?.mediaSubType == .hevc)
+    let audio = try await asset.loadTracks(withMediaType: .audio)
+    #expect(audio.isEmpty)
+    let generator = AVAssetImageGenerator(asset: asset)
+    generator.appliesPreferredTrackTransform = true
+    generator.requestedTimeToleranceBefore = .zero
+    generator.requestedTimeToleranceAfter = .zero
+    let dark = try await generator.image(at: .zero)
+    let light = try await generator.image(at: CMTime(value: 1, timescale: 2))
+    #expect(dark.image.width == 240 && dark.image.height == 320)
+    #expect(light.image.width == 240 && light.image.height == 320)
+    let delta = light.actualTime.seconds - dark.actualTime.seconds
+    let a = try gray(dark.image), b = try gray(light.image)
+    #expect(abs(delta - 0.5) < 0.001 && a < 50 && b > 200)
+    print("Reference HEVC: portrait \(dark.image.width)x\(dark.image.height), luminance \(a) to \(b), delta \(delta) s.")
+}
+
+@Test func switchingToVisionRestartsTheMovieAtTheNewMotionOrigin() async throws {
+    let tap = VideoTap()
+    let first = ReferenceVideo()
+    tap.set(first)
+    try await writeSwatch(try swatch(16, time: 42), to: first)
+    tap.switchToVision()
+    let late = try swatch(32, time: 42.8)
+    #expect(!tap.append(late, from: .arkit))
+    #expect(!first.append(late))
+    let bright = try swatch(230, time: 42.7)
+    let deadline = ContinuousClock.now + .seconds(4)
+    while true {
+        let written = await withCheckedContinuation { (reply: CheckedContinuation<Bool,Never>) in
+            tap.append(bright, from: .vision) { reply.resume(returning: $0) }
+        }
+        if written { break }
+        try #require(ContinuousClock.now < deadline)
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    tap.switchToVision()
+    let snapshot = tap.take()
+    #expect(snapshot.source == .vision)
+    let writer = try #require(snapshot.writer)
+    defer { try? FileManager.default.removeItem(at: writer.url) }
+    #expect(writer !== first)
+    #expect(!tap.append(late, from: .vision))
+    try await writeSwatch(try swatch(19, time: 43.2), to: writer)
+    try await writeSwatch(try swatch(99, time: 43.4), to: writer)
+    let movie = try #require(await writer.finish())
+    let generator = AVAssetImageGenerator(asset: AVURLAsset(url: movie))
+    generator.requestedTimeToleranceBefore = .zero
+    generator.requestedTimeToleranceAfter = .zero
+    let start = try await generator.image(at: .zero)
+    let later = try await generator.image(at: CMTime(value: 1, timescale: 2))
+    #expect(try gray(start.image) > 200)
+    #expect(try gray(later.image) < 50)
+    let cleanupDeadline = ContinuousClock.now + .seconds(2)
+    while FileManager.default.fileExists(atPath: first.url.path) {
+        try #require(ContinuousClock.now < cleanupDeadline)
+        try await Task.sleep(for: .milliseconds(10))
+    }
+}
+
+@Test func referenceMovieBoundsItsQueueAndRejectsLateFrames() async throws {
+    let image = try swatch(30, time: 8)
+    let blocked = DispatchQueue(label: "test.video.capacity")
+    let video = ReferenceVideo(target: blocked)
+    blocked.suspend()
+    #expect(video.append(image))
+    #expect(video.append(image))
+    for _ in 0..<100 { #expect(!video.append(image)) }
+    video.discard()
+    #expect(!video.append(image))
+    blocked.resume()
+    // Queue a marker on the serial target after the writer's discard.
+    await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+        blocked.async { done.resume() }
+    }
+    #expect(await video.finish() == nil)
+    #expect(!FileManager.default.fileExists(atPath: video.url.path))
+
+    let empty = ReferenceVideo()
+    #expect(await empty.finish() == nil)
+    #expect(await submit(image, to: empty) == false)
+    #expect(!FileManager.default.fileExists(atPath: empty.url.path))
+}
+
+@MainActor @Test func unfinishedReferenceMovieNeedsAnExplicitMotionOnlySave() async throws {
+    let folder = scratch(), store = folder.appendingPathComponent("captures")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let options = LaunchOptions(arguments: ["-replay", "-countdown", "0"])
+    let settings = try defaults()
+    let model = AppModel(options: options, defaults: settings, folder: store)
+    model.settings.referenceVideo = true
+    // A video session that receives no camera buffers cannot produce a movie.
+    let capture = CaptureController(options: options, makeVideo: { _ in ReferenceVideo() })
+    capture.model = model
+    capture.start()
+    capture.toggle()
+    try #require(await wait { capture.status.frames >= 20 })
+    capture.stop()
+    try #require(await wait { capture.phase == .saveFailed })
+    #expect(capture.movieMissing && capture.recoveryCoverage == .motion && model.entries.isEmpty)
+    capture.retrySave()
+    #expect(capture.phase == .saveFailed)
+    let restored = AppModel(options: options, defaults: settings, folder: store)
+    try #require(await wait { restored.capture.movieMissing })
+    #expect(restored.entries.isEmpty)
+    restored.capture.retrySave(withoutVideo: true)
+    try #require(await wait { restored.capture.phase == .idle && restored.entries.count == 1 })
+    let saved = try #require(restored.entries.first)
+    #expect(!saved.hasVideo && saved.manifest.studio.frameCount >= 20)
+    #expect(try !restored.recovery.hasPendingTake())
 }

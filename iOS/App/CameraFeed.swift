@@ -77,86 +77,121 @@ struct CameraPreview: UIViewRepresentable {
     }
 }
 
-/// Writes camera images to an HEVC movie while a take records.
+/// Writes a silent HEVC movie. Only admission state crosses queues. The writer,
+/// receiver and timing state belong exclusively to the serial encoding queue.
 final class ReferenceVideo: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "motion-capture.video")
-    private var writer: AVAssetWriter?
-    private var input: AVAssetWriterInput?
-    private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
-    private var started = false
-    private(set) var failure: String?
     let url: URL
+    private let queue: DispatchQueue
+    private let admission = NSLock()
+    private var accepting = true
+    private var inFlight = 0
+    private var writer: AVAssetWriter?
+    private var receiver: AVAssetWriterInput.PixelBufferReceiver?
+    private var lastTime: CMTime?
+    private var startTime: CMTime?
+    private var failed = false
 
-    init() {
+    init(target: DispatchQueue? = nil) {
+        queue = DispatchQueue(label: "motion-capture.video", target: target)
         url = FileManager.default.temporaryDirectory.appendingPathComponent("reference-\(UUID().uuidString).mov")
     }
 
-    func append(_ image: CameraImage) {
-        queue.async { [self] in
-            guard failure == nil else { return }
-            do {
-                if writer == nil { try begin(image) }
-                guard let writer, let input, let adaptor, writer.status == .writing else { return }
-                let time = CMTime(seconds: image.time, preferredTimescale: 1_000_000)
-                if !started {
-                    writer.startSession(atSourceTime: time)
-                    started = true
-                }
-                // A frame that arrives while the encoder is busy is left out, not queued.
-                if input.isReadyForMoreMediaData, !adaptor.append(image.buffer, withPresentationTime: time) {
-                    failure = writer.error?.localizedDescription ?? "The reference video could not be written."
-                }
-            } catch { failure = error.localizedDescription }
+    /// Never retain more than two camera frames here, including the one being
+    /// submitted. A slow encoder must leave ARKit free to keep tracking.
+    @discardableResult
+    func append(_ image: CameraImage, completion: (@Sendable (Bool) -> Void)? = nil) -> Bool {
+        let admitted = admission.withLock {
+            guard accepting, inFlight < 2 else { return false }
+            inFlight += 1
+            queue.async { [self] in
+                let written = write(image)
+                admission.withLock { inFlight -= 1 }
+                completion?(written)
+            }
+            return true
+        }
+        if !admitted { completion?(false) }
+        return admitted
+    }
+
+    private func write(_ image: CameraImage) -> Bool {
+        guard !failed, image.time.isFinite, image.time >= 0 else { return false }
+        let time = CMTime(seconds: image.time, preferredTimescale: 1_000_000)
+        guard time.isNumeric, startTime.map({ time >= $0 }) ?? true,
+              lastTime.map({ time > $0 }) ?? true else { return false }
+        do {
+            if writer == nil { try begin(image, at: time) }
+            guard let receiver, writer?.status == .writing else { return false }
+            // CameraImage only carries immutable images from ARKit. Retain the
+            // original presentation time even if the preceding frame was dropped.
+            let pixels = CVReadOnlyPixelBuffer(unsafeBuffer: image.buffer)
+            guard try receiver.appendImmediately(pixels, with: time) else { return false }
+            lastTime = time
+            return true
+        } catch {
+            failed = true
+            return false
         }
     }
 
-    private func begin(_ image: CameraImage) throws {
+    private func begin(_ image: CameraImage, at time: CMTime) throws {
         let width = CVPixelBufferGetWidth(image.buffer), height = CVPixelBufferGetHeight(image.buffer)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: width, AVVideoHeightKey: height
         ])
-        input.expectsMediaDataInRealTime = true
-        // Players turn the sideways sensor image upright.
         input.transform = CGAffineTransform(rotationAngle: .pi / 2)
         guard writer.canAdd(input) else { throw CocoaError(.fileWriteUnknown) }
-        writer.add(input)
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
-        guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+        let receiver = writer.inputPixelBufferReceiver(for: input, pixelBufferAttributes: nil)
+        try writer.start()
+        writer.startSession(atSourceTime: time)
         self.writer = writer
-        self.input = input
-        self.adaptor = adaptor
+        self.receiver = receiver
+        startTime = time
     }
 
-    /// Closes the movie. Returns its location, or nil when nothing usable was written.
+    // Take the same lock as append before closing the queue. A callback that
+    // already obtained the tap must not open a new file after finish/discard.
+    private func closeAdmission() -> Bool {
+        admission.withLock {
+            guard accepting else { return false }
+            accepting = false
+            return true
+        }
+    }
+
+    private func cancel() {
+        if writer?.status == .writing { writer?.cancelWriting() }
+        receiver = nil
+        writer = nil
+        try? FileManager.default.removeItem(at: url)
+    }
+
     func finish() async -> URL? {
-        await withCheckedContinuation { (continuation: CheckedContinuation<URL?, Never>) in
+        guard closeAdmission() else { return nil }
+        return await withCheckedContinuation { continuation in
             queue.async { [self] in
-                guard let writer, let input, started, failure == nil, writer.status == .writing else {
-                    writer?.cancelWriting()
-                    try? FileManager.default.removeItem(at: url)
+                guard let output = writer, let receiver, lastTime != nil, !failed, output.status == .writing else {
+                    cancel()
                     continuation.resume(returning: nil)
                     return
                 }
-                input.markAsFinished()
-                let url = url
-                let done = FinishedWriter(writer)
-                writer.finishWriting {
-                    continuation.resume(returning: done.writer.status == .completed ? url : nil)
+                receiver.finish()
+                output.finishWriting { [self] in
+                    queue.async { [self] in
+                        let complete = writer?.status == .completed
+                        if !complete { cancel() }
+                        self.receiver = nil
+                        writer = nil
+                        continuation.resume(returning: complete ? url : nil)
+                    }
                 }
             }
         }
     }
 
     func discard() {
-        queue.async { [self] in
-            writer?.cancelWriting()
-            try? FileManager.default.removeItem(at: url)
-        }
-    }
-
-    private struct FinishedWriter: @unchecked Sendable {
-        let writer: AVAssetWriter
-        init(_ writer: AVAssetWriter) { self.writer = writer }
+        guard closeAdmission() else { return }
+        queue.async { [self] in cancel() }
     }
 }

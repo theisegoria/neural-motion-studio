@@ -23,7 +23,11 @@ import UIKit
     var needsRestore: Bool { phase == .saveFailed && pending == nil }
     var recoveryMessage: String {
         if needsRestore { return "Unlock the phone and try opening the recovery copy again." }
-        if movieMissing { return "The movie is unavailable. You can still save the recovered motion." }
+        if movieMissing {
+            return recoveryCoverage == .none
+                ? "The movie is unavailable. The motion is only in memory. Save it before closing the app."
+                : "The movie is unavailable. You can still save the recovered motion."
+        }
         switch recoveryCoverage {
         case .none: return "This take is only in memory. Save it before closing the app."
         case .motion: return "Motion can be recovered after reopening. Keep the app open to save the movie too."
@@ -38,18 +42,21 @@ import UIKit
 
     @ObservationIgnored weak var model: AppModel?
     @ObservationIgnored private let options: LaunchOptions
+    @ObservationIgnored private let makeVideo: @MainActor (_ replay: Bool) -> ReferenceVideo?
     @ObservationIgnored private let finishVideo: @MainActor (ReferenceVideo?) async -> URL?
     @ObservationIgnored private var pipeline: CapturePipeline?
     @ObservationIgnored private var sourceID = UUID()
     private(set) var pending: PendingTake?
     @ObservationIgnored private var live = [LiveSource]()
-    @ObservationIgnored private var video: ReferenceVideo? { didSet { tap.set(video) } }
-    @ObservationIgnored private let tap = VideoTap()
+    @ObservationIgnored private var tap = VideoTap()
     @ObservationIgnored private var countdown: Task<Void, Never>?
     @ObservationIgnored private var viewport = CGSize(width: 390, height: 844)
 
-    init(options: LaunchOptions, finishVideo: @escaping @MainActor (ReferenceVideo?) async -> URL? = { await $0?.finish() }) {
+    init(options: LaunchOptions,
+         makeVideo: @escaping @MainActor (_ replay: Bool) -> ReferenceVideo? = { $0 ? nil : ReferenceVideo() },
+         finishVideo: @escaping @MainActor (ReferenceVideo?) async -> URL? = { await $0?.finish() }) {
         self.options = options
+        self.makeVideo = makeVideo
         self.finishVideo = finishVideo
     }
 
@@ -72,7 +79,9 @@ import UIKit
     func start() {
         guard pipeline == nil, phase == .idle, saved == nil, let model else { return }
         do {
+            tap = VideoTap()
             let (source, fallback) = try makeSources(forceVision: model.settings.forceVision)
+            if source.kind == .vision { tap.switchToVision() }
             let id = UUID()
             sourceID = id
             let pipeline = CapturePipeline(source: source, fallback: fallback) { [weak self] status in
@@ -130,15 +139,21 @@ import UIKit
         let body = ARKitBodySource()
         guard body.skeleton != nil else { return (vision, nil) }
         prepare(body)
-        return (body, { vision })
+        let tap = tap
+        return (body, {
+            // CapturePipeline discards the empty ARKit samples before it
+            // starts Vision. Restart the movie on that same boundary.
+            tap.switchToVision()
+            return vision
+        })
     }
 
-    private func prepare(_ source: LiveSource) {
+    private func prepare<T: LiveSource & CaptureSource>(_ source: T) {
         source.viewport = viewport
-        let feed = feed, tap = tap
+        let feed = feed, tap = tap, kind = source.kind
         source.onImage { image in
             feed.show(image)
-            tap.append(image)
+            tap.append(image, from: kind)
         }
         live.append(source)
     }
@@ -170,7 +185,7 @@ import UIKit
                 if Task.isCancelled { return }
             }
             guard !Task.isCancelled, let self, let pipeline = self.pipeline else { return }
-            if self.model?.settings.referenceVideo == true, !self.replaying { self.video = ReferenceVideo() }
+            if self.model?.settings.referenceVideo == true { self.tap.set(self.makeVideo(self.replaying)) }
             if self.model?.settings.livePreview == true { self.model?.link.startLive() }
             pipeline.record()
             self.phase = .recording
@@ -186,14 +201,16 @@ import UIKit
         guard phase == .recording, let pipeline, let model else { return }
         phase = .saving
         model.link.stopLive()
-        let writer = video
-        video = nil
+        let (writer, cameraSource) = tap.take()
         guard let recording = pipeline.finish() else {
             writer?.discard()
             failure = "Too few frames or no tracked body. Nothing was saved."
             phase = .idle
             return
         }
+        // A source reset can race with Stop between the two snapshots.
+        // Never pair a take with a movie from a different tracking session.
+        if cameraSource != recording.raw.source { writer?.discard() }
         let settings = model.settings
         let options = MotionCapture.Options(frameRate: settings.frameRate, filter: settings.filter, performer: settings.performer,
                                             dropUntracked: settings.dropUntracked)
@@ -202,7 +219,9 @@ import UIKit
         Task {
             defer { time.end() }
             let movie = await finishVideo(writer)
-            await save(PendingTake(recording: recording, options: options, movie: movie, date: date), to: model)
+            let take = PendingTake(recording: recording, options: options, movie: movie, date: date,
+                                   expectedMovie: writer != nil)
+            await save(take, to: model)
         }
     }
 
@@ -239,6 +258,9 @@ import UIKit
     private func save(_ request: PendingTake, to model: AppModel, withoutVideo: Bool = false) async {
         let store = model.store, app = AppModel.app, device = model.device(), recovery = model.recovery
         do {
+            guard withoutVideo || !request.expectedMovie || request.movie != nil else {
+                throw CaptureError("The reference movie could not be completed. Save the motion without video or discard the take.")
+            }
             #if targetEnvironment(simulator)
             if options.simulateWriteFailure { throw CocoaError(.fileWriteOutOfSpace) }
             #endif
@@ -322,17 +344,39 @@ import UIKit
     }
 }
 
-/// The movie being written, reachable from the capture thread.
-private final class VideoTap: @unchecked Sendable {
+/// Each pipeline owns a separate tap, so late camera callbacks cannot
+/// reach another session. Switching sources and ending a take are atomic.
+final class VideoTap: @unchecked Sendable {
     private let lock = NSLock()
     private var video: ReferenceVideo?
+    private var source: RawTake.Source = .arkit
 
     func set(_ next: ReferenceVideo?) {
-        lock.lock(); video = next; lock.unlock()
+        lock.withLock { video = next }
     }
 
-    func append(_ image: CameraImage) {
-        lock.lock(); let video = video; lock.unlock()
-        video?.append(image)
+    func take() -> (writer: ReferenceVideo?, source: RawTake.Source) {
+        lock.withLock {
+            defer { video = nil }
+            return (video, source)
+        }
+    }
+
+    func switchToVision() {
+        lock.withLock {
+            guard source != .vision else { return }
+            source = .vision
+            if let old = video {
+                old.discard()
+                video = ReferenceVideo()
+            }
+        }
+    }
+
+    @discardableResult
+    func append(_ image: CameraImage, from kind: RawTake.Source, completion: (@Sendable (Bool) -> Void)? = nil) -> Bool {
+        let writer = lock.withLock { source == kind ? video : nil }
+        guard let writer else { completion?(false); return false }
+        return writer.append(image, completion: completion)
     }
 }
