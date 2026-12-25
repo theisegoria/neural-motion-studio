@@ -8,13 +8,13 @@ public struct BipedReadiness: Codable, Sendable, Equatable {
 
         public var detail: String {
             switch self {
-            case .ready: "The first matching cycle can guide the humanoid’s hip and knee motion."
+            case .ready: "This cycle passes the stride checks. Confirm the target body in Neural Biped Studio."
             case .noContacts: "No foot contacts were found in this selection."
             case .missingLeftPair: "Choose a take with two left landings. A step already in progress at a cut does not count."
-            case .missingRightSupport: "The right foot needs to touch the ground between left landings."
+            case .missingRightSupport: "The right foot must land between the two left landings. If planted, it must lift and land again."
             case .outsideDuration: "Choose two consecutive left landings 18 to 150 frames apart in one take."
-            case .limitedMotion: "The hip angles are too similar in the first cycle. Check leg mapping or choose a different walk."
-            case .rapidMotion: "A hip or knee turns too quickly in the first cycle. Check the rig and the motion for sudden jumps."
+            case .limitedMotion: "Check the leg mapping. The hips must reach different angles and the legs must move within the joint limits."
+            case .rapidMotion: "A hip or knee turns too quickly in this cycle. Check the rig and the motion for sudden jumps."
             }
         }
     }
@@ -120,46 +120,45 @@ extension BipedReference {
         return simd_quatd(ix:Double(row[i]), iy:Double(row[i+1]), iz:Double(row[i+2]), r:Double(row[i+3]))
     }
 
-    /// Biped scores the first candidate, even when that candidate fails its motion checks.
-    /// The right contact can be shared support. A clip's first frame is never a new landing.
+    /// Biped's bundled bodies share the same hip limits and have two knee ranges.
+    /// Mirror HumanoidSkeleton's defaults here. Biped checks the actual target at import.
+    private static let nativeLimits: [[ClosedRange<Double>]] = [-3.0, 0.0].map { kneeExtension in
+        let hip = (-30 * Double.pi / 180)...(120 * Double.pi / 180)
+        let knee = (kneeExtension * Double.pi / 180)...(145 * Double.pi / 180)
+        return [hip, knee, hip, knee]
+    }
+
+    private static func motionStatus(_ samples: [(angles: SIMD4<Double>, speeds: SIMD4<Double>)],
+                                     cycle: BipedReadiness.Cycle) -> BipedReadiness.Status {
+        if cycle.peakJointRadiansPerSecond > 60 { return .rapidMotion }
+        if cycle.peakHipDifferenceRadians <= 0.1 { return .limitedMotion }
+        for limits in nativeLimits {
+            var first = SIMD4<Double>.zero
+            var separated = false, moving = false
+            for (index, sample) in samples.enumerated() {
+                var angles = sample.angles
+                for j in 0..<4 {
+                    let limit = limits[j]
+                    let next = min(limit.upperBound, max(limit.lowerBound, angles[j] + sample.speeds[j] / 60))
+                    angles[j] = min(limit.upperBound, max(limit.lowerBound, angles[j]))
+                    if abs((next - angles[j]) * 60) > 60 { return .rapidMotion }
+                    if index == 0 { first[j] = angles[j] }
+                    if abs(angles[j] - first[j]) > Double(Float.ulpOfOne) { moving = true }
+                }
+                if abs(angles.x - angles.z) > 0.1 { separated = true }
+            }
+            if !moving || !separated { return .limitedMotion }
+        }
+        return .ready
+    }
+
+    /// A take begins with unknown support history. Count only new touchdowns inside it.
     func readiness(sourceRows: [Int]? = nil) throws -> BipedReadiness {
         try validateReplay()
         guard let left = chains["leftLeg"], let right = chains["rightLeg"], left.count == 3, right.count == 3 else {
             throw StudioError("Biped export requires a hip, knee and ankle on each side.")
         }
         if let sourceRows, sourceRows.count != poses.count { throw StudioError("Check the motion selection.") }
-        var selected: (clip: Int, start: Int, end: Int)?
-        var pair = false, duration = false, starts = 0, start = 0
-        for (clip,end) in clipEndExclusive.enumerated() {
-            var previous: Int?
-            for i in (start + 1)..<end where contacts[i] & 1 != 0 && contacts[i-1] & 1 == 0 {
-                starts += 1
-                if let first = previous {
-                    pair = true
-                    if (18...150).contains(i-first) {
-                        duration = true
-                        if selected == nil, contacts[first..<i].contains(where:{ $0 & 2 != 0 }) {
-                            selected = (clip + 1,first,i)
-                        }
-                    }
-                }
-                previous = i
-            }
-            start = end
-        }
-        let leftFrames = contacts.count(where:{ $0 & 1 != 0 })
-        let rightFrames = contacts.count(where:{ $0 & 2 != 0 })
-        func report(_ status: BipedReadiness.Status, _ cycle: BipedReadiness.Cycle? = nil) -> BipedReadiness {
-            BipedReadiness(frames:poses.count,clips:clipEndExclusive.count,leftContactFrames:leftFrames,
-                           rightContactFrames:rightFrames,leftLandings:starts,cycle:cycle,status:status,
-                           detail:status.detail,guidance:cycle == nil ? BipedReadiness.contactAdvice : nil)
-        }
-        guard let selected else {
-            if leftFrames + rightFrames == 0 { return report(.noContacts) }
-            if !pair { return report(.missingLeftPair) }
-            return report(duration ? .missingRightSupport : .outsideDuration)
-        }
-
         // Rest-space deltas use the parent's rest rotation. Humanoid flexion is the
         // transformed quaternion's y component, equal to the source delta's x component.
         var restWorld = [simd_quatd]()
@@ -176,21 +175,55 @@ extension BipedReference {
             }
             return SIMD4(-flex(left[0]),flex(left[1]),-flex(right[0]),flex(right[1]))
         }
-        var peakHip = 0.0, peakSpeed = 0.0
-        for sample in 0..<16 {
-            let i = selected.start + sample * (selected.end-selected.start) / 16
-            let a = angles(i), b = angles(i+1)
-            peakHip = max(peakHip,abs(a.x-a.z))
-            for j in 0..<4 {
-                let d = b[j]-a[j]
-                peakSpeed = max(peakSpeed,abs(atan2(sin(d),cos(d)) * 60))
-            }
+
+        func touchdown(_ i: Int, _ foot: Int) -> Bool {
+            contacts[i] & foot != 0 && contacts[i-1] & foot == 0
         }
-        let cycle = BipedReadiness.Cycle(clip:selected.clip,first:selected.start,next:selected.end,
-            sourceFirst:sourceRows?[selected.start],sourceNext:sourceRows?[selected.end],
-            peakHipDifferenceRadians:peakHip,peakJointRadiansPerSecond:peakSpeed)
-        if peakSpeed > 60 { return report(.rapidMotion,cycle) }
-        if peakHip <= 0.1 { return report(.limitedMotion,cycle) }
-        return report(.ready,cycle)
+        var selected: (status: BipedReadiness.Status, cycle: BipedReadiness.Cycle)?
+        var pair = false, duration = false, starts = 0, start = 0
+        for (clip,end) in clipEndExclusive.enumerated() {
+            var previous: Int?
+            for i in (start + 1)..<end where touchdown(i,1) {
+                starts += 1
+                defer { previous = i }
+                guard selected?.status != .ready, let first = previous else { continue }
+                pair = true
+                guard (18...150).contains(i-first) else { continue }
+                duration = true
+                guard ((first + 1)..<i).contains(where: { touchdown($0,2) }) else { continue }
+                try Task.checkCancellation()
+                var samples = [(angles: SIMD4<Double>, speeds: SIMD4<Double>)]()
+                var peakHip = 0.0, peakSpeed = 0.0
+                for phase in 0..<16 {
+                    let frame = first + phase * (i-first) / 16
+                    let a = angles(frame), b = angles(frame+1)
+                    peakHip = max(peakHip,abs(a.x-a.z))
+                    var speeds = SIMD4<Double>.zero
+                    for j in 0..<4 {
+                        let d = b[j]-a[j]
+                        speeds[j] = atan2(sin(d),cos(d)) * 60
+                        peakSpeed = max(peakSpeed,abs(speeds[j]))
+                    }
+                    samples.append((a,speeds))
+                }
+                let cycle = BipedReadiness.Cycle(clip:clip+1,first:first,next:i,
+                    sourceFirst:sourceRows?[first],sourceNext:sourceRows?[i],
+                    peakHipDifferenceRadians:peakHip,peakJointRadiansPerSecond:peakSpeed)
+                // Like Biped, retain the last rejection for diagnosis until a valid cycle wins.
+                selected = (Self.motionStatus(samples,cycle:cycle),cycle)
+            }
+            start = end
+        }
+        let leftFrames = contacts.count(where:{ $0 & 1 != 0 })
+        let rightFrames = contacts.count(where:{ $0 & 2 != 0 })
+        func report(_ status: BipedReadiness.Status, _ cycle: BipedReadiness.Cycle? = nil) -> BipedReadiness {
+            BipedReadiness(frames:poses.count,clips:clipEndExclusive.count,leftContactFrames:leftFrames,
+                           rightContactFrames:rightFrames,leftLandings:starts,cycle:cycle,status:status,
+                           detail:status.detail,guidance:cycle == nil ? BipedReadiness.contactAdvice : nil)
+        }
+        if let selected { return report(selected.status,selected.cycle) }
+        if leftFrames + rightFrames == 0 { return report(.noContacts) }
+        if !pair { return report(.missingLeftPair) }
+        return report(duration ? .missingRightSupport : .outsideDuration)
     }
 }

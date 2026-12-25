@@ -66,7 +66,9 @@ import simd
             ref.contacts[24+n] = 3 // Right support here is already outside the cycle.
             let expected: BipedReadiness.Status = (18...150).contains(n) ? .missingRightSupport : .outsideDuration
             #expect(try ref.readiness().status == expected)
-            ref.contacts[24] = 3 // Double support at the start belongs to the cycle.
+            ref.contacts[24] = 3 // Simultaneous contact at either endpoint is not between the landings.
+            #expect(try ref.readiness().status == expected)
+            ref.contacts[24+n/2] = 2
             let result = try ref.readiness()
             #expect(result.status == ((18...150).contains(n) ? .ready : .outsideDuration))
         }
@@ -78,8 +80,76 @@ import simd
         #expect(try ref.readiness().cycle?.first == 18)
     }
 
+    @Test func plantedRightFootMustLiftAndLandBetweenLeftLandings() throws {
+        var ref = try take()
+        ref.contacts = Array(repeating:2,count:360)
+        ref.contacts[24] = 3
+        ref.contacts[78] = 3
+        let held = try ref.readiness()
+        #expect(held.status == .missingRightSupport && held.cycle == nil)
+        ref.contacts[40] = 0
+        // Right lands at 41 while left remains planted.
+        for i in 24...41 { ref.contacts[i] |= 1 }
+        let shared = try ref.readiness()
+        #expect(shared.status == .ready && shared.cycle?.first == 24)
+    }
+
+    @Test func firstViableStrideSurvivesStaticLeadInAndCuts() throws {
+        let walk = try take()
+        var ref = walk
+        ref.contacts = Array(repeating:0,count:360)
+        for i in [24,78,132,186] { ref.contacts[i] = 1 }
+        for i in [51,105,159] { ref.contacts[i] = 2 }
+        for i in 24..<78 { ref.poses[i] = ref.rest }
+        for offset in [78,132] {
+            for i in 0..<54 { ref.poses[offset+i] = walk.poses[24+i] }
+        }
+        let source = Array(400..<760)
+        for (cuts,first) in [([360],78),([100,360],132)] {
+            ref.clipEndExclusive = cuts
+            let result = try ref.readiness(sourceRows:source)
+            #expect(result.status == .ready && result.leftLandings == 4)
+            let cycle = try #require(result.cycle)
+            #expect(cycle.first == first && cycle.next == first+54 && cycle.clip == cuts.count)
+            #expect(cycle.sourceFirst == first+400 && cycle.sourceNext == first+454)
+        }
+    }
+
+    @Test func motionMustSurviveBothBundledJointRanges() throws {
+        var ref = try take()
+        ref.contacts = Array(repeating:0,count:360)
+        ref.contacts[24] = 1
+        ref.contacts[51] = 2
+        ref.contacts[78] = 1
+        func set(_ row: inout [Float], _ joint: Int, _ angle: Float) {
+            let q = simd_quatf(angle:angle,axis:[1,0,0])
+            for k in 0..<4 { row[7 * joint + 3 + k] = q.vector[k] }
+        }
+        for i in 24..<78 {
+            ref.poses[i] = ref.rest
+            // Hip flexion is negated by the axis mapping. This entire swing
+            // clips to the same -30 degree lower limit.
+            set(&ref.poses[i],5,0.7 + Float(i-24) * 0.003)
+        }
+        let clipped = try ref.readiness()
+        #expect(clipped.status == .limitedMotion)
+        #expect((clipped.cycle?.peakHipDifferenceRadians ?? 0) > 0.6)
+        for i in 24..<78 {
+            set(&ref.poses[i],5,0.35)
+            // This knee moves in the standard range but stays at zero on the realistic body.
+            set(&ref.poses[i],6,-0.01 - Float(i-24) * 0.0005)
+        }
+        #expect(try ref.readiness().status == .limitedMotion)
+        for i in 24..<78 { set(&ref.poses[i],6,Float(i-24) * 0.0005) }
+        #expect(try ref.readiness().status == .ready)
+    }
+
     @Test func firstCandidateMotionAndMappedRestAxes() throws {
         var ref = try take()
+        ref.contacts = Array(repeating:0,count:360)
+        ref.contacts[24] = 1
+        ref.contacts[51] = 2
+        ref.contacts[78] = 1
         for i in 24...78 { ref.poses[i] = ref.rest }
         let still = try ref.readiness()
         #expect(still.status == .limitedMotion)
@@ -93,6 +163,10 @@ import simd
         set(&ref.rest,0,simd_quatf(angle:.pi/2,axis:[0,0,1]))
         for i in 24...78 {
             set(&ref.poses[i],5,simd_quatf(angle:0.4,axis:[0,-1,0]))
+        }
+        #expect(try ref.readiness().status == .limitedMotion) // A frozen split stance.
+        for i in 24...78 {
+            set(&ref.poses[i],5,simd_quatf(angle:0.4 - Float(i-24) * 0.005,axis:[0,-1,0]))
         }
         let turned = try ref.readiness()
         #expect(turned.status == .ready)

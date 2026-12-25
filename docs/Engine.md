@@ -68,8 +68,8 @@ Both directory exports require a fresh destination. **networks** exports the thr
 ### Biped reference motion
 
 Choose **Export → Biped reference motion**. The inspector checks the exact motion selection, including
-tag cuts, manual contacts, cleanup and retargeting. **Stride available** means Neural Biped Studio can
-use a cycle to score hip and knee motion during training. **Replay only** means the reference still
+tag cuts, manual contacts, cleanup and retargeting. **Stride available** means a cycle passes Motion’s
+checks for hip and knee guidance. Confirm the target body in Neural Biped Studio. **Replay only** means the reference still
 carries motion for playback. Neither result evaluates a trained policy. **Review in Clips** jumps
 to the first left landing of the candidate on the original timeline. When there is no candidate,
 it opens the first frame of the selection.
@@ -96,13 +96,20 @@ timeline. Switch back to **Export** to check the result.
 Frames start at zero and clips at one. In the JSON, `cycle.first` and `cycle.next` are consecutive
 left landings on the export timeline. For filtered projects, `sourceFirst` and `sourceNext` point back
 to **Clips**. Each take starts a new search. Support already underway at a cut cannot start a
-cycle. The first pair 18 to 150 frames apart with right support from the first landing up to but
-excluding the next landing fixes the candidate. Shared support counts. Biped samples 16 poses in
-that cycle. The hips must differ by more than 0.1 radians in at least one sample and the sampled
-hip and knee rates must stay at or below 60 radians per second. If this first candidate fails,
-check leg mapping and abrupt rotations or use a tag to select a different take.
+cycle. Look for consecutive left landings 18 to 150 frames apart. The right foot must land
+strictly between them. Both feet may be on the ground when the right foot lands. A right foot
+that stays planted throughout the interval supplies no new landing.
 
-In the [28 recorded walking and running takes](#recorded-walking-and-running), the height detector
+Motion samples 16 phases and uses the first cycle that passes all checks. At least one sample must
+show a hip angle difference above 0.1 radians. Sampled hip and knee speeds must stay at or below
+60 radians per second. The checks run on the source and after applying each of the bundled humanoid
+ranges. Hip flexion spans −30° to 120°. Knee flexion spans −3° to 145° or 0° to 145°. At least one
+hip or knee must still move across phases in both ranges. Biped reads the limits from its installed
+body definitions and performs the final check. If every candidate fails, Motion reports the last
+rejected cycle so **Review in Clips** can take you to it.
+
+In an earlier comparison using the previous contact rules on
+[28 recorded walking and running takes](#recorded-walking-and-running), the height detector
 yielded a qualifying cycle on 10 takes. The steady detector yielded one on those same 10 and 11
 others. Seven takes had no qualifying cycle with either method. We checked each take separately
 before cleanup and compared all 56 exported files with Biped’s stride reader. Both tools agreed
