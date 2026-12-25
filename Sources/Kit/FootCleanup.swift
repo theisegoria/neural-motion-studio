@@ -132,6 +132,41 @@ enum FootCleanup {
         return simd_normalize(axis-direction*simd_dot(direction,axis))
     }
 
+    /// A straight leg has no measurable bend plane. Carry the nearest reliable
+    /// plane through the character's turn, never across a cut. For an entirely
+    /// straight stance, prefer the character's forward axis over a room axis.
+    private static func straightKneePole(_ axis: V3,_ leg: Leg,_ frame: Int,
+                                         _ clip: Clip,_ world: [Pose]) -> V3 {
+        let root = world[frame].q[0]
+        for distance in 1...easeFrames {
+            for side in 0...1 {
+                let neighbour = side == 0 ? frame-distance : frame+distance
+                guard neighbour >= clip.starts[frame], neighbour <= clip.ends[frame] else { continue }
+                let other = world[neighbour]
+                let upper = other.t[leg.knee]-other.t[leg.hip]
+                let lower = other.t[leg.foot]-other.t[leg.knee]
+                let normal = (root * other.q[0].inverse).act(simd_cross(upper,lower))
+                let pole = simd_cross(axis,normal)
+                // Avoid magnifying roundoff near full extension or an edge-on plane.
+                if simd_length_squared(pole) > 1e-8 * simd_length_squared(upper) * simd_length_squared(lower) {
+                    return simd_normalize(pole)
+                }
+            }
+        }
+        // Z-up import rotates the root about X, leaving local +X as the
+        // character's right axis. Local +Z can point straight up. Construct
+        // the bend plane from the actual output root, including on a target
+        // whose reference pose uses different local limb axes.
+        let right = root.act(V3(1,0,0))
+        let pole = simd_cross(axis,right)
+        if simd_length_squared(pole) > 1e-8 { return simd_normalize(pole) }
+        // A sideways split has no unique bend in that plane. Prefer a level
+        // heading when the right axis is not itself vertical.
+        let heading = simd_cross(right,V3(0,1,0))
+        let projected = heading-axis*simd_dot(heading,axis)
+        return simd_length_squared(projected) > 1e-8 ? simd_normalize(projected) : perpendicular(axis)
+    }
+
     private static func rotation(_ from: V3,_ to: V3) -> Q {
         let a = simd_normalize(from), b = simd_normalize(to)
         let q = Q(real:1+simd_dot(a,b),imag:simd_cross(a,b))
@@ -142,7 +177,7 @@ enum FootCleanup {
     /// Rotate both segments in world space, then compensate at the ankle so toes retain
     /// their source orientation. Local translations below the root are never edited.
     private static func solve(_ leg: Leg,_ parents: [Int],_ world: Pose,_ delta: V3,
-                              _ pose: inout Pose) throws {
+                              _ pose: inout Pose, straightPole: (V3) -> V3) throws {
         if simd_length_squared(delta) < 1e-14 { return }
         let upper = world.t[leg.knee]-world.t[leg.hip]
         let lower = world.t[leg.foot]-world.t[leg.knee]
@@ -158,7 +193,7 @@ enum FootCleanup {
         let oldAxis = simd_length_squared(source) > 1e-12 ? simd_normalize(source) : axis
         let bend = upper-oldAxis*simd_dot(upper,oldAxis)
         let pole = simd_length_squared(bend) > 1e-12
-            ? rotation(oldAxis,axis).act(simd_normalize(bend)) : perpendicular(axis)
+            ? rotation(oldAxis,axis).act(simd_normalize(bend)) : straightPole(axis)
         let first = axis*along + pole*height
         let second = axis*span-first
         let hip = rotation(upper,first)*world.q[leg.hip]
@@ -170,7 +205,7 @@ enum FootCleanup {
 
     static func reach(_ clip: Clip,joint: Int,goal: V3,pose: inout Pose) throws {
         let world = pose.world(clip.parents)
-        try solve(Leg(clip,joint),clip.parents,world,goal-world.t[joint],&pose)
+        try solve(Leg(clip,joint),clip.parents,world,goal-world.t[joint],&pose,straightPole:perpendicular)
     }
 
     static func apply(_ source: Clip, world: [Pose], mask: [[Float]]) throws -> (clip: Clip, report: FootCleanupReport) {
@@ -196,7 +231,9 @@ enum FootCleanup {
             output[f].t[0] -= descent
             for (side,leg) in legs.enumerated() {
                 let compensation = mask[side][f] > 0 ? descent : .zero
-                try solve(leg,source.parents,world[f],changes[side][f]+compensation,&output[f])
+                try solve(leg,source.parents,world[f],changes[side][f]+compensation,&output[f]) { axis in
+                    straightKneePole(axis,leg,f,source,world)
+                }
             }
             let corrected = output[f].world(source.parents)
             var unresolved = false

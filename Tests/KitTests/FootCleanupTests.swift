@@ -43,6 +43,146 @@ private func clean(_ clip: Clip,_ mask: [[Float]]) throws -> (clip: Clip, report
     try FootCleanup.apply(clip,world:clip.poses.map { $0.world(clip.parents) },mask:mask)
 }
 
+private func straightStance(_ heading: Float,_ height: Float) -> Pose {
+    let bone = V3(0,-0.5,0)
+    var rotations = Array(repeating:identityQ,count:7)
+    rotations[0] = Q(angle:heading,axis:V3(0,1,0))
+    return Pose(t:[V3(0,height,0),V3(-0.1,0,0),bone,bone,V3(0.1,0,0),bone,bone],q:rotations)
+}
+
+private func stanceClip(_ poses: [Pose],_ cuts: [Int]) throws -> Clip {
+    try Clip(names:["Root","LeftHip","LeftKnee","LeftFoot","RightHip","RightKnee","RightFoot"],
+             parents:[-1,0,1,2,0,4,5],poses:poses,segments:cuts)
+}
+
+@Test func straightPlantBendsWithTheCharacterThroughCleanupAndTransfer() throws {
+    // A 4 cm vertical tracking error forces both fully extended legs to flex.
+    // The same motion facing four compass directions must give one local pose.
+    var poses = [Pose]()
+    for quarter in 0..<4 {
+        let heading = Float(quarter) * .pi / 2
+        poses += [straightStance(heading,1),straightStance(heading,1.04)]
+    }
+    let clip = try stanceClip(poses,[2,4,6,8])
+    let mask = Array(repeating:Array(repeating:Float(1),count:poses.count),count:2)
+    let cleaned = try clean(clip,mask)
+    #expect(cleaned.report.maximumPlantResidualMeters < 1e-5)
+    let transferred = try Retarget.apply(clip,to:RetargetRig(clip),project:Project(),mask:mask).0
+    for result in [cleaned.clip,transferred] {
+        let reference = result.poses[0].world(result.parents)
+        for frame in stride(from:0,to:poses.count,by:2) {
+            let stance = result.poses[frame].world(result.parents)
+            let next = result.poses[frame+1].world(result.parents)
+            for hip in [1,4] {
+                let knee = hip+1, foot = hip+2
+                let bend = stance.q[0].inverse.act(stance.t[knee]-stance.t[hip])
+                #expect(bend.z > 0.1)
+                #expect(simd_distance(bend,reference.t[knee]-reference.t[hip]) < 1e-5)
+                #expect(simd_distance(stance.t[foot],next.t[foot]) < 1e-5)
+                #expect(abs(simd_dot(stance.q[foot].vector,poses[frame].q[0].vector)) > 0.99999)
+            }
+        }
+    }
+}
+
+private func importedStance(zUp: Bool, heading: Int) -> Project {
+    let vertical = zUp ? "Z" : "Y"
+    let bone = zUp ? "0 0 -0.5" : "0 -0.5 0"
+    let bvh = """
+    HIERARCHY
+    ROOT Root { OFFSET 0 0 0 CHANNELS 2 \(vertical)position \(vertical)rotation
+      JOINT LeftHip { OFFSET -0.1 0 0 CHANNELS 0
+        JOINT LeftKnee { OFFSET \(bone) CHANNELS 0
+          JOINT LeftFoot { OFFSET \(bone) CHANNELS 0 }
+        }
+      }
+      JOINT RightHip { OFFSET 0.1 0 0 CHANNELS 0
+        JOINT RightKnee { OFFSET \(bone) CHANNELS 0
+          JOINT RightFoot { OFFSET \(bone) CHANNELS 0 }
+        }
+      }
+    }
+    MOTION
+    Frames: 2
+    Frame Time: 0.016666667
+    1 \(heading)
+    1.04 \(heading)
+    """
+    var project = Project()
+    project.inputName = "stance.bvh"
+    project.input = Data(bvh.utf8)
+    project["scale"] = 1
+    project["up"] = zUp ? 1 : 0
+    project.cleanFeet = true
+    project.marks = [Annotation(first:0,last:1,tag:"both",left:true,right:true)]
+    return project
+}
+
+@Test func straightPlantMatchesYAndZUpImportsAndReorientedTargets() throws {
+    for heading in [0,90,180,270] {
+        let reference = try Database.prepare(importedStance(zUp:false,heading:heading))
+        let baseline = try #require(reference.cleaned)
+        let expected = baseline.poses[0].world(baseline.parents)
+        for zUp in [false,true] {
+            let project = importedStance(zUp:zUp,heading:heading)
+            let prepared = try Database.prepare(project)
+            let source = prepared.source
+            let cleaned = try #require(prepared.cleaned)
+            let native = try RetargetRig(source)
+            // Express the target's thigh and shin along the other local axis.
+            // The hip reference rotation preserves its world-space rest pose.
+            var other = native
+            other.version = 2
+            let turn = Q(angle:zUp ? .pi/2 : -.pi/2,axis:V3(1,0,0))
+            for hip in [1,4] {
+                other.joints[hip].rotation = turn.vector
+                for joint in [hip+1,hip+2] {
+                    other.joints[joint].offset = zUp ? V3(0,-0.5,0) : V3(0,0,-0.5)
+                }
+            }
+            // Transfer the uncorrected take so Preserve plants must solve it.
+            var outputs = [cleaned]
+            for target in [native,other] {
+                let (transferred,report) = try Retarget.apply(source,to:target,project:project,mask:prepared.mask)
+                let plants = try #require(report.plants)
+                #expect(plants.maximumPlantResidualMeters < 1e-5)
+                outputs.append(transferred)
+            }
+            for clip in outputs {
+                let world = clip.poses[0].world(clip.parents)
+                for hip in [1,4] {
+                    let knee = hip+1
+                    #expect(simd_distance(world.t[knee],expected.t[knee]) < 1e-5)
+                    let bend = expected.q[0].inverse.act(world.t[knee]-world.t[hip])
+                    #expect(bend.z > 0.1 && abs(bend.x) < 1e-5)
+                }
+            }
+        }
+    }
+}
+
+@Test func straightPlantUsesNearbyBendWithoutCrossingCuts() throws {
+    // A sideways bend in a neighbouring frame supplies the missing plane.
+    // Its original heading differs by half a turn from the planted frames.
+    var bent = straightStance(.pi,1)
+    bent.q[1] = Q(angle:0.2,axis:V3(0,0,1))
+    bent.q[2] = Q(angle:-0.4,axis:V3(0,0,1))
+    let low = straightStance(0,1), high = straightStance(0,1.04)
+    let clip = try stanceClip([bent,low,high, low,high, low,high,bent],[3,5,8])
+    let contacts: [Float] = [0,1,1, 1,1, 1,1,0]
+    let result = try clean(clip,[contacts,contacts]).clip
+    for frame in [1,3,5] {
+        let pose = result.poses[frame].world(result.parents)
+        let bend = pose.t[2]-pose.t[1]
+        if frame == 3 {
+            #expect(bend.z > 0.1 && abs(bend.x) < 1e-5)
+        } else {
+            #expect(bend.x > 0.1 && abs(bend.z) < 1e-5)
+        }
+        #expect((pose.t[5]-pose.t[4]).z > 0.1)
+    }
+}
+
 private func kneeStep(_ clip: Clip) -> Float {
     var peak: Float = 0
     for i in 1..<clip.poses.count {

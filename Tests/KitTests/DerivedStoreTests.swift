@@ -194,9 +194,10 @@ private func json<T: Encodable>(_ value: T) throws -> Data {
     let index = store.appendingPathComponent(DerivedStore.indexName)
     let saved = try Data(contentsOf:index)
     // Old imports could lose the final pose (revision 2) or include a mesh
-    // as a joint (revision 3). Never mix those poses with new contact data.
+    // as a joint (revision 3). Revision 4 could bend a straight knee backwards
+    // after a turn. Never mix those poses with new contact data.
     var previous = try JSONDecoder().decode(DerivedStore.Index.self,from:saved)
-    for revision in [2,3] {
+    for revision in [2,3,4] {
         previous.revision = revision
         try JSONEncoder().encode(previous).write(to:index)
         #expect(state(project) == .stale)

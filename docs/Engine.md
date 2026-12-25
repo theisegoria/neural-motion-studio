@@ -294,6 +294,8 @@ Each contiguous plant uses one fixed XYZ target. Its XZ coordinates are the cont
 
 `afterSpatialMetersPerSecond` includes vertical motion and `maximumPlantResidualMeters` is the largest three-dimensional miss from the fitted anchor. A two-bone solve preserves local bone offsets and ankle orientation. Corrections ease through up to six neighbouring swing frames. The shared root may descend by up to 3 cm with a critically damped release on either side. When a foot cannot reach its target, the limb reaches towards it without stretching. Clip boundaries stop the smoothing and the speed calculation.
 
+If a fully straight leg needs to bend, cleanup and **Preserve plants** use the closest measurable bend on that leg within six frames of the same clip. The bend plane follows the character through turns. With no nearby bend, the solver uses the leg direction and the root's right axis (+X) to bend the knee forwards. That axis stays consistent when importing Z-up motion and transferring to a rig with different local limb axes. Derived store revision 5 invalidates older poses. Re-export affected clips if their knees bent backwards after a turn.
+
 ### Fixture results
 
 A local Swift test run used two independent analytic strides with seeded 1–5 cm drift per step. These synthetic fixtures have one planted foot per step. Interior error excludes the six frames nearest each step boundary.
