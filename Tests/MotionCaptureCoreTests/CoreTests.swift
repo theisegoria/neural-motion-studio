@@ -2,6 +2,7 @@ import CompanionFormat
 import CompanionLink
 import Foundation
 import Network
+import Synchronization
 import Testing
 import simd
 @testable import MotionCaptureCore
@@ -284,6 +285,148 @@ private func fixture() throws -> (raw: RawTake, skeleton: MotionSkeleton) {
     _ = try CaptureBundle.open(entry.url)
     #expect(try store.load(entry).skeleton == nil)
     pipeline.stop()
+}
+
+/// Re-enter stop synchronously at each boundary, without sleeps or hardware.
+private final class HandoffSource: CaptureSource {
+    let replay: ReplaySource
+    var kind: RawTake.Source { replay.kind }
+    var skeleton: MotionSkeleton? { replay.skeleton }
+    private let hook: @Sendable () -> Void
+    private let counts = Mutex((starts: 0, stops: 0))
+    var starts: Int { counts.withLock { $0.starts } }
+    var stops: Int { counts.withLock { $0.stops } }
+
+    init(_ replay: ReplaySource, hook: @escaping @Sendable () -> Void) {
+        self.replay = replay
+        self.hook = hook
+    }
+
+    func start(_ deliver: @escaping @Sendable (CaptureFrame) -> Void) throws {
+        counts.withLock { $0.starts += 1 }
+        if kind == .vision { hook() }
+        try replay.start(deliver)
+    }
+
+    func stop() {
+        counts.withLock { $0.stops += 1 }
+        replay.stop()
+        if kind == .arkit { hook() }
+    }
+}
+
+private final class HandoffStop: Sendable {
+    let owner = Mutex<CapturePipeline?>(nil)
+
+    func fire() {
+        let pipeline = owner.withLock { value in
+            defer { value = nil }
+            return value
+        }
+        pipeline?.stop()
+    }
+}
+
+@Test func stoppingDuringVisionHandoffDoesNotRestartTheCamera() throws {
+    let (raw, skeleton) = try fixture()
+    let vision = try ReplaySource.visionTake(from: raw, skeleton: skeleton)
+    for boundary in ["stop", "fallback", "update", "start"] {
+        let interrupt = HandoffStop()
+        let body = HandoffSource(ReplaySource(raw, skeleton: skeleton, emptyJoints: true, clock: false)) {
+            if boundary == "stop" { interrupt.fire() }
+        }
+        let camera = HandoffSource(ReplaySource(vision, skeleton: nil, clock: false)) {
+            if boundary == "start" { interrupt.fire() }
+        }
+        let pipeline = CapturePipeline(source: body, fallback: {
+            if boundary == "fallback" { interrupt.fire() }
+            return camera
+        }) { status in
+            if status.switched, boundary == "update" { interrupt.fire() }
+        }
+        interrupt.owner.withLock { $0 = pipeline }
+        defer { interrupt.owner.withLock { $0 = nil }; pipeline.stop() }
+        try pipeline.start()
+        for _ in 0..<30 { try #require(body.replay.step()) }
+        let stopped = interrupt.owner.withLock { $0 == nil }
+        #expect(stopped)
+        #expect(!body.replay.step() && !camera.replay.step())
+        pipeline.stop()
+        #expect(body.starts == 1 && body.stops == 1)
+        #expect(camera.starts == (boundary == "start" ? 1 : 0))
+        #expect(camera.stops == camera.starts)
+    }
+}
+
+@Test func aLateJointOutageKeepsTheWholeTakeAndResumesOnTheSameRig() throws {
+    let folder = try scratch()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (original, skeleton) = try fixture()
+    var interrupted = original
+    let gap = 25..<63
+    for i in gap {
+        interrupted.frames[i].local = Array(repeating: matrix_identity_float4x4, count: original.jointCount)
+    }
+    let body = ReplaySource(interrupted, skeleton: skeleton, loop: false, clock: false)
+    let camera = ReplaySource(try ReplaySource.visionTake(from: original, skeleton: skeleton), skeleton: nil, clock: false)
+    let seen = Seen()
+    let pipeline = CapturePipeline(source: body, fallback: { camera }) { seen.add($0) }
+    try pipeline.start()
+    defer { pipeline.stop() }
+    pipeline.record()
+    let marks = [5, 32, 83]
+    for i in interrupted.frames.indices {
+        if marks.contains(i) { pipeline.mark() }
+        try #require(body.step())
+        if i == 25 || i == 60 {
+            let status = pipeline.current
+            #expect(!status.bodyTracked && !status.wholeBody && status.overlay.isEmpty)
+            #expect((status.message != nil) == (i == 60))
+        }
+    }
+    #expect(!camera.step())
+    #expect(pipeline.current.message == nil && pipeline.current.bodyTracked)
+    #expect(seen.all.allSatisfy { !$0.switched && $0.source == .arkit })
+    let saved = try #require(pipeline.finish())
+    #expect(saved.raw.source == .arkit && saved.skeleton == skeleton)
+    #expect(saved.raw.frames.map(\.timestamp) == original.frames.map(\.timestamp))
+    #expect(saved.raw.frames[25].local == interrupted.frames[25].local)
+    #expect(saved.raw.frames.indices.filter { !saved.raw.frames[$0].flags.contains(.bodyTracked) } == Array(gap))
+    let store = TakeStore(folder: folder, protect: false)
+    let entry = try #require(store.save(saved, options: .init(), app: app, device: device).first)
+    #expect(entry.manifest.studio.untrackedFrames == gap.count && entry.manifest.studio.markers == marks)
+    let loaded = try store.load(entry)
+    #expect(loaded.raw == saved.raw)
+    let preview = try MotionCapture.preview(loaded.raw, skeleton: loaded.skeleton, options: .init())
+    let clean = try MotionCapture.preview(original, skeleton: skeleton, options: .init())
+    #expect(preview.frameCount == 120 && preview.markers == marks)
+    #expect(preview.worldPositions(24) == preview.worldPositions(62))
+    // Position magnitudes are unchanged by the new whole-take facing estimate.
+    #expect(abs(simd_length(preview.positions[83]) - simd_length(clean.positions[83])) < 1e-5)
+    #expect(preview.bodyTracked[63] && !preview.bodyTracked[62])
+}
+
+@Test func aSustainedJointOutageDefersFallbackOnlyForTheRecordedTake() throws {
+    let (original, skeleton) = try fixture()
+    var interrupted = original
+    for i in 20..<interrupted.frames.count { interrupted.frames[i].local = skeleton.neutralTransforms }
+    let body = ReplaySource(interrupted, skeleton: skeleton, loop: false, clock: false)
+    let camera = ReplaySource(try ReplaySource.visionTake(from: original, skeleton: skeleton), skeleton: nil, clock: false)
+    let pipeline = CapturePipeline(source: body, fallback: { camera }) { _ in }
+    try pipeline.start()
+    defer { pipeline.stop() }
+    pipeline.record()
+    for _ in 0..<60 { try #require(body.step()) }
+    #expect(!pipeline.current.switched && pipeline.current.message != nil)
+    let saved = try #require(pipeline.finish())
+    #expect(saved.raw.source == .arkit && saved.raw.frames.count == 60)
+    #expect(saved.raw.frames.suffix(40).allSatisfy { !$0.flags.contains(.bodyTracked) })
+    try #require(body.step())
+    #expect(pipeline.current.switched && pipeline.current.source == .vision)
+    pipeline.record()
+    for _ in 0..<10 { try #require(camera.step()) }
+    let next = try #require(pipeline.finish())
+    #expect(next.raw.source == .vision && next.raw.frames.count == 10)
 }
 
 @Test func aGoodTakeDoesNotSwitch() throws {

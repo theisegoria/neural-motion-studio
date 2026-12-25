@@ -42,10 +42,14 @@ public final class CapturePipeline: @unchecked Sendable {
     private let limitSeconds: Double
     private var generation = 0
     private var running = false
+    // Only a successfully started source can be claimed by stop() or a
+    // handoff. While start() is in flight its caller owns the cleanup.
+    private var activeSource: (any CaptureSource)?
     private var status: Status
     private var check: BodyTrackingCheck?
     private var extent = [Int]()
     private var recorded = [RawTake.Frame]()
+    private var hasRecordedBody = false
     private var pendingMarker = false
     private var scale: Double?
     /// Called with every frame while a recording runs, for the live preview.
@@ -77,25 +81,52 @@ public final class CapturePipeline: @unchecked Sendable {
         generation += 1
         let id = generation, source = source
         lock.unlock()
-        do { try source.start { [weak self] in self?.handle($0, generation: id) } } catch {
-            lock.lock(); running = false; lock.unlock()
+        do { try startSource(source, generation: id) } catch {
+            lock.lock()
+            if generation == id { running = false }
+            lock.unlock()
             throw error
         }
+    }
+
+    private func startSource(_ next: any CaptureSource, generation id: Int) throws {
+        lock.lock()
+        let current = running && generation == id
+        lock.unlock()
+        guard current else { return }
+        var started = false
+        defer {
+            lock.lock()
+            if started, running, generation == id {
+                activeSource = next
+                lock.unlock()
+            } else {
+                // A stop during start invalidates this generation. Never
+                // pause a newer generation that reuses the same source.
+                let shouldStop = !running || generation == id || source !== next
+                lock.unlock()
+                if shouldStop { next.stop() }
+            }
+        }
+        try next.start { [weak self] in self?.handle($0, generation: id) }
+        started = true
     }
 
     public func stop() {
         lock.lock()
         running = false
         generation += 1
-        let source = source
+        let active = activeSource
+        activeSource = nil
         lock.unlock()
-        source.stop()
+        active?.stop()
     }
 
     /// Starts a take. Frames from now on are kept.
     public func record() {
         lock.lock()
         recorded = []
+        hasRecordedBody = false
         pendingMarker = false
         status.recording = true
         status.frames = 0
@@ -119,6 +150,8 @@ public final class CapturePipeline: @unchecked Sendable {
         lock.lock()
         let frames = recorded, source = source, scale = scale
         recorded = []
+        hasRecordedBody = false
+        if source.kind == .arkit && !status.switched { status.message = nil }
         status.recording = false
         status.full = false
         let snapshot = status
@@ -135,22 +168,38 @@ public final class CapturePipeline: @unchecked Sendable {
     private func handle(_ frame: CaptureFrame, generation id: Int) {
         lock.lock()
         guard running, id == generation else { lock.unlock(); return }
-        let tracked = frame.raw.flags.contains(.bodyTracked)
+        var frame = frame
         let skeleton = source.skeleton
         if source.kind == .arkit, let skeleton, skeleton.parents.count == frame.raw.local.count {
             if check == nil {
                 check = BodyTrackingCheck(neutralModel: MotionSkeleton.model(skeleton.neutralTransforms, parents: skeleton.parents))
             }
-            if tracked {
-                if check?.add(model: MotionSkeleton.model(frame.raw.local, parents: skeleton.parents)) == true {
-                    lock.unlock()
-                    change()
+            if frame.raw.flags.contains(.bodyTracked) {
+                let stalled = check?.add(model: MotionSkeleton.model(frame.raw.local, parents: skeleton.parents)) == true
+                if stalled && !hasRecordedBody {
+                    changeLocked()
                     return
+                }
+                if (check?.run ?? 0) > 0 {
+                    // An anchor alone is not a pose. Keep the sample clock,
+                    // raw transforms and marker, but make the exporter hold
+                    // the last good pose rather than jumping to neutral.
+                    frame.raw.flags.remove(.bodyTracked)
+                    frame.estimatedScale = nil
+                    frame.overlay = []
+                    if stalled {
+                        // Switching rigs would erase the earlier take and
+                        // restart the reference movie. Let ARKit recover.
+                        status.message = "Joint tracking paused. Wait for it to resume or stop to save the motion so far."
+                    }
+                } else {
+                    status.message = nil
                 }
             } else {
                 check?.addMissing()
             }
         }
+        let tracked = frame.raw.flags.contains(.bodyTracked)
         if let skeleton, status.parents != skeleton.parents {
             status.parents = skeleton.parents
             extent = BodyExtent.names(source.kind).compactMap(skeleton.names.firstIndex(of:))
@@ -169,6 +218,7 @@ public final class CapturePipeline: @unchecked Sendable {
                 status.markers += 1
             }
             recorded.append(raw)
+            hasRecordedBody = hasRecordedBody || tracked
             status.frames = recorded.count
             status.seconds = raw.timestamp - (recorded.first?.timestamp ?? raw.timestamp)
             if status.seconds >= limitSeconds { status.full = true }
@@ -179,10 +229,11 @@ public final class CapturePipeline: @unchecked Sendable {
         update(snapshot)
     }
 
-    /// Body tracking delivered no joints: tell the performer and use the camera pose path.
-    private func change() {
-        lock.lock()
-        let old = source
+    /// Called holding the lock. Keep the decision and the reset atomic with
+    /// respect to record/finish, then release the lock before source callbacks.
+    private func changeLocked() {
+        let old = activeSource
+        activeSource = nil
         generation += 1
         let id = generation
         check = nil
@@ -193,21 +244,28 @@ public final class CapturePipeline: @unchecked Sendable {
         status.overlay = []
         // Frames recorded so far hold no joints, so the take starts again with the new source.
         recorded = []
+        hasRecordedBody = false
         pendingMarker = false
         status.frames = 0
         status.seconds = 0
         status.markers = 0
+        status.full = false
         lock.unlock()
-        old.stop()
-        guard let next = fallback?() else {
-            lock.lock()
+        old?.stop()
+        lock.lock()
+        let current = running && generation == id
+        lock.unlock()
+        guard current else { return }
+        let replacement = fallback?()
+        lock.lock()
+        guard running, generation == id else { lock.unlock(); return }
+        guard let next = replacement else {
             running = false
             let snapshot = status
             lock.unlock()
             update(snapshot)
             return
         }
-        lock.lock()
         source = next
         status.source = next.kind
         status.parents = []
@@ -216,8 +274,9 @@ public final class CapturePipeline: @unchecked Sendable {
         let snapshot = status
         lock.unlock()
         update(snapshot)
-        do { try next.start { [weak self] in self?.handle($0, generation: id) } } catch {
+        do { try startSource(next, generation: id) } catch {
             lock.lock()
+            guard running, generation == id else { lock.unlock(); return }
             running = false
             status.message = "\(BodyTrackingCheck.message). \(error.localizedDescription)"
             let failed = status

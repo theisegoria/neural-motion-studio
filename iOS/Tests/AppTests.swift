@@ -197,6 +197,58 @@ private func defaults() throws -> UserDefaults {
     capture.stop()
 }
 
+@MainActor @Test func interruptedJointTrackingKeepsTheMovieAndRecordedMotion() async throws {
+    let folder = scratch()
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let fixture = try #require(Bundle.main.url(forResource: "walk", withExtension: CaptureFormat.motionExtension))
+    let bundle = try CaptureBundle.open(fixture)
+    let skeleton = try JSONDecoder().decode(MotionSkeleton.self, from: bundle.data(role: "skeleton"))
+    var raw = try RawTake(data: bundle.data(role: "raw"))
+    for i in 20..<60 { raw.frames[i].local = skeleton.neutralTransforms }
+    let replay = ReplaySource(raw, skeleton: skeleton, loop: false, clock: false)
+    let options = LaunchOptions(arguments: ["-replay", "-countdown", "0"])
+    let model = AppModel(options: options, defaults: try defaults(), folder: folder.appendingPathComponent("captures"))
+    model.settings.referenceVideo = true
+    // The writer's hardware-independent lifetime is the assertion here.
+    // Other tests cover encoding. No camera or actual movie is required.
+    let bytes = Data("reference for the original ARKit take".utf8)
+    let movie = folder.appendingPathComponent("reference.mov")
+    try bytes.write(to: movie)
+    let originalWriter = ReferenceVideo()
+    let capture = CaptureController(options: options, makeVideo: { _ in originalWriter }, finishVideo: { writer in
+        guard let writer, writer === originalWriter else { return nil }
+        writer.discard()
+        return movie
+    })
+    capture.model = model
+    capture.start(replaySource: replay)
+    defer { capture.stop() }
+    capture.toggle()
+    try #require(await wait { capture.phase == .recording })
+    for frame in 0..<60 {
+        if frame == 10 || frame == 32 { capture.mark() }
+        try #require(replay.step())
+    }
+    try #require(await wait { capture.status.frames == 60 })
+    #expect(!capture.status.switched && capture.status.message != nil && !capture.status.bodyTracked)
+    #expect(capture.status.markers == 2)
+    for _ in 60..<80 { try #require(replay.step()) }
+    try #require(await wait { capture.status.frames == 80 })
+    #expect(capture.status.message == nil && capture.status.bodyTracked)
+    capture.stop()
+    try #require(await wait { capture.phase == .idle && capture.saved != nil })
+    let saved = try #require(capture.saved)
+    #expect(saved.hasVideo && saved.manifest.studio.source == "arkit")
+    #expect(saved.manifest.studio.markers == [10, 32] && saved.manifest.studio.untrackedFrames == 40)
+    #expect(try model.store.open(saved).data(role: "video") == bytes)
+    let loaded = try model.store.load(saved)
+    #expect(loaded.raw.frames.map(\.timestamp) == raw.frames.prefix(80).map(\.timestamp))
+    let view = try await ReviewBuilder().make(loaded.raw, skeleton: loaded.skeleton, options: .init())
+    try #require(view.frames.count == 80)
+    #expect(view.frames[19] == view.frames[59] && view.frames[60] != view.frames[59])
+}
+
 @MainActor @Test func interruptingRecordingSavesOnceAndStopsPreview() async throws {
     let folder = scratch()
     defer { try? FileManager.default.removeItem(at: folder) }

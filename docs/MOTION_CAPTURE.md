@@ -43,7 +43,9 @@ A recovery directory in the app’s private Application Support area holds the r
 The recovery reader only opens fixed filenames inside that directory. Recovery files never appear as takes in Files or in transfer lists. The saved library format stays at version 1. A repeated save checks each existing part's bundle, capture ID and raw-frame digest. If the retry includes video, the first saved part must also contain the same movie. If the movies differ or the library copy lacks the movie, move the saved take out of the capture folder in Files and retry to keep both copies. **Delete all takes** in Settings clears saved library entries. Discard a pending recording separately in Capture.
 
 For long sessions, leave **Settings → Capture → Reference video** off unless you need the movie.
-The video writer holds up to two camera frames for processing. When it falls behind, it skips video frames and preserves the camera timestamps on those it saves. The motion recorder runs independently. If tracking switches from ARKit to Vision, the movie restarts with the new take so that review uses the same time origin.
+The video writer holds up to two camera frames for processing. When it falls behind, it skips video frames and preserves the camera timestamps on those it saves. The motion recorder runs independently.
+
+If ARKit reports a body but delivers 30 consecutive empty skeletons before a usable pose is recorded, the app switches to Vision and restarts the movie with the new take. Once the take contains usable motion, it keeps the ARKit skeleton, timestamps, clap markers and movie. Empty skeletons count as untracked frames. Playback holds the last tracked pose through the gap. If the tracking warning appears, wait for tracking to resume or stop to save the take so far. The next take can use Vision.
 The recorder splits long motion into parts but keeps the whole reference movie in the first bundle.
 That bundle must fit the same 1 GiB limit as every other part.
 

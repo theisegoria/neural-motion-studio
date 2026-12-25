@@ -49,6 +49,7 @@ of `iOS/project.yml`, then run `xcodegen generate` in `iOS/`.
 | 38 | Protected recovery storage | Run the cold-launch movie test on a device. Check protection and backup exclusion. Lock and unlock while a copy exists and check that retry keeps both files | Unverified | |
 | 39 | No recovery space | On a low-storage test phone, check that a failed recovery write warns that the take is only in memory. Free space with the app open, retry and verify the take | Unverified | |
 | 40 | Reference video under sustained load | Enable reference video and live preview, record a long tracked walk in portrait and stop while moving. Check that the HEVC movie plays upright, follows capture time through frame drops, and stops with the take. Immediately record a second take and check both files. | Unverified | |
+| 41 | ARKit joints stall during a recording | On a device exhibiting the empty-anchor issue, start a tracked walk with a clap and reference video. When joint tracking pauses, stop or let it resume. Confirm the original walk, clap and movie remain in one take. Check that the Mac quality report counts the untracked gap. | Unverified | |
 
 Leaving Capture cancels the countdown or ends the recording. Read the
 [recovery messages](../../docs/MOTION_CAPTURE.md#recovering-an-interrupted-take)

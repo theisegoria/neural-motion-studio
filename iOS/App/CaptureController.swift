@@ -81,11 +81,11 @@ import UIKit
     }
 
     /// Starts the source. Called when the capture screen appears.
-    func start() {
+    func start(replaySource: ReplaySource? = nil) {
         guard pipeline == nil, phase == .idle, saved == nil, let model else { return }
         do {
             tap = VideoTap()
-            let (source, fallback) = try makeSources(forceVision: model.settings.forceVision)
+            let (source, fallback) = try makeSources(forceVision: model.settings.forceVision, replaySource: replaySource)
             if source.kind == .vision { tap.switchToVision() }
             let id = UUID()
             sourceID = id
@@ -129,13 +129,18 @@ import UIKit
                 try JSONDecoder().decode(MotionSkeleton.self, from: bundle.data(role: "skeleton")))
     }
 
-    private func makeSources(forceVision: Bool) throws -> (any CaptureSource, (@Sendable () -> (any CaptureSource)?)?) {
+    private func makeSources(forceVision: Bool, replaySource: ReplaySource?) throws -> (any CaptureSource, (@Sendable () -> (any CaptureSource)?)?) {
+        let tap = tap
         if options.replay {
             replaying = true
             let (raw, skeleton) = try bundledTake()
             let camera = ReplaySource(try ReplaySource.visionTake(from: raw, skeleton: skeleton), skeleton: nil)
             if forceVision { return (camera, nil) }
-            return (ReplaySource(raw, skeleton: skeleton, emptyJoints: options.replayEmpty), { camera })
+            let body = replaySource ?? ReplaySource(raw, skeleton: skeleton, emptyJoints: options.replayEmpty)
+            return (body, {
+                tap.switchToVision()
+                return camera
+            })
         }
         replaying = false
         let vision = VisionPoseSource()
@@ -144,7 +149,6 @@ import UIKit
         let body = ARKitBodySource()
         guard body.skeleton != nil else { return (vision, nil) }
         prepare(body)
-        let tap = tap
         return (body, {
             // CapturePipeline discards the empty ARKit samples before it
             // starts Vision. Restart the movie on that same boundary.
