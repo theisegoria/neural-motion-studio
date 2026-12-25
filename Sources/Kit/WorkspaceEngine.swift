@@ -151,7 +151,7 @@ extension Engine {
 
     public static func exportChoice(_ p: Project, name: String, to url: URL, source: URL? = nil,
                                     session: MotionCache? = nil) throws {
-        try checkDestination(url, source: source)
+        try checkExportDestination(url, project: source)
         let (db,model) = try (session ?? cache).read(p,train:name == "Networks" || (name == "Model" && p["learned"] > 0.5),
                                         derived:source.map(DerivedStore.directory),refresh:true)
         try Task.checkCancellation()

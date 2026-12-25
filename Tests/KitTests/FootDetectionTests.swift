@@ -125,6 +125,9 @@ private func stepClip(_ points: [V3], cuts: [Int]? = nil, root: [V3]? = nil) thr
     let p = try Project.read(Data(contentsOf:output))
     #expect(p.input == raw)
     #expect(abs(try Clip.load(p).poses[0].t[0].y - 0.9031111) < 1e-5)
+    let saved = try Data(contentsOf:output)
+    #expect(throws:StudioError.self) { try Engine.run(args("0.01")) }
+    #expect(try Data(contentsOf:output) == saved)
 }
 
 @Test func supportChangesLevelWithoutStretchingOrErasingTheStep() throws {

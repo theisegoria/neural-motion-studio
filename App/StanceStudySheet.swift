@@ -12,12 +12,13 @@ struct StanceStudySettings: Equatable, Sendable {
 }
 
 struct StanceStudySheet: View {
+    let document: StudioDocument
     @State private var choice = StanceStudySettings()
     @State private var report: StanceSummary?
     @State private var failure: String?
 
     var body: some View {
-        StanceStudyPanel(choice:$choice,report:report?.conditioned == choice.conditioned ? report:nil,
+        StanceStudyPanel(document:document,choice:$choice,report:report?.conditioned == choice.conditioned ? report:nil,
                          failure:failure)
             .task(id:choice.conditioned) { await measure(choice.conditioned) }
     }
@@ -41,6 +42,7 @@ struct StanceStudySheet: View {
 }
 
 struct StanceStudyPanel: View {
+    let document: StudioDocument
     @Binding var choice: StanceStudySettings
     let report: StanceSummary?
     let failure: String?
@@ -72,7 +74,7 @@ struct StanceStudyPanel: View {
                 ProgressView("Fitting controllers and replaying turns…").frame(maxWidth:.infinity,maxHeight:.infinity)
             }
             Divider()
-            if let saveIssue { Text(saveIssue).font(.callout).foregroundStyle(.red) }
+            if let saveIssue { Text(studioString(saveIssue)).font(.callout).foregroundStyle(.red) }
             HStack(spacing:18) {
                 if let scores = result?.guided {
                     count("Frames",scores.frames)
@@ -135,10 +137,14 @@ struct StanceStudyPanel: View {
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = report.conditioned ? "FootTiming-conditioned.json":"FootTiming-original.json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try report.json.write(to:url,options:.atomic)
-            saveIssue = nil
-        } catch { saveIssue = error.localizedDescription }
+        Task {
+            do {
+                try await Engine.writeEditorExport(to:url,document:{
+                    (document.configuration?.fileURL,document.history)
+                }) { staged in try report.json.write(to:staged) }
+                saveIssue = nil
+            } catch { saveIssue = error.localizedDescription }
+        }
     }
 }
 

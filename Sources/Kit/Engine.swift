@@ -186,7 +186,7 @@ public enum Engine {
     }
 
     public static func export(_ project: Project, to url: URL, source: URL? = nil) throws {
-        try checkDestination(url, source: source)
+        try checkExportDestination(url, project: source)
         let (db,model) = try cache.read(project,train: project["learned"] > 0.5,derived:source.flatMap(DerivedStore.sidecar))
         try db.pack(model: model).write(to: url,options: .atomic)
     }
@@ -224,6 +224,10 @@ public enum Engine {
             guard arguments.count == 4, arguments[2] == "--out" else { throw StudioError(help) }
             let destination = URL(fileURLWithPath: arguments[3])
             try checkDestination(destination, source: source)
+            if ["features","train","rig","networks","biped","cloth","foot-clock","stance-guide"].contains(arguments[0]) {
+                let rawRig = arguments[0] == "rig" && ["glb","gltf"].contains(source.pathExtension.lowercased())
+                try checkExportDestination(destination, project: rawRig ? nil : source)
+            }
             return destination
         }
         if arguments[0] == "import" {
@@ -250,7 +254,7 @@ public enum Engine {
             for file in arguments[1..<(arguments.count-2)] {
                 try checkDestination(destination, source: URL(fileURLWithPath:file))
             }
-            try p.encoded().write(to:destination, options: .atomic)
+            try writeNewProject(p.encoded(), to: destination)
             return "Imported \(clip.poses.count) frames at 60 Hz."
         }
         if arguments[0] == "rig", ["glb","gltf"].contains(source.pathExtension.lowercased()) {
@@ -433,6 +437,142 @@ public enum Engine {
             guard let model else { throw StudioError("No trained model.") }
             return try db.compare(p,model)
         default: throw StudioError(help)
+        }
+    }
+}
+
+/// Only the names of the linked assets are needed. Reading this projection
+/// skips the embedded clips and avoids reconstructing each prior version of the motion.
+private enum MotionInputs {
+    struct Links: Decodable { let references: [HistoryReference] }
+    struct Change: Decodable { let before, after: Links }
+    struct Head: Decodable { let original, base: Links }
+    struct Storage: Decodable { let head: Head, journal: String }
+    struct Suite: Decodable { let references: [HistoryReference], history: Storage }
+    struct Saved: Decodable { let suite: Suite? }
+
+    static func check(_ url: URL, project: URL, live: HistoryTimeline?) throws {
+        let decoder = JSONDecoder()
+        let bytes = try Data(contentsOf: project, options: .mappedIfSafe)
+        var paths = Set<String>()
+        func include(_ references: [HistoryReference]) throws {
+            for reference in references {
+                try reference.validate()
+                paths.insert(reference.path)
+            }
+        }
+        func includeStep(_ data: Data) throws {
+            try Task.checkCancellation()
+            let step = try decoder.decode(Change.self, from: data)
+            try include(step.before.references)
+            try include(step.after.references)
+        }
+        if let saved = try decoder.decode(Saved.self, from: bytes).suite {
+            try include(saved.references)
+            try include(saved.history.head.base.references)
+            try include(saved.history.head.original.references)
+            for line in saved.history.journal.utf8.split(separator: 10) {
+                try includeStep(Data(line))
+            }
+        }
+        if let live {
+            try include(live.references)
+            let encoder = JSONEncoder()
+            for step in live.steps { try includeStep(encoder.encode(step)) }
+        }
+
+        // A linked directory protects the whole bundle, including a new
+        // output beneath a symlink to a subdirectory of that bundle.
+        // A project can itself be opened through an alias in a different folder.
+        let sources = Set([project.standardizedFileURL, project.standardizedFileURL.resolvingSymlinksInPath()])
+        let output = url.standardizedFileURL.deletingLastPathComponent().resolvingSymlinksInPath()
+            .appendingPathComponent(url.lastPathComponent)
+        var ancestors = Set<String>()
+        var part = output
+        while part.path != "/" && !part.path.isEmpty {
+            ancestors.insert(part.path.lowercased())
+            part.deleteLastPathComponent()
+        }
+        for source in sources {
+            let root = source.deletingLastPathComponent()
+            let inputs = paths.map { root.appendingPathComponent($0) } + [DerivedStore.directory(for: source)]
+            for input in inputs {
+                try Task.checkCancellation()
+                if ancestors.contains(input.standardizedFileURL.resolvingSymlinksInPath().path.lowercased()) {
+                    throw StudioError("Choose an output outside the project’s linked files and prepared motion.")
+                }
+            }
+        }
+    }
+}
+
+/// A save panel may authorize replacing a particular file. A new file at
+/// the same path during a long fit has not been approved for replacement.
+private struct MotionOutput: Equatable {
+    let device: dev_t
+    let inode: ino_t
+    let seconds: Int
+    let nanoseconds: Int
+
+    init?(_ url: URL, project: URL?, live: HistoryTimeline? = nil) throws {
+        guard url.isFileURL, url.pathExtension.lowercased() != Studio.projectExtension else {
+            throw StudioError("Choose an output separate from the source project.")
+        }
+        if let project {
+            try Engine.checkDestination(url, source: project)
+            try MotionInputs.check(url, project: project, live: live)
+        }
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else {
+            if errno == ENOENT { return nil }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        guard info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1 else {
+            throw StudioError("Choose a new destination instead of a folder or linked file.")
+        }
+        device = info.st_dev
+        inode = info.st_ino
+        seconds = info.st_ctimespec.tv_sec
+        nanoseconds = info.st_ctimespec.tv_nsec
+    }
+}
+
+extension Engine {
+    static func checkExportDestination(_ url: URL, project: URL?) throws {
+        _ = try MotionOutput(url, project: project)
+    }
+
+    /// Keep disk I/O and generation off the main actor. Recheck the saved
+    /// and unsaved links at publication, including links added during a fit.
+    @concurrent public static func writeEditorExport(to destination: URL,
+        document: @MainActor @Sendable () -> (URL?, HistoryTimeline?),
+        write: @Sendable (URL) throws -> Void) async throws {
+        try Task.checkCancellation()
+        let (source, history) = await document()
+        let prior = try MotionOutput(destination, project: source, live: history)
+        let directory = destination.deletingLastPathComponent()
+            .appendingPathComponent(".motion-export-" + UUID().uuidString, isDirectory: true)
+        let files = FileManager.default
+        try files.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: directory) }
+        let staged = directory.appendingPathComponent(destination.lastPathComponent)
+        try Task.checkCancellation()
+        try write(staged)
+        try Task.checkCancellation()
+        let (current, updated) = await document()
+        guard current == source, try MotionOutput(destination, project: current, live: updated) == prior else {
+            throw StudioError("The project location or output changed during export. Choose the destination again.")
+        }
+        try Task.checkCancellation()
+        if prior == nil {
+            guard renamex_np(staged.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+        } else {
+            guard try staged.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                throw StudioError("Choose a new folder for this export.")
+            }
+            _ = try files.replaceItemAt(destination, withItemAt: staged)
         }
     }
 }

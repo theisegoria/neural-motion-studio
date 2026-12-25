@@ -266,7 +266,7 @@ struct Controls: View {
             recoverySettings
             Button("Foot Timing Study…",systemImage:"chart.bar.xaxis") { showingStanceStudy = true }
                 .disabled(run.running)
-                .sheet(isPresented:$showingStanceStudy) { StanceStudySheet() }
+                .sheet(isPresented:$showingStanceStudy) { StanceStudySheet(document:document) }
             Toggle("Guide by stance",isOn:Binding(
                 get:{ document.project.guideStance },
                 set:{ enabled in

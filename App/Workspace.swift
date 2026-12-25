@@ -168,8 +168,13 @@ struct TrainingBoard: View {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "metrics.jsonl"
         guard panel.runModal() == .OK,let url = panel.url else { return }
-        do { try record.metricsJSONL().write(to:url,options:.atomic) }
-        catch { run.error = error.localizedDescription }
+        Task {
+            do {
+                try await Engine.writeEditorExport(to:url,document:{
+                    (document.configuration?.fileURL,document.history)
+                }) { staged in try record.metricsJSONL().write(to:staged) }
+            } catch { run.error = error.localizedDescription }
+        }
     }
 
     @ViewBuilder private var historyBar: some View {

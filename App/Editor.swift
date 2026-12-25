@@ -350,7 +350,6 @@ struct Editor: View {
     private func save() {
         let source = document.project.withoutHistory
         let file = preparedSource
-        let original = document.configuration?.fileURL
         let choice = exportChoice
         guard let item = Workspace.exports.first(where:{ $0.id == choice }) else { return }
         let panel = NSSavePanel()
@@ -363,17 +362,16 @@ struct Editor: View {
         exportJob = Task {
             defer { exporting = false }
             do {
-                let worker = Task.detached(priority:.userInitiated) {
-                    try Engine.checkDestination(url,source:original)
+                try await Engine.writeEditorExport(to:url,document:{
+                    (document.configuration?.fileURL,document.history)
+                }) { staged in
                     if choice == "Runtime" {
                         guard let runtime else { throw StudioError("Runtime files are missing from this build.") }
-                        try Engine.copyRuntime(runtime,to:url)
+                        try Engine.copyRuntime(runtime,to:staged)
                     } else {
-                        try Engine.exportChoice(source,name:choice,to:url,source:file,session:session)
+                        try Engine.exportChoice(source,name:choice,to:staged,source:file,session:session)
                     }
                 }
-                try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
-                try Task.checkCancellation()
                 output = url
             } catch is CancellationError { status = "Cancelled" }
             catch { failure = error.localizedDescription }
