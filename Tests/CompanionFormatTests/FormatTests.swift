@@ -245,6 +245,25 @@ func rotationAngle(_ a: simd_quatf, _ b: simd_quatf) -> Float {
     #expect(throws: CaptureError.self) { try MotionCapture.build(walk.raw, skeleton: skeleton, options: SyntheticWalk.options()) }
 }
 
+@Test(arguments: [false, true])
+func previewMatchesTrimmedExportWithAnIrregularClock(filtered: Bool) throws {
+    let skeleton = StandInBody.skeleton()
+    var raw = try SyntheticWalk.make(skeleton).raw
+    raw.frames.remove(at: 44)
+    var options = SyntheticWalk.options(filter: FilterSettings(enabled: filtered))
+    options.range = 30...88
+    options.dropUntracked = true
+    options.estimatedScale = 1.05
+    let preview = try MotionCapture.preview(raw, skeleton: skeleton, options: options)
+    let export = try MotionCapture.build(raw, skeleton: skeleton, options: options)
+    #expect(preview == export.take)
+    #expect(preview.markers == [0])
+    #expect(preview.rawRange == 30...88)
+    #expect(preview.frameCount == 60 && preview.estimatedScale == 1.05)
+    #expect(export.studio.rawRange == [30, 88])
+    #expect(export.studio.frameCount == preview.frameCount)
+}
+
 @Test func irregularTimestampsAreResampled() throws {
     let skeleton = StandInBody.skeleton()
     let walk = try SyntheticWalk.make(skeleton)

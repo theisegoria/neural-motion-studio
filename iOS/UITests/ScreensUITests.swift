@@ -28,7 +28,7 @@ final class ScreensUITests: XCTestCase {
         return found
     }
 
-    @MainActor func testReplayPlaysThroughEveryScreen() {
+    @MainActor func testReplayPlaysThroughEveryScreen() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-replay", "-reset", "-countdown", "1"]
@@ -63,6 +63,15 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(element(app, "stick-side").exists && element(app, "stick-top").exists)
         let number = element(app, "frame-number")
         XCTAssertTrue(text(number).hasPrefix("1/"))
+        let whole = number.label
+        element(app, "trim-start").adjust(toNormalizedSliderPosition: 0.35)
+        wait(10, "The preview should restart at the beginning of the shorter take.") {
+            number.exists && number.label.hasPrefix("1/") && number.label != whole
+        }
+        let trimmed = number.label
+        let wholeCount = try XCTUnwrap(Int(whole.dropFirst(2)))
+        let trimmedCount = try XCTUnwrap(Int(trimmed.dropFirst(2)))
+        XCTAssertLessThan(trimmedCount, wholeCount)
         element(app, "scrub").adjust(toNormalizedSliderPosition: 0.6)
         XCTAssertFalse(text(number).hasPrefix("1/"))
         element(app, "play").tap()
@@ -78,6 +87,7 @@ final class ScreensUITests: XCTestCase {
         filter.switches.firstMatch.exists ? filter.switches.firstMatch.tap() : filter.tap()
         let save = element(app, "save-take")
         XCTAssertTrue(save.waitForExistence(timeout: 5))
+        wait(10, "The filtered preview should be ready before saving.") { save.isEnabled }
         save.tap()
         wait(15, "The label should be saved.") { app.navigationBars["walk 1"].exists }
         XCTAssertFalse(element(app, "review-failure").exists)
@@ -91,6 +101,7 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["walk 1"].exists)
         row.tap()
         XCTAssertTrue(element(app, "stick-front").waitForExistence(timeout: 20))
+        XCTAssertEqual(element(app, "frame-number").label, trimmed)
         app.navigationBars.buttons.firstMatch.tap()
 
         // Macs: nothing paired, and a bad code is refused.

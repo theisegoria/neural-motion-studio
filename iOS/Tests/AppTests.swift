@@ -7,6 +7,24 @@ import Testing
 import Vision
 @testable import MotionCapture
 
+@Test func trimHandlesAlwaysKeepTwoRealSamples() {
+    var pair = ReviewTrim(count: 2)
+    pair.start(at: 1)
+    pair.end(at: 2)
+    #expect(pair.range == 0...1)
+    var trim = ReviewTrim(count: 120, saved: [30, 89])
+    #expect(trim.range == 30...89)
+    trim.start(at: 100)
+    #expect(trim.range == 100...101)
+    trim.end(at: 60)
+    #expect(trim.range == 59...60)
+    trim.end(at: 0)
+    #expect(trim.range == 0...1)
+    trim.start(at: .max)
+    #expect(trim.range == 118...119)
+    #expect(ReviewTrim(count: 120, saved: [0, .max]).range == 0...119)
+}
+
 private func scratch() -> URL {
     FileManager.default.temporaryDirectory.appendingPathComponent("motion-capture-tests-\(UUID().uuidString)", isDirectory: true)
 }
@@ -112,6 +130,13 @@ private func defaults() throws -> UserDefaults {
     #expect(entry.manifest.studio.performer == "Replay, walk 1" && entry.manifest.device.capabilities.contains("replay"))
     #expect(entry.manifest.app.name == "Motion Capture" && !entry.hasVideo)
     _ = try CaptureBundle.open(entry.url)
+    let loaded = try model.store.load(entry)
+    let builder = ReviewBuilder()
+    let preview = try await builder.make(loaded.raw, skeleton: loaded.skeleton, options: .init(range: 12...41))
+    #expect(preview.frames.count == 30 && preview.parents.count == entry.manifest.studio.jointCount)
+    #expect(abs((preview.movieStart ?? -1) - 0.2) < 1e-6)
+    let later = try await builder.make(loaded.raw, skeleton: loaded.skeleton, options: .init(range: 12...41, part: 2))
+    #expect(later.movieStart == nil && later.frames == preview.frames)
     #if !targetEnvironment(simulator)
     let protection = try entry.url.appendingPathComponent("raw.bin").resourceValues(forKeys: [.fileProtectionKey]).fileProtection
     #expect(protection == .complete)

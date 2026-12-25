@@ -62,8 +62,8 @@ public enum MotionCapture {
         }
     }
 
-    /// Builds the BVH, the rig file and the studio block. `skeleton` is needed for ARKit takes.
-    public static func build(_ raw: RawTake, skeleton: MotionSkeleton?, options: Options) throws -> Output {
+    /// Prepare exactly the poses used by export, without encoding a BVH or rig for every preview.
+    public static func preview(_ raw: RawTake, skeleton: MotionSkeleton?, options: Options) throws -> MotionTake {
         var take = try take(raw, skeleton: skeleton, frameRate: options.frameRate, range: options.range)
         let vision = raw.source == .vision
         try take.faceForward(leftHip: vision ? VisionBody.leftHip : ARKitBody.leftHip,
@@ -71,6 +71,13 @@ public enum MotionCapture {
         if options.dropUntracked { take = take.droppingUntracked() }
         if options.filter.enabled { take = take.filtered(options.filter) }
         take.estimatedScale = options.estimatedScale
+        return take
+    }
+
+    /// Builds the BVH, the rig file and the studio block. `skeleton` is needed for ARKit takes.
+    public static func build(_ raw: RawTake, skeleton: MotionSkeleton?, options: Options) throws -> Output {
+        let take = try preview(raw, skeleton: skeleton, options: options)
+        let vision = raw.source == .vision
         let studio = MotionStudio(
             source: raw.source.name, frameRate: take.frameRate, frameCount: take.frameCount,
             jointCount: take.names.count, estimatedScale: options.estimatedScale, filter: options.filter,

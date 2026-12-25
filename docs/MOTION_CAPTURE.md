@@ -36,6 +36,14 @@ fails again, the original movie stays available for another **Retry Save** while
 
 ### Editing and deleting takes
 
+The **Start** and **End** handles select an inclusive range of captured samples. After you adjust
+the trim, the three views restart at the first selected pose. Playback and scrubbing use the same
+resampled, smoothed poses as the exported motion. The frame counter can differ from the sample
+count when the camera drops frames or the export rate differs. The reference movie seeks relative
+to the first selected timestamp. If a whole movie was saved with a later part because earlier parts
+had no tracked body, its origin is unknown. Review that movie separately using its video controls.
+Saving keeps all the raw samples and the original movie, so you can extend the trim again later.
+
 The capture folder is visible in Files. If another review or Files changes a take, reopen it from **Library** before
 editing, deleting or sharing it. The app checks the saved manifest, including each listed payload's digest, against
 the version you reviewed. A label change counts as an edit even when the file size and capture ID stay the same.
