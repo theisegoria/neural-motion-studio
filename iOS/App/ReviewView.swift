@@ -86,11 +86,15 @@ struct ReviewView: View {
                 if let failure { Text(failure).foregroundStyle(.red).accessibilityIdentifier("review-failure") }
             }
             Section {
-                Button("Save changes") { save() }.disabled(working || raw == nil).accessibilityIdentifier("save-take")
-                ShareLink(item: entry.url) { Label("Share", systemImage: "square.and.arrow.up") }
+                Button("Save changes") { save() }.disabled(working || raw == nil || model.deleting || model.link.sending)
+                    .accessibilityIdentifier("save-take")
+                ShareLink(item: SharedTake(entry: entry, store: model.store), preview: SharePreview(entry.id)) {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
+                .disabled(working || raw == nil || model.deleting)
                 if model.link.canSend {
-                    Button("Send to Mac", systemImage: "desktopcomputer") { Task { await model.link.send(entry.url) } }
-                        .disabled(model.link.sending)
+                    Button("Send to Mac", systemImage: "desktopcomputer") { Task { await model.link.send(entry, from: model.store) } }
+                        .disabled(working || raw == nil || model.deleting || model.link.sending)
                 }
             }
         }
@@ -119,7 +123,11 @@ struct ReviewView: View {
             action = studio.action ?? ""
             if entry.hasVideo { player = AVPlayer(url: entry.url.appendingPathComponent(MotionCapture.videoName)) }
             await rebuild()
-        } catch { failure = error.localizedDescription }
+        } catch {
+            raw = nil
+            failure = error.localizedDescription
+            model.refresh()
+        }
     }
 
     private func options(range: ClosedRange<Int>?) -> MotionCapture.Options {
@@ -180,9 +188,10 @@ struct ReviewView: View {
         Task {
             do {
                 self.entry = try await Task.detached { try store.rewrite(entry, options: options) }.value
-                model.refresh()
+                if model.capture.saved == entry { model.capture.saved = self.entry }
                 failure = nil
             } catch { failure = error.localizedDescription }
+            model.refresh()
             working = false
         }
     }

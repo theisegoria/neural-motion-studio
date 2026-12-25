@@ -4,9 +4,20 @@ import Foundation
 /// The takes on this phone: a folder of `.motioncapture` bundles.
 public struct TakeStore: Sendable {
     public struct Entry: Identifiable, Equatable, Hashable, Sendable {
-        public var url: URL
-        public var manifest: CaptureManifest
-        public var bytes: Int
+        public let url: URL
+        public let manifest: CaptureManifest
+        public let bytes: Int
+        fileprivate let revision: String
+
+        fileprivate init(_ bundle: CaptureBundle, at destination: URL? = nil) {
+            // FileManager can enumerate /private/var for a take saved via /var.
+            url = (destination ?? bundle.url).standardizedFileURL
+            manifest = bundle.manifest
+            bytes = bundle.totalBytes
+            // A trim or label edit keeps the capture ID and can keep the byte count.
+            revision = CaptureBundle.sha256(bundle.manifestData)
+        }
+
         public var id: String { url.lastPathComponent }
         public var seconds: Double {
             manifest.studio.frameRate > 0 ? Double(max(0, manifest.studio.frameCount - 1)) / manifest.studio.frameRate : 0
@@ -26,10 +37,11 @@ public struct TakeStore: Sendable {
 
     /// Newest first. A folder that is not a readable bundle is left out.
     public func entries() -> [Entry] {
-        let found = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        return found.filter { $0.pathExtension == CaptureFormat.motionExtension }.compactMap { url -> Entry? in
-            guard let bundle = try? CaptureBundle.read(url) else { return nil }
-            return Entry(url: url, manifest: bundle.manifest, bytes: bundle.totalBytes)
+        let found = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil,
+                                                                  options: .skipsHiddenFiles)) ?? []
+        return found.compactMap { url -> Entry? in
+            guard isLibraryBundle(url), let bundle = try? CaptureBundle.read(url) else { return nil }
+            return Entry(bundle)
         }.sorted {
             let a = $0.manifest.created ?? .distantPast, b = $1.manifest.created ?? .distantPast
             return a == b ? $0.id < $1.id : a > b
@@ -37,6 +49,54 @@ public struct TakeStore: Sendable {
     }
 
     public func bytes() -> Int { entries().reduce(0) { $0 + $1.bytes } }
+
+    private func isLibraryBundle(_ url: URL) -> Bool {
+        guard url.pathExtension == CaptureFormat.motionExtension, !url.lastPathComponent.hasPrefix("."),
+              url.deletingLastPathComponent().standardizedFileURL.path == folder.standardizedFileURL.path else { return false }
+        // Files can put links or ordinary documents into the shared captures folder.
+        return isDirectory(folder) && isDirectory(url)
+    }
+
+    private func isDirectory(_ url: URL) -> Bool {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        return attributes?[.type] as? FileAttributeType == .typeDirectory
+    }
+
+    /// Open only the reviewed revision for playback, editing, or transfer.
+    public func open(_ entry: Entry) throws -> CaptureBundle {
+        try current(entry, verifyPayload: true)
+    }
+
+    private func current(_ entry: Entry, verifyPayload: Bool = false) throws -> CaptureBundle {
+        guard isLibraryBundle(entry.url) else {
+            throw CaptureError("This take is no longer in the library. Reopen it from Library.")
+        }
+        let bundle = verifyPayload ? try CaptureBundle.open(entry.url) : try CaptureBundle.read(entry.url)
+        guard CaptureBundle.sha256(bundle.manifestData) == entry.revision else {
+            throw CaptureError("This take has changed. Reopen it from Library before continuing.")
+        }
+        return bundle
+    }
+
+    /// Recheck the reviewed revision inside the coordinated write. Preparing a
+    /// replacement can take time, and Files or a second review can edit it meanwhile.
+    private func commit(_ entry: Entry, options: NSFileCoordinator.WritingOptions,
+                        _ operation: () throws -> Void) throws {
+        var coordinationError: NSError?
+        var result: Result<Void, Error>?
+        NSFileCoordinator().coordinate(writingItemAt: entry.url, options: options, error: &coordinationError) { url in
+            result = Result {
+                guard url.standardizedFileURL.path == entry.url.standardizedFileURL.path else {
+                    throw CaptureError("This take has moved. Reopen it from Library.")
+                }
+                _ = try current(entry)
+                try operation()
+            }
+        }
+        if let coordinationError { throw coordinationError }
+        guard let result else { throw CaptureError("Unable to update this take. Try again from Library.") }
+        try result.get()
+    }
 
     private static func name(_ date: Date, id: UUID, part: Int?) -> String {
         let formatter = DateFormatter()
@@ -64,11 +124,12 @@ public struct TakeStore: Sendable {
     public func save(_ recording: CapturePipeline.Recording, options: MotionCapture.Options, app: CaptureManifest.App,
                      device: CaptureManifest.Device, video: URL? = nil, now: Date = Date(), recoveryID: UUID? = nil) throws -> [Entry] {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard isDirectory(folder) else { throw CaptureError("The captures folder must be a directory, not a link.") }
         let raw = recording.raw
         let joints = raw.source == .vision ? VisionBody.names.count : max(1, (recording.skeleton?.names.count ?? raw.jointCount) - 1)
         let parts = try MotionCapture.parts(timestamps: raw.frames.map(\.timestamp), jointCount: joints,
                                             frameRate: options.frameRate)
-        var written = [Entry](), created = [URL]()
+        var written = [Entry](), created = [Entry]()
         do {
             for (index, range) in parts.enumerated() {
                 let piece = parts.count == 1 ? raw : RawTake(source: raw.source, jointCount: raw.jointCount, frames: Array(raw.frames[range]))
@@ -84,6 +145,7 @@ public struct TakeStore: Sendable {
                 // A retry can find already published parts if the app closed
                 // between a successful write and recovery directory cleanup.
                 if recoveryID != nil, FileManager.default.fileExists(atPath: url.path) {
+                    guard isLibraryBundle(url) else { throw CaptureError("The recovery destination is not a saved take.") }
                     let existing = try CaptureBundle.open(url)
                     guard existing.manifest.captureId.lowercased() == id.uuidString.lowercased(),
                           existing.manifest.file(role: "raw")?.sha256 == CaptureBundle.sha256(rawData),
@@ -98,17 +160,18 @@ public struct TakeStore: Sendable {
                             throw CaptureError("The saved take has a different or missing movie. Move it out of the library in Files and retry to keep both copies.")
                         }
                     }
-                    written.append(Entry(url: url, manifest: existing.manifest, bytes: existing.totalBytes))
+                    written.append(Entry(existing))
                     continue
                 }
                 let bundle = try MotionCapture.write(raw: piece, rawData: rawData, skeleton: recording.skeleton,
                                                      options: partOptions, captureId: id, createdAt: now, app: app, device: device,
                                                      video: written.isEmpty ? video : nil, to: url, protect: protect)
-                created.append(url)
-                written.append(Entry(url: url, manifest: bundle.manifest, bytes: bundle.totalBytes))
+                let entry = Entry(bundle)
+                created.append(entry)
+                written.append(entry)
             }
         } catch {
-            for url in created { try? FileManager.default.removeItem(at: url) }
+            for entry in created { try? delete(entry) }
             throw error
         }
         guard !written.isEmpty else { throw CaptureError("The take holds no frame with a tracked body.") }
@@ -117,7 +180,7 @@ public struct TakeStore: Sendable {
 
     /// The raw frames and skeleton of a take, for review.
     public func load(_ entry: Entry) throws -> (raw: RawTake, skeleton: MotionSkeleton?) {
-        let bundle = try CaptureBundle.open(entry.url)
+        let bundle = try open(entry)
         let raw = try RawTake(data: bundle.data(role: "raw"))
         let skeleton = raw.source == .arkit ? try JSONDecoder().decode(MotionSkeleton.self, from: bundle.data(role: "skeleton")) : nil
         return (raw, skeleton)
@@ -127,7 +190,7 @@ public struct TakeStore: Sendable {
     /// frames, the capture ID, the date and the video stay as they were.
     @discardableResult
     public func rewrite(_ entry: Entry, options: MotionCapture.Options) throws -> Entry {
-        let bundle = try CaptureBundle.open(entry.url)
+        let bundle = try open(entry)
         let rawData = try bundle.data(role: "raw")
         let raw = try RawTake(data: rawData)
         let skeleton = raw.source == .arkit ? try JSONDecoder().decode(MotionSkeleton.self, from: bundle.data(role: "skeleton")) : nil
@@ -144,8 +207,10 @@ public struct TakeStore: Sendable {
             let written = try MotionCapture.write(raw: raw, rawData: rawData, skeleton: skeleton, options: next, captureId: id,
                                                   createdAt: created, app: bundle.manifest.app, device: bundle.manifest.device,
                                                   video: video, to: staged, protect: protect)
-            _ = try fm.replaceItemAt(entry.url, withItemAt: staged)
-            return Entry(url: entry.url, manifest: written.manifest, bytes: written.totalBytes)
+            try commit(entry, options: []) {
+                _ = try fm.replaceItemAt(entry.url, withItemAt: staged)
+            }
+            return Entry(written, at: entry.url)
         } catch {
             try? fm.removeItem(at: staged)
             throw error
@@ -153,13 +218,23 @@ public struct TakeStore: Sendable {
     }
 
     public func delete(_ entry: Entry) throws {
-        try FileManager.default.removeItem(at: entry.url)
+        try delete([entry])
     }
 
-    /// Removes every take and anything a failed write left behind.
+    /// Delete only the confirmed revisions. Check the whole selection first so
+    /// a known stale entry cannot cause a partially applied batch.
+    public func delete(_ selection: [Entry]) throws {
+        for entry in selection { _ = try current(entry) }
+        for entry in selection {
+            try commit(entry, options: .forDeleting) {
+                try FileManager.default.removeItem(at: entry.url)
+            }
+        }
+    }
+
+    /// Only listed takes belong to the library. Leave staging folders, unreadable
+    /// bundles and unrelated files provided through Files alone.
     public func deleteAll() throws {
-        let fm = FileManager.default
-        guard fm.fileExists(atPath: folder.path) else { return }
-        for url in try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) { try fm.removeItem(at: url) }
+        try delete(entries())
     }
 }

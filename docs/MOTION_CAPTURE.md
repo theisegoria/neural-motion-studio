@@ -34,6 +34,17 @@ If **Retry Save** keeps failing and the take has a movie, choose **Save Without 
 The app saves the motion and deletes the temporary movie only after the write succeeds. If the write
 fails again, the original movie stays available for another **Retry Save** while the app remains open.
 
+### Editing and deleting takes
+
+The capture folder is visible in Files. If another review or Files changes a take, reopen it from **Library** before
+editing, deleting or sharing it. The app checks the saved manifest, including each listed payload's digest, against
+the version you reviewed. A label change counts as an edit even when the file size and capture ID stay the same.
+
+**Settings → Delete all takes** removes the library entries listed when the confirmation opened. A later arrival
+stays in the library. If a selected take has already changed or moved, the app asks you to check the library again.
+The operation leaves other documents, symbolic links, hidden staging folders and bundles without a readable
+manifest alone. Use Files to inspect those separately.
+
 ## The bundle
 
 A bundle is a folder with the extension `.motioncapture` and the type `io.github.theisegoria.motioncapture`.

@@ -127,7 +127,7 @@ final class LiveSender: @unchecked Sendable {
     }
 
     /// Sends one take to the paired Mac. The Mac's user approves it there.
-    func send(_ bundle: URL) async {
+    func send(_ entry: TakeStore.Entry, from store: TakeStore) async {
         guard !sending else { return }
         sending = true
         failure = nil
@@ -135,9 +135,9 @@ final class LiveSender: @unchecked Sendable {
         do {
             let (peer, code) = try target(accepting: CaptureFormat.motion)
             status = "Waiting for approval on \(peer.name)…"
-            let listed = try await Task.detached { try LinkFiles.list(bundle) }.value
+            let listed = try await Task.detached { try LinkFiles.list(entry, in: store) }.value
             self.code = nil
-            try await LinkClient.send(bundle: bundle, format: CaptureFormat.motion, captureId: listed.captureId, files: listed.files,
+            try await LinkClient.send(bundle: entry.url, format: CaptureFormat.motion, captureId: listed.captureId, files: listed.files,
                                       to: peer.endpoint, code: code)
             status = "Sent to \(peer.name)."
         } catch {

@@ -95,6 +95,98 @@ private func fixture() throws -> (raw: RawTake, skeleton: MotionSkeleton) {
     #expect(!source.step())
 }
 
+@Test func libraryDeletionPreservesFilesOutsideTheVisibleTakes() throws {
+    let fm = FileManager.default, root = try scratch()
+    defer { try? fm.removeItem(at: root) }
+    let store = TakeStore(folder: root.appendingPathComponent("captures"), protect: false)
+    let take = try pendingFixture()
+    let saved = try #require(store.save(take.recording, options: take.options, app: app, device: device).first)
+    let other = root.appendingPathComponent("other.motioncapture")
+    try fm.copyItem(at: walk, to: other)
+    try fm.createSymbolicLink(at: store.folder.appendingPathComponent("link.motioncapture"), withDestinationURL: other)
+    try fm.copyItem(at: walk, to: store.folder.appendingPathComponent(".editing.motioncapture"))
+    let kept = ["notes.txt", "broken.motioncapture/raw.bin", ".saving.partial/movie.mov"]
+    let bytes = Data("keep me".utf8)
+    for path in kept {
+        let file = store.folder.appendingPathComponent(path)
+        try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try bytes.write(to: file)
+    }
+    #expect(store.entries().map(\.id) == [saved.id])
+    try store.deleteAll()
+    #expect(!fm.fileExists(atPath: saved.url.path))
+    for path in kept { #expect((try? Data(contentsOf: store.folder.appendingPathComponent(path))) == bytes) }
+    #expect(fm.fileExists(atPath: store.folder.appendingPathComponent("link.motioncapture").path))
+    #expect(fm.fileExists(atPath: store.folder.appendingPathComponent(".editing.motioncapture").path))
+    _ = try CaptureBundle.open(other)
+}
+
+@Test func libraryRejectsStaleReviewsAndReusedFilenames() throws {
+    let fm = FileManager.default, root = try scratch()
+    defer { try? fm.removeItem(at: root) }
+    let store = TakeStore(folder: root.appendingPathComponent("captures"), protect: false)
+    let take = try pendingFixture()
+    let original = try #require(store.save(take.recording, options: .init(performer: "A"), app: app, device: device).first)
+    let updated = try store.rewrite(original, options: .init(performer: "B"))
+    #expect(original.bytes == updated.bytes && original.manifest.captureId == updated.manifest.captureId)
+    #expect(throws: CaptureError.self) { try store.load(original) }
+    #expect(throws: CaptureError.self) { try LinkFiles.list(original, in: store) }
+    let currentList = try LinkFiles.list(updated, in: store)
+    #expect(currentList.captureId == updated.manifest.captureId)
+    #expect(try currentList.files.first?.sha256 == CaptureBundle.sha256(store.open(updated).manifestData))
+    #expect(throws: CaptureError.self) { try store.rewrite(original, options: .init(performer: "C")) }
+    #expect(try CaptureBundle.open(updated.url).manifest.studio.performer == "B")
+    try fm.moveItem(at: updated.url, to: root.appendingPathComponent("archived.motioncapture"))
+    try fm.copyItem(at: walk, to: updated.url)
+    let replacement = try CaptureBundle.open(updated.url)
+    #expect(throws: CaptureError.self) { try store.delete(updated) }
+    #expect(try CaptureBundle.open(updated.url).manifestData == replacement.manifestData)
+    let current = try #require(store.entries().first)
+    let foreign = TakeStore(folder: root, protect: false)
+    #expect(throws: CaptureError.self) { try foreign.delete(current) }
+    try store.delete(current)
+    #expect(store.entries().isEmpty)
+}
+
+@Test func libraryDeletionChecksTheConfirmedSnapshotBeforeRemovingAnyTake() throws {
+    let fm = FileManager.default, root = try scratch()
+    defer { try? fm.removeItem(at: root) }
+    let store = TakeStore(folder: root.appendingPathComponent("captures"), protect: false)
+    let take = try pendingFixture()
+    func save(_ name: String) throws -> TakeStore.Entry {
+        try #require(store.save(take.recording, options: .init(performer: name), app: app, device: device).first)
+    }
+    let a = try save("A"), b = try save("B")
+    let changed = try store.rewrite(b, options: .init(performer: "C"))
+    #expect(throws: CaptureError.self) { try store.delete([a, b]) }
+    #expect(Set(store.entries()) == Set([a, changed]))
+    let confirmed = store.entries()
+    let late = try save("Arrived while confirming")
+    try store.delete(confirmed)
+    #expect(store.entries() == [late])
+    _ = try store.open(late)
+}
+
+@Test func libraryRecoveryRejectsASymbolicLinkToAnIdenticalArchive() throws {
+    let fm = FileManager.default, root = try scratch()
+    defer { try? fm.removeItem(at: root) }
+    let store = TakeStore(folder: root.appendingPathComponent("captures"), protect: false)
+    let take = try pendingFixture()
+    func save() throws -> [TakeStore.Entry] {
+        try store.save(take.recording, options: take.options, app: app, device: device, now: take.date, recoveryID: take.id)
+    }
+    let original = try #require(save().first)
+    let archive = root.appendingPathComponent("archive.motioncapture")
+    try fm.moveItem(at: original.url, to: archive)
+    try fm.createSymbolicLink(at: original.url, withDestinationURL: archive)
+    #expect(store.entries().isEmpty)
+    #expect(throws: CaptureError.self) { try save() }
+    #expect(throws: CaptureError.self) { try store.open(original) }
+    #expect(throws: CaptureError.self) { try store.delete(original) }
+    #expect(try CaptureBundle.open(archive).manifest == original.manifest)
+    #expect(fm.fileExists(atPath: original.url.path))
+}
+
 @Test func aTakeWithoutABodyIsNotSaved() throws {
     let folder = try scratch()
     defer { try? FileManager.default.removeItem(at: folder) }

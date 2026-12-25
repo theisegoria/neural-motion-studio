@@ -117,8 +117,38 @@ private func defaults() throws -> UserDefaults {
     #expect(protection == .complete)
     #endif
     capture.stop()
-    model.deleteAll()
+    await model.delete(model.entries)
     #expect(model.entries.isEmpty && model.storageBytes == 0 && capture.saved == nil)
+}
+
+@MainActor @Test func deletionUsesTheConfirmedLibraryAndPreservesTheNewReview() async throws {
+    let folder = scratch(), fm = FileManager.default
+    defer { try? fm.removeItem(at: folder) }
+    let fixture = try #require(Bundle.main.url(forResource: "walk", withExtension: CaptureFormat.motionExtension))
+    try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+    let approved = folder.appendingPathComponent("approved.motioncapture")
+    let incoming = folder.appendingPathComponent("incoming.motioncapture")
+    try fm.copyItem(at: fixture, to: approved)
+    let model = AppModel(options: LaunchOptions(arguments: ["-replay"]), defaults: try defaults(), folder: folder)
+    let confirmed = model.entries
+    #expect(confirmed.count == 1 && confirmed.first?.id == approved.lastPathComponent)
+    try fm.copyItem(at: fixture, to: incoming)
+    model.refresh()
+    let latest = try #require(model.entries.first(where: { $0.id == incoming.lastPathComponent }))
+    model.capture.saved = latest
+    await model.delete(confirmed)
+    #expect(model.failure == nil && !model.deleting)
+    #expect(model.entries == [latest] && model.storageBytes == latest.bytes && model.capture.saved == latest)
+    #expect(!fm.fileExists(atPath: approved.path))
+
+    // A replacement with the same capture ID is still a different revision.
+    var changed = latest.manifest
+    changed.studio.performer = "Edited in Files"
+    try changed.encoded().write(to: incoming.appendingPathComponent(CaptureFormat.manifestName), options: .atomic)
+    await model.delete([latest])
+    #expect(model.failure != nil && model.canDelete)
+    #expect(model.entries.first?.manifest.studio.performer == "Edited in Files")
+    #expect(try CaptureBundle.open(incoming).manifest == changed)
 }
 
 @MainActor @Test func emptyBodyAnchorsSwitchTheAppToCameraPose() async throws {
@@ -172,7 +202,7 @@ private func defaults() throws -> UserDefaults {
     #expect(raw.frames.count >= 20)
     #expect(entry.manifest.studio.markers?.count == 1)
     #expect(await wait(1) { finished })
-    model.delete(entry)
+    await model.delete([entry])
     #expect(capture.saved == nil)
 }
 

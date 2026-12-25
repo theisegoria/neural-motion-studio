@@ -90,6 +90,7 @@ struct LaunchOptions: Equatable {
     var firstRunDone: Bool { didSet { defaults.set(firstRunDone, forKey: "firstRunDone") } }
     private(set) var entries = [TakeStore.Entry]()
     private(set) var storageBytes = 0
+    private(set) var deleting = false
     var failure: String?
 
     init(options: LaunchOptions = LaunchOptions(), defaults: UserDefaults = .standard, folder: URL? = nil) {
@@ -128,20 +129,24 @@ struct LaunchOptions: Equatable {
         storageBytes = entries.reduce(0) { $0 + $1.bytes }
     }
 
-    func delete(_ entry: TakeStore.Entry) {
-        do {
-            try store.delete(entry)
-            if capture.saved?.id == entry.id { capture.saved = nil }
-        } catch { failure = error.localizedDescription }
-        refresh()
-    }
+    var canDelete: Bool { !deleting && capture.phase != .saving && !link.sending }
 
-    func deleteAll() {
+    func delete(_ confirmed: [TakeStore.Entry]) async {
+        guard canDelete else {
+            failure = "Wait for the current save or transfer to finish, then try again."
+            return
+        }
+        deleting = true
+        defer { deleting = false }
+        let store = store
         do {
-            try store.deleteAll()
-            capture.saved = nil
+            try await Task.detached { try store.delete(confirmed) }.value
         } catch { failure = error.localizedDescription }
         refresh()
+        if let saved = capture.saved, confirmed.contains(where: { $0.id == saved.id }),
+           !entries.contains(where: { $0.id == saved.id && $0.manifest.captureId == saved.manifest.captureId }) {
+            capture.saved = nil
+        }
     }
 
     /// The sensors and paths this phone has, for the first-run screen and the manifest.

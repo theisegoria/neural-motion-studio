@@ -1,8 +1,9 @@
+import MotionCaptureCore
 import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
-    @State private var confirming = false
+    @State private var pendingDeletion: [TakeStore.Entry]?
 
     var body: some View {
         @Bindable var model = model
@@ -41,8 +42,8 @@ struct SettingsView: View {
                 Section("Storage") {
                     LabeledContent("Takes", value: "\(model.entries.count)").accessibilityIdentifier("take-count")
                     LabeledContent("Used", value: AppModel.size(model.storageBytes)).accessibilityIdentifier("storage-used")
-                    Button("Delete all takes", role: .destructive) { confirming = true }
-                        .disabled(model.entries.isEmpty)
+                    Button("Delete all takes", role: .destructive) { pendingDeletion = model.entries }
+                        .disabled(model.entries.isEmpty || !model.canDelete)
                         .accessibilityIdentifier("delete-all")
                 }
                 Section {
@@ -51,9 +52,13 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .onAppear { model.refresh() }
-            .confirmationDialog("Delete every saved take? Unsaved motion in Capture stays available. This cannot be undone.", isPresented: $confirming, titleVisibility: .visible) {
-                Button("Delete all takes", role: .destructive) { model.deleteAll() }
+            .confirmationDialog("Delete the listed takes? Unsaved motion in Capture stays available. This cannot be undone.",
+                                isPresented: Binding(get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }),
+                                titleVisibility: .visible, presenting: pendingDeletion) { confirmed in
+                Button("Delete all takes", role: .destructive) { Task { await model.delete(confirmed) } }
                     .accessibilityIdentifier("delete-all-confirm")
+            } message: { confirmed in
+                Text("Takes selected: \(confirmed.count)")
             }
         }
     }

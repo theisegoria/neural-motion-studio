@@ -1,5 +1,21 @@
+import CompanionFormat
 import MotionCaptureCore
 import SwiftUI
+import UniformTypeIdentifiers
+
+/// The share sheet requests the file after the user selects a destination.
+/// Recheck the take then, just as we do when handing it to a paired Mac.
+struct SharedTake: Transferable {
+    let entry: TakeStore.Entry
+    let store: TakeStore
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: UTType(exportedAs: CaptureFormat.motion)) { item in
+            let bundle = try await Task.detached { try item.store.open(item.entry) }.value
+            return SentTransferredFile(bundle.url)
+        }
+    }
+}
 
 /// The takes on this phone, newest first.
 struct LibraryView: View {
@@ -21,10 +37,15 @@ struct LibraryView: View {
                     }
                     .accessibilityIdentifier("take-row")
                     .swipeActions {
-                        Button("Delete", role: .destructive) { model.delete(entry) }
-                        ShareLink(item: entry.url) { Label("Send", systemImage: "square.and.arrow.up") }
+                        Button("Delete", role: .destructive) { Task { await model.delete([entry]) } }
+                            .disabled(!model.canDelete)
+                        ShareLink(item: SharedTake(entry: entry, store: model.store), preview: SharePreview(entry.id)) {
+                            Label("Send", systemImage: "square.and.arrow.up")
+                        }
+                        .disabled(model.deleting)
                         if model.link.canSend {
-                            Button("Mac", systemImage: "desktopcomputer") { Task { await model.link.send(entry.url) } }
+                            Button("Mac", systemImage: "desktopcomputer") { Task { await model.link.send(entry, from: model.store) } }
+                                .disabled(model.deleting || model.link.sending)
                         }
                     }
                 }
