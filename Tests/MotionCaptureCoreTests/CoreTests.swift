@@ -121,6 +121,32 @@ private func fixture() throws -> (raw: RawTake, skeleton: MotionSkeleton) {
     _ = try CaptureBundle.open(other)
 }
 
+@Test func libraryDoesNotShareOrEraseUnlistedFilesOrChangedPayloads() throws {
+    let fm = FileManager.default, root = try scratch()
+    defer { try? fm.removeItem(at: root) }
+    let store = TakeStore(folder: root.appendingPathComponent("captures"), protect: false)
+    let take = try pendingFixture()
+    let a = try #require(store.save(take.recording, options: take.options, app: app, device: device).first)
+    let b = try #require(store.save(take.recording, options: take.options, app: app, device: device).first)
+    let note = b.url.appendingPathComponent("notes.txt")
+    let bytes = Data("private".utf8)
+    try bytes.write(to: note)
+    _ = try store.load(b)
+    #expect(throws: CaptureError.self) { try store.open(b) }
+    #expect(throws: CaptureError.self) { try store.rewrite(b, options: .init(action: "walk")) }
+    #expect(throws: CaptureError.self) { try store.delete([a, b]) }
+    #expect(try Data(contentsOf: note) == bytes)
+    try fm.removeItem(at: note)
+    let raw = b.url.appendingPathComponent("raw.bin")
+    var changed = try Data(contentsOf: raw)
+    changed[changed.count - 1] ^= 1
+    try changed.write(to: raw)
+    #expect(throws: CaptureError.self) { try store.delete([a, b]) }
+    #expect(throws: CaptureError.self) { try store.delete(b) }
+    #expect(try Data(contentsOf: raw) == changed)
+    _ = try store.open(a)
+}
+
 @Test func libraryRejectsStaleReviewsAndReusedFilenames() throws {
     let fm = FileManager.default, root = try scratch()
     defer { try? fm.removeItem(at: root) }

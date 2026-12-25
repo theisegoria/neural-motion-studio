@@ -43,7 +43,10 @@ the version you reviewed. A label change counts as an edit even when the file si
 **Settings → Delete all takes** removes the library entries listed when the confirmation opened. A later arrival
 stays in the library. If a selected take has already changed or moved, the app asks you to check the library again.
 The operation leaves other documents, symbolic links, hidden staging folders and bundles without a readable
-manifest alone. Use Files to inspect those separately.
+manifest alone. Use Files to inspect those separately. Before sharing, replacing or deleting an entire capture
+folder, the app also checks the contents against the manifest. If the folder contains extra files, such as private
+notes, move those files out of the bundle first. You can still play the verified take with extra files present.
+If a listed payload has changed, restore it from a good copy.
 
 ## The bundle
 

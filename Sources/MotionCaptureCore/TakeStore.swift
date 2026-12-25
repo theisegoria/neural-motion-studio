@@ -62,18 +62,26 @@ public struct TakeStore: Sendable {
         return attributes?[.type] as? FileAttributeType == .typeDirectory
     }
 
-    /// Open only the reviewed revision for playback, editing, or transfer.
-    public func open(_ entry: Entry) throws -> CaptureBundle {
-        try current(entry, verifyPayload: true)
-    }
-
-    private func current(_ entry: Entry, verifyPayload: Bool = false) throws -> CaptureBundle {
+    private func verifiedRecording(_ entry: Entry) throws -> CaptureBundle {
         guard isLibraryBundle(entry.url) else {
             throw CaptureError("This take is no longer in the library. Reopen it from Library.")
         }
-        let bundle = verifyPayload ? try CaptureBundle.open(entry.url) : try CaptureBundle.read(entry.url)
+        let bundle = try CaptureBundle.open(entry.url)
         guard CaptureBundle.sha256(bundle.manifestData) == entry.revision else {
             throw CaptureError("This take has changed. Reopen it from Library before continuing.")
+        }
+        return bundle
+    }
+
+    /// Open the complete folder for editing or transfer.
+    public func open(_ entry: Entry) throws -> CaptureBundle {
+        let bundle = try verifiedRecording(entry)
+        // Sharing, replacing and deleting act on the whole folder. The generic
+        // importer intentionally ignores unlisted files, including private notes.
+        let contents = try FileManager.default.contentsOfDirectory(atPath: entry.url.path)
+        let listed = Set(bundle.manifest.files.map(\.path)).union([CaptureFormat.manifestName])
+        guard Set(contents) == listed else {
+            throw CaptureError("This take contains other files. Move them out of the capture folder in Files first.")
         }
         return bundle
     }
@@ -89,7 +97,7 @@ public struct TakeStore: Sendable {
                 guard url.standardizedFileURL.path == entry.url.standardizedFileURL.path else {
                     throw CaptureError("This take has moved. Reopen it from Library.")
                 }
-                _ = try current(entry)
+                _ = try open(entry)
                 try operation()
             }
         }
@@ -180,7 +188,8 @@ public struct TakeStore: Sendable {
 
     /// The raw frames and skeleton of a take, for review.
     public func load(_ entry: Entry) throws -> (raw: RawTake, skeleton: MotionSkeleton?) {
-        let bundle = try open(entry)
+        // Playback reads only verified payloads and never touches extra files.
+        let bundle = try verifiedRecording(entry)
         let raw = try RawTake(data: bundle.data(role: "raw"))
         let skeleton = raw.source == .arkit ? try JSONDecoder().decode(MotionSkeleton.self, from: bundle.data(role: "skeleton")) : nil
         return (raw, skeleton)
@@ -224,7 +233,9 @@ public struct TakeStore: Sendable {
     /// Delete only the confirmed revisions. Check the whole selection first so
     /// a known stale entry cannot cause a partially applied batch.
     public func delete(_ selection: [Entry]) throws {
-        for entry in selection { _ = try current(entry) }
+        if selection.count > 1 {
+            for entry in selection { _ = try open(entry) }
+        }
         for entry in selection {
             try commit(entry, options: .forDeleting) {
                 try FileManager.default.removeItem(at: entry.url)
