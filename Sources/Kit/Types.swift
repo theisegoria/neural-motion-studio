@@ -68,7 +68,7 @@ public struct Project: Codable, Sendable, Equatable {
     }
 
     public static func read(_ data: Data) throws -> Project {
-        var project = try JSONDecoder().decode(Self.self, from: data)
+        var project = try HistoryTimeline.decodeDocument(Self.self, from: data, tool: Studio.cli)
         guard project.format == Studio.identifier, project.version == 1 else {
             throw StudioError("This file is for another tool or project version.")
         }
