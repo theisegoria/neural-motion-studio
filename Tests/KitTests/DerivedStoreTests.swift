@@ -191,9 +191,17 @@ private func json<T: Encodable>(_ value: T) throws -> Data {
     try intact.write(to:array)
     #expect(state(project) == .current)
 
-    // An interrupted refresh has no index. A truncated index restores nothing.
     let index = store.appendingPathComponent(DerivedStore.indexName)
     let saved = try Data(contentsOf:index)
+    // Old resampling could stop short of the final pose even with an
+    // unchanged frame count. Never mix such poses with new contact data.
+    var previous = try JSONDecoder().decode(DerivedStore.Index.self,from:saved)
+    previous.revision = 2
+    try JSONEncoder().encode(previous).write(to:index)
+    #expect(state(project) == .stale)
+    #expect(try Database(project:project,derived:store).pack(model:nil) == reference)
+
+    // An interrupted refresh has no index. A truncated index restores nothing.
     try saved.prefix(saved.count/2).write(to:index)
     #expect(state(project) == .damaged)
     #expect(try Database(project:project,derived:store).pack(model:nil) == reference)

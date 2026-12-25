@@ -62,6 +62,74 @@ import simd
     #expect(throws: (any Error).self) { try Clip.load(p) }
 }
 
+@Test func bvhFinalPoseKeepsTravelAndTurnWhenTheLastTickRoundsDown() throws {
+    // A 25 Hz take ending at 1.04 s. Tick 62 lands one sixth of a source
+    // frame early. The last 90-degree turn used to stop at 75 degrees.
+    let header = """
+    HIERARCHY
+    ROOT Hips { OFFSET 0 100 0 CHANNELS 2 Zposition Yrotation
+    JOINT LeftFoot { OFFSET -10 -100 0 CHANNELS 0 }
+    JOINT RightFoot { OFFSET 10 -100 0 CHANNELS 0 }
+    }
+    MOTION
+    Frames: 27
+    Frame Time: 0.04
+    """
+    let rows = (0...26).map { "\($0 * 4) \($0 == 26 ? 90 : 0)" }
+    let data = Data(([header] + rows).joined(separator: "\n").utf8)
+    var project = Project()
+    project.inputName = "Turn.bvh"
+    project.input = data
+    let source = try Clip.load(project)
+    let capture = try Clip.captureBVH(data, scale: 0.01, frameCount: 27, frameRate: 25)
+    for clip in [source, capture] {
+        try #require(clip.poses.count == 63)
+        #expect(abs(clip.poses[61].t[0].z - 61.0 / 60) < 1e-5)
+        #expect(abs(clip.poses[62].t[0].z - 1.04) < 1e-5)
+        let forward = clip.poses[62].q[0].act(V3(0,0,1))
+        #expect(simd_distance(forward, V3(1,0,0)) < 1e-5)
+    }
+}
+
+@Test(arguments: [Float(1.04), Float(1.06)])
+func gltfFinalPoseKeepsStepKeysAndFootClockAtTakeCuts(end: Float) throws {
+    // Both rounding directions. Only the terminal key lifts the left foot.
+    var blob = Data()
+    blob.floats([0,end, 0,1,0, 0,1,end, -0.1,-1,0, -0.1,-0.8,0, 0,0,0,1, 0,1,0,0])
+    let gltf = """
+    {"asset":{"version":"2.0"},"nodes":[{"name":"Hips","children":[1,2]},{"name":"LeftFoot"},
+    {"name":"RightFoot","translation":[0.1,-1,0]}],"skins":[{"joints":[0,1,2]}],
+    "buffers":[{"uri":"data:application/octet-stream;base64,\(blob.base64EncodedString())","byteLength":88}],
+    "bufferViews":[{"buffer":0,"byteLength":88}],
+    "accessors":[{"type":"SCALAR","bufferView":0,"componentType":5126,"count":2},
+    {"type":"VEC3","componentType":5126,"count":2,"bufferView":0,"byteOffset":8},
+    {"type":"VEC3","componentType":5126,"count":2,"bufferView":0,"byteOffset":32},
+    {"type":"VEC4","componentType":5126,"count":2,"bufferView":0,"byteOffset":56}],
+    "animations":[{"samplers":[{"input":0,"output":1},{"input":0,"output":2,"interpolation":"STEP"},
+    {"input":0,"output":3,"interpolation":"STEP"}],"channels":[
+    {"sampler":0,"target":{"node":0,"path":"translation"}},
+    {"sampler":1,"target":{"node":1,"path":"translation"}},
+    {"sampler":2,"target":{"node":1,"path":"rotation"}}]}]}
+    """
+    let takes = ["A.gltf","B.gltf"].map { ClipInput(name: $0, bytes: Data(gltf.utf8)) }
+    let project = try Project().editingClips(.replace(takes))
+    let db = try Database(project: project)
+    let count = Int((end * 60).rounded()) + 1
+    try #require(db.clip.segments == [count, count * 2])
+    let left = db.clip.feet[0], clock = db.footClock
+    for start in [0,count] {
+        let last = start + count - 1
+        let previous = db.clip.poses[last - 1], final = db.clip.poses[last]
+        #expect(abs(previous.t[0].z - Float(count - 2) / 60) < 1e-5)
+        #expect(previous.t[left].y == -1 && final.t[left].y == -0.8)
+        #expect(final.t[0].z == end)
+        #expect(abs(final.q[left].imag.y) > 0.999)
+        #expect(clock.contact(0, at: start) != nil)
+        #expect(clock.contact(0, at: last) == nil)
+        #expect(clock.contact(1, at: last) != nil)
+    }
+}
+
 @Test func gltfAnimationImport() throws {
     var blob = Data()
     blob.floats([0,1,0,1,0,0,1,2])

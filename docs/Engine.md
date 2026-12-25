@@ -6,6 +6,8 @@ The generated Switchback scene has a 19-joint rig and 360 frames of changing str
 
 Import up to 64 BVH, embedded glTF 2.0 or GLB clips together. All clips must share joint names, parent order and units. The project embeds its source. BVH defaults to centimetres and supports channel-ordered Euler rotations, positions and end sites. Set the scale to 1 for metre units. The glTF reader selects the first animation, handles STEP and LINEAR translation and rotation, and includes rig ancestors except for static identity wrappers above a single skinned root. Bake scale into joint offsets before export. Multiple disconnected skeletons, sparse accessors, network buffers and cubic curves are unsupported. Keep each clip below 72,000 frames and two million joint samples. The first joint defines the root and positive Z faces forward.
 
+Each take ends on the nearest 60 Hz tick. Interior ticks sample the original timeline at 1/60-second intervals. The last tick uses the exact final source pose, including a glTF STEP key at the end of the animation. For example, a 25 Hz take lasting 1.04 seconds keeps all 63 output samples and places the final pose on tick 62. This can shift the final pose by up to half a tick. Clip boundaries and annotation indices stay unchanged. Derived store revision 3 invalidates earlier prepared poses. Re-export the database and foot clock together if a take previously lost its final step.
+
 The importer recognizes foot, ankle and toe names. For unusual naming it uses the two lowest non-root joints. Foot clearance and vertical speed determine the default contact flags. [Prefer steady feet](#detecting-contact-on-uneven-ground) uses a local estimate for each foot.
 
 ## Pipeline

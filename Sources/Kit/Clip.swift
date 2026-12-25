@@ -298,11 +298,16 @@ private struct BVH {
         if capture != nil && i != tokens.count {
             throw StudioError("Unexpected data after the last capture frame.")
         }
+        // Preserve the 60 Hz tick count and interior samples. The nearest
+        // final tick can precede the last authored frame (e.g. 25 Hz BVH).
+        let lastTick = Int((duration * 60).rounded())
         var output = [Pose]()
-        for f in 0...Int((duration * 60).rounded()) {
+        output.reserveCapacity(lastTick + 1)
+        for f in 0..<lastTick {
             let u = min(Float(count-1), Float(f) / (60 * dt)), a = min(count-2, Int(u))
             output.append(poses[a].mix(poses[a+1], u - Float(a)))
         }
+        output.append(poses[count - 1])
         return try Clip(names: names, parents: parents, poses: output)
     }
 }
@@ -351,7 +356,9 @@ extension Clip {
         for (j, rotation, step, times, values) in tracks {
             var a = 0
             for f in 0..<count {
-                let time = Float(f) / 60
+                // Sample the end of the take on its last tick. Otherwise a
+                // STEP key just after the rounded tick never appears at all.
+                let time = f == count - 1 ? duration : Float(f) / 60
                 while a+1 < times.count && times[a+1] <= time { a += 1 }
                 let b = min(a+1, times.count-1)
                 let u: Float = step || a == b ? 0 : max(0, (time-times[a])/(times[b]-times[a]))
