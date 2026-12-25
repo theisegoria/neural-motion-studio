@@ -4,7 +4,7 @@ import simd
 extension GLTF {
     // TRS decomposition in Blender can leave a few millionths of scale on an unscaled
     // bone. Actual scale cannot be represented by a rigid-pose runtime.
-    static func isUnitScale(_ values: [Float]) -> Bool {
+    static func isUnitScale(_ values: some Collection<Float>) -> Bool {
         values.allSatisfy { abs($0 - 1) <= 0.000005 }
     }
 

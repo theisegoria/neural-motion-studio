@@ -312,17 +312,55 @@ private struct BVH {
     }
 }
 
+private enum GLTFInterpolation: String {
+    case step = "STEP"
+    case linear = "LINEAR"
+    case cubic = "CUBICSPLINE"
+
+    func isRigidScale(_ values: [Float]) -> Bool {
+        guard self == .cubic else { return GLTF.isUnitScale(values) }
+        // Unit key values alone don't rule out stretching between keys.
+        // The first incoming and final outgoing derivatives are unused.
+        for i in stride(from: 0, to: values.count, by: 9) {
+            guard GLTF.isUnitScale(values[(i+3)..<(i+6)]) else { return false }
+            if i > 0 && values[i..<(i+3)].contains(where: { $0 != 0 }) { return false }
+            if i+9 < values.count && values[(i+6)..<(i+9)].contains(where: { $0 != 0 }) { return false }
+        }
+        return true
+    }
+
+    /// Each glTF cubic key stores an incoming derivative, value and outgoing
+    /// derivative. Tangents are per second, even for nonuniformly spaced keys.
+    static func hermite(_ values: [Float], width: Int, key: Int, u: Float, seconds: Float) -> SIMD4<Float> {
+        func vector(_ i: Int) -> SIMD4<Float> {
+            SIMD4(values[i], values[i+1], values[i+2], width == 4 ? values[i+3] : 0)
+        }
+        let base = (3 * key + 1) * width
+        let start = vector(base)
+        guard u > 0 else { return start } // Includes the hold after the final key.
+        let end = vector(base + 3 * width)
+        let outgoing = vector(base + width)
+        let incoming = vector(base + 2 * width)
+        let v = 1 - u
+        let firstWeight = v * v * (1 + 2*u)
+        let lastWeight = u * u * (1 + 2*v)
+        let position = start * firstWeight + end * lastWeight
+        return position + (outgoing * v - incoming * u) * (seconds * u * v)
+    }
+}
+
 extension Clip {
     static func gltf(_ g: GLTF) throws -> Clip {
         guard let animation = g.animation else { throw StudioError("This glTF has no animation.") }
         let skeleton = try g.skeleton()
         let ids = skeleton.ids, rest = skeleton.rest
         let slots = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
-        var tracks: [(Int, Bool, Bool, [Float],[Float])] = []
+        var tracks: [(Int, Bool, GLTFInterpolation, [Float],[Float])] = []
         var properties = Set<String>()
         var duration: Float = 0
         var total = 0
         for channel in animation.channels {
+            try Task.checkCancellation()
             guard let id = channel.target.node, g.nodes.indices.contains(id),
                   animation.samplers.indices.contains(channel.sampler) else { throw StudioError("Invalid animation channel.") }
             if channel.target.path == "weights" { continue }
@@ -331,8 +369,8 @@ extension Clip {
             let rotation = channel.target.path == "rotation"
             let scale = channel.target.path == "scale"
             guard rotation || channel.target.path == "translation" || scale,
-                  ["LINEAR","STEP"].contains(sampler.interpolation ?? "LINEAR") else {
-                throw StudioError("Use linear or step translation and rotation curves.")
+                  let interpolation = GLTFInterpolation(rawValue:sampler.interpolation ?? "LINEAR") else {
+                throw StudioError("Use LINEAR, STEP or CUBICSPLINE translation and rotation curves.")
             }
             guard properties.insert("\(id).\(channel.target.path)").inserted else {
                 throw StudioError("A glTF node has more than one curve for the same property.")
@@ -340,31 +378,56 @@ extension Clip {
             let times = try g.read(sampler.input, "SCALAR")
             let values = try g.read(sampler.output, rotation ? "VEC4" : "VEC3")
             total += values.count
+            let width = rotation ? 4 : 3
+            let cubic = interpolation == .cubic
             guard times[0] >= 0, times.last! <= 1200, zip(times,times.dropFirst()).allSatisfy({$0 < $1}),
-                  values.count == times.count * (rotation ? 4 : 3), total < 16_000_000,
+                  !cubic || times.count >= 2,
+                  values.count == times.count * width * (cubic ? 3 : 1), total < 16_000_000,
                   values.allSatisfy({abs($0) < 100_000}) else { throw StudioError("Invalid glTF curve data.") }
             duration = max(duration, times.last!)
             if scale {
-                guard GLTF.isUnitScale(values) else {
+                guard interpolation.isRigidScale(values) else {
                     throw StudioError("Bake animated scale before importing \(skeleton.names[j]).")
                 }
                 continue
             }
-            tracks.append((j,rotation,sampler.interpolation == "STEP",times,values))
+            if cubic && rotation {
+                // Validate even those keys that fall between two output ticks.
+                for i in stride(from: 4, to: values.count, by: 12) {
+                    let key = SIMD4<Float>(values[i],values[i+1],values[i+2],values[i+3])
+                    guard simd_length_squared(key) > 1e-8 else { throw StudioError("Invalid rotation key.") }
+                }
+            }
+            tracks.append((j,rotation,interpolation,times,values))
         }
         let count = Int((duration*60).rounded()) + 1
         guard count >= 2, !tracks.isEmpty, count * ids.count < 2_000_000, tracks.count <= ids.count * 2 else { throw StudioError("Invalid or oversized animation.") }
         var poses = Array(repeating: rest, count: count)
-        for (j, rotation, step, times, values) in tracks {
+        for (j, rotation, interpolation, times, values) in tracks {
             var a = 0
             for f in 0..<count {
+                if f.isMultiple(of: 1024) { try Task.checkCancellation() }
                 // Sample the end of the take on its last tick. Otherwise a
                 // STEP key just after the rounded tick never appears at all.
                 let time = f == count - 1 ? duration : Float(f) / 60
                 while a+1 < times.count && times[a+1] <= time { a += 1 }
                 let b = min(a+1, times.count-1)
-                let u: Float = step || a == b ? 0 : max(0, (time-times[a])/(times[b]-times[a]))
-                if rotation {
+                let seconds = times[b] - times[a]
+                let u: Float = interpolation == .step || a == b ? 0 : max(0, (time-times[a])/seconds)
+                if interpolation == .cubic {
+                    let value = GLTFInterpolation.hermite(values, width:rotation ? 4 : 3, key:a, u:u, seconds:seconds)
+                    if rotation {
+                        // Preserve authored quaternion signs and normalize after
+                        // component interpolation, without shortest-path flips.
+                        guard simd_length_squared(value) > 1e-8 else { throw StudioError("Invalid cubic rotation.") }
+                        poses[f].q[j] = Q(vector:simd_normalize(value))
+                    } else {
+                        guard abs(value.x) < 100_000, abs(value.y) < 100_000, abs(value.z) < 100_000 else {
+                            throw StudioError("Invalid cubic translation.")
+                        }
+                        poses[f].t[j] = V3(value.x,value.y,value.z)
+                    }
+                } else if rotation {
                     func quat(_ i: Int) throws -> Q {
                         let r = SIMD4<Float>(values[i*4],values[i*4+1],values[i*4+2],values[i*4+3])
                         guard simd_length_squared(r) > 1e-8 else { throw StudioError("Invalid rotation key.") }

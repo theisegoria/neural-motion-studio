@@ -117,6 +117,103 @@ private func facialTake(sibling: Bool, facialPath: String? = "weights", sampler:
     #expect(throws:StudioError.self) { try Clip.gltf(GLTF(facialTake(sibling:true,sampler:8))) }
 }
 
+/// An authored three-joint glTF independent of Motion's linear GLB writer.
+/// The three tracks use different clocks. Each key has in, value, out vectors.
+private struct CubicTake {
+    var times: [Float] = [0.25,0.75,1.75]
+    var translation: [Float] = [
+        0,0,0, 0,1,1, 0,0,4,
+        0,0,-2, 0,1,3, 0,0,0,
+        0,0,4, 0,1,6, 0,0,0
+    ]
+    var rotation: [Float] = [
+        0,0,0,0, 0,0,0,1, 0,0,4,0,
+        0,0,0,0, 0,0,0.8,-0.6, 0,0,0,0
+    ]
+    var scale: [Float] = [0,0,0, 1,1,1, 0,0,0, 0,0,0, 1,1,1, 0,0,0]
+
+    func bytes() throws -> Data {
+        var blob = Data(), views = [[String:Int]](), accessors = [[String:Any]]()
+        func add(_ values: [Float], _ width: Int) {
+            let kind = width == 1 ? "SCALAR" : "VEC\(width)"
+            var row: [String:Any] = ["type":kind,"componentType":5126,"bufferView":views.count,"count":values.count/width]
+            if width == 1 { row["min"] = [values.first!]; row["max"] = [values.last!] }
+            accessors.append(row)
+            views.append(["buffer":0,"byteOffset":blob.count,"byteLength":values.count*4])
+            blob.floats(values)
+        }
+        add(times,1); add(translation,3)
+        add([0,0.5],1); add(rotation,4)
+        add([0,1],1); add(scale,3)
+        let nodes: [[String:Any]] = [
+            ["name":"Hips","children":[1,2]],
+            ["name":"LeftFoot","translation":[-0.1,-1,0]],
+            ["name":"RightFoot","translation":[0.1,-1,0]]
+        ]
+        let samplers: [[String:Any]] = (0..<3).map { ["input":2*$0,"output":2*$0+1,"interpolation":"CUBICSPLINE"] }
+        let channels: [[String:Any]] = [
+            ["sampler":0,"target":["node":0,"path":"translation"]],
+            ["sampler":1,"target":["node":1,"path":"rotation"]],
+            ["sampler":2,"target":["node":2,"path":"scale"]]
+        ]
+        let file: [String:Any] = [
+            "asset":["version":"2.0"],"scene":0,"scenes":[["nodes":[0]]],"nodes":nodes,
+            "buffers":[["byteLength":blob.count,"uri":"data:application/octet-stream;base64,"+blob.base64EncodedString()]],
+            "bufferViews":views,"accessors":accessors,"animations":[["samplers":samplers,"channels":channels]]
+        ]
+        return try JSONSerialization.data(withJSONObject:file,options:[.sortedKeys])
+    }
+}
+
+@Test func gltfCubicPreservesCurveTimingAndQuaternionSignsThroughImport() throws {
+    let bytes = try CubicTake().bytes()
+    let input = ClipInput(name:"spline.gltf",bytes:bytes)
+    let edited = try Project().editingClips(.replace([input]))
+    let opened = try Project.read(edited.encoded())
+    #expect(opened.clipInputs == [input])
+    let clip = try Database(project:opened).clip
+    try #require(clip.poses.count == 106)
+    // Hold until the first key. Segment lengths are 0.5 s and 1 s.
+    #expect(clip.poses[0].t[0].z == 1)
+    #expect(clip.poses[15].t[0].z == 1)
+    #expect(clip.poses[30].t[0].z == 2.375)
+    #expect(clip.poses[45].t[0].z == 3)
+    #expect(clip.poses[75].t[0].z == 4)
+    #expect(clip.poses[105].t[0].z == 6)
+    let halfway = simd_normalize(SIMD4<Float>(0,0,0.65,0.2))
+    #expect(simd_distance(clip.poses[15].q[1].vector,halfway) < 1e-6)
+    #expect(simd_distance(clip.poses[105].q[1].vector,SIMD4<Float>(0,0,0.8,-0.6)) < 1e-6)
+
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+    defer { try? FileManager.default.removeItem(at:dir) }
+    let source = dir.appendingPathComponent(input.name)
+    let target = dir.appendingPathComponent("spline.nmotionproject")
+    try bytes.write(to:source)
+    #expect(try Engine.run(["import",source.path,"--out",target.path]) == "Imported 106 frames at 60 Hz.")
+    let imported = try Clip.load(Project.read(Data(contentsOf:target)))
+    #expect(imported.poses.map(\.vector) == clip.poses.map(\.vector))
+}
+
+@Test func gltfCubicRejectsMalformedOrUnrepresentableMotionBeforeAppend() throws {
+    let good = ClipInput(name:"good.gltf",bytes:try CubicTake().bytes())
+    let original = try Project().editingClips(.replace([good]))
+    func rejects(_ change: (inout CubicTake) -> Void) throws {
+        var take = CubicTake()
+        change(&take)
+        let input = ClipInput(name:"bad.gltf",bytes:try take.bytes())
+        #expect(throws:StudioError.self) { try original.editingClips(.append([input])) }
+    }
+    try rejects { $0.times = [0]; $0.translation = Array($0.translation.prefix(9)) }
+    try rejects { $0.translation.removeLast(3) }
+    try rejects { $0.scale[6] = 1 } // Unit keys conceal stretching between samples.
+    try rejects { $0.scale[10] = 1 }
+    try rejects { $0.rotation[7] = 0 }
+    try rejects { $0.rotation[10] = 0; $0.rotation[18] = 0; $0.rotation[19] = -1 } // Midpoint vanishes.
+    try rejects { $0.translation[5] = 99_999; $0.translation[14] = 99_999; $0.translation[8] = 80_000 }
+    #expect(original.clipInputs == [good])
+}
+
 @Test func gltfLegacyFootAndMirrorAssignmentsFollowJointIdentity() throws {
     let bytes = facialTake(sibling:true)
     var old = project(bytes)
