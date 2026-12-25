@@ -200,36 +200,46 @@ struct Database: Sendable {
         return p.vector
     }
 
+    typealias Sample = (pose: Pose, source: Int, features: [Float])
+    typealias LockedSample = (raw: Sample, pose: Pose, limited: Int, drop: Float)
+
+    func sample(frame: Int, project: Project, model: MotionModel?) -> Sample {
+        let weights = model == nil ? Engine.weights(project) : []
+        return sample(frame:frame,project:project,model:model) { boundary in
+            index.search(standardized,query(frame:boundary,project:project),weights)
+        }
+    }
+
     /// Evaluate either path from the same timed query. Predict through the previous
     /// search boundary, then decay the difference in joint-local space.
-    func sample(frame: Int, project: Project, model: MotionModel?) -> (pose:Pose, source:Int, features:[Float]) {
+    private func sample(frame: Int, project: Project, model: MotionModel?, nearest: (Int) -> Int) -> Sample {
         let interval = max(1,Int(project["interval"]))
         let age = (frame-clip.starts[frame]) % interval
         let f = frame-age
-        let weights = Engine.weights(project)
-        let x = query(frame:f,project:project)
-        let previous = query(frame:max(f-interval,clip.starts[f]),project:project)
         let original, current, step0: Pose
         let advance: Int
         let state: [Float]
         if let model {
-            let start = model.projector(x)
+            let start = model.projector(query(frame:f,project:project))
             step0 = Pose.from(model.decompressor(start))
             var now = start
             for _ in 0..<age { now = model.stepper(now) }
             state = Array(now.prefix(27))
             current = Pose.from(model.decompressor(now))
-            original = f == clip.starts[f] ? step0 : model.predict(previous,steps:interval)
+            original = f == clip.starts[f] ? step0 : model.predict(query(frame:f-interval,project:project),steps:interval)
             advance = frame
         } else {
-            let id = index.search(standardized,x,weights)
+            let id = nearest(f)
             advance = min(id+age,clip.ends[id])
             state = standardized[advance]
             current = Pose.from(vector(advance))
             step0 = Pose.from(vector(id))
-            let prior = index.search(standardized,previous,weights)
-            let old = f == clip.starts[f] ? id : min(clip.ends[prior],prior+interval)
-            original = Pose.from(vector(old))
+            if f == clip.starts[f] {
+                original = step0
+            } else {
+                let prior = nearest(f-interval)
+                original = Pose.from(vector(min(clip.ends[prior],prior+interval)))
+            }
         }
         let halfLife = max(0.1, Float(project["blend"]))
         let end = exp2(-Float(interval)/halfLife)
@@ -243,13 +253,39 @@ struct Database: Sendable {
         return (result,advance,state)
     }
 
-    func match(frame: Int, project: Project, model: MotionModel?) throws -> (Pose,Int) {
-        let sample = sample(frame:frame,project:project,model:model)
-        if project.lockControllerFeet {
-            let result = try plantPose(sample.pose,frame:frame,project:project,model:model)
-            return (result.pose,sample.source)
+    /// One foot-lock solve may ask for 23 consecutive poses plus both touchdown
+    /// seeds. Share searches only inside that solve. The absolute query boundary
+    /// distinguishes takes, including cuts that fall between interval multiples.
+    func lockedSample(frame: Int, project: Project, model: MotionModel?,
+                      search: (Int) -> Int) throws -> LockedSample {
+        var rows = [Int:Int]()
+        func at(_ tick: Int) -> Sample {
+            sample(frame:tick,project:project,model:model) { boundary in
+                if let found = rows[boundary] { return found }
+                let found = search(boundary)
+                rows[boundary] = found
+                return found
+            }
         }
-        return (sample.pose,sample.source)
+        let raw = at(frame)
+        let locked = try plantPose(raw.pose,frame:frame,project:project,model:model) { at($0).pose }
+        return (raw,locked.pose,locked.limited,locked.drop)
+    }
+
+    func lockedSample(frame: Int, project: Project, model: MotionModel?) throws -> LockedSample {
+        let weights = model == nil ? Engine.weights(project) : []
+        return try lockedSample(frame:frame,project:project,model:model) { boundary in
+            index.search(standardized,query(frame:boundary,project:project),weights)
+        }
+    }
+
+    func match(frame: Int, project: Project, model: MotionModel?) throws -> (Pose,Int) {
+        if project.lockControllerFeet {
+            let locked = try lockedSample(frame:frame,project:project,model:model)
+            return (locked.pose,locked.raw.source)
+        }
+        let raw = sample(frame:frame,project:project,model:model)
+        return (raw.pose,raw.source)
     }
 
     private var layout: Int { recovery == nil ? (clip.segments.count > 1 ? 2:1) : 3 }

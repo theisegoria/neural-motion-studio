@@ -490,6 +490,8 @@ On these takes the store is worth keeping for its journal, its arrays for other 
 
 In **Match**, enable **Lock controller feet**. **Train** records the raw and locked measurements in the same run. This setting affects matched poses after search and blending. It works independently of **Clips → Clean planted feet** and **Import → Preserve plants**, which change the motion used to build the database. Disabling the switch removes the optional `values.lockControllerFeet` key. Old projects default to off and NMOT v1/v2 files stay byte-compatible.
 
+When you scrub, Motion reconstructs support from up to 23 successive poses and each foot’s earlier touchdown. The classical controller searches once per distinct query frame during that reconstruction. Each take or selected interval starts a fresh search clock. Moving the playhead or changing a steering control starts a new evaluation with the current settings.
+
 To reproduce the comparison and create a separately editable project, run these commands from the repository root.
 
 ```sh

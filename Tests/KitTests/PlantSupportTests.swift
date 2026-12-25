@@ -180,7 +180,7 @@ private struct SupportMeasurement {
             let result = nmotion_support_step(&rig,&state,&drawing,7,11,db.phase(f),0,stride,turn,db.supportBudget,db.cues(f,stride,turn))
             try #require(result == 1)
             if f >= 30 {
-                let sought = try db.plantPose(raw,frame:f,project:p,model:nil).pose.world(db.clip.parents)
+                let sought = try db.lockedSample(frame:f,project:p,model:nil).pose.world(db.clip.parents)
                 let streamed = Pose.from(drawing).world(db.clip.parents)
                 for i in sought.t.indices {
                     #expect(simd_distance(sought.t[i],streamed.t[i]) < 0.0005)
@@ -188,4 +188,111 @@ private struct SupportMeasurement {
             }
         }
     }
+}
+
+@Test func lockedSeekSharesOnlyIdenticalSearchBoundaries() throws {
+    var p = Project()
+    p.lockControllerFeet = true
+    p.matchTag = "stride"
+    // Cut at row 87, off the ten-frame search clock. The second interval
+    // keeps both feet planted long enough to require two touchdown seeds.
+    p.marks = [Annotation(first:3,last:89,tag:"stride",left:true,right:false),
+               Annotation(first:115,last:199,tag:"stride",left:true,right:true)]
+    let db = try Database(project:p)
+    try #require(db.clip.segments == [87,172])
+    let original = db.pack(model:nil)
+    for interval in [10,1,30] {
+        p["interval"] = Double(interval)
+        p["turn"] = interval == 1 ? 75 : -46
+        p["footVelocity"] = interval == 30 ? 0 : 1.5
+        p.guideStance = interval != 1
+        let weights = Engine.weights(p)
+        for f in [147,86,87,88,0,171,49] {
+            var uncached = [Int]()
+            func raw(_ tick: Int) -> Database.Sample {
+                let start = db.clip.starts[tick]
+                let boundary = tick - (tick-start) % interval
+                uncached.append(boundary)
+                uncached.append(max(start,boundary-interval))
+                return db.sample(frame:tick,project:p,model:nil)
+            }
+            let input = raw(f)
+            let reference = try db.plantPose(input.pose,frame:f,project:p,model:nil) { raw($0).pose }
+            var searches = [Int]()
+            let result = try db.lockedSample(frame:f,project:p,model:nil) { boundary in
+                searches.append(boundary)
+                return db.index.search(db.standardized,db.query(frame:boundary,project:p),weights)
+            }
+            #expect(searches.sorted() == Set(uncached).sorted())
+            #expect(searches.allSatisfy { $0 >= db.clip.starts[f] && $0 <= f })
+            if f == 147 && interval == 10 {
+                #expect(uncached.count == 50)
+                #expect(searches.sorted() == [87,107,117,127,137,147])
+                print("Locked seek query slots",uncached.count,"distinct searches",searches.count)
+            }
+            #expect(result.raw.source == input.source && result.raw.features == input.features)
+            #expect(result.raw.pose.vector == input.pose.vector)
+            #expect(result.pose.vector == reference.pose.vector)
+            #expect(result.limited == reference.limited && result.drop == reference.drop)
+            let (matched,id) = try db.match(frame:f,project:p,model:nil)
+            #expect(id == input.source && matched.vector == reference.pose.vector)
+        }
+    }
+    #expect(db.pack(model:nil) == original)
+}
+
+/// Time the prepared database only. Exact equality and the query count above
+/// are the regression gates, independent of other work on the host.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MOTION_SEEK_TIMING"] == "1"))
+func measuredLockedSeeks() throws {
+    let take = try Clip.demo()
+    let clip = try Clip(names:take.names,parents:take.parents,
+                        poses:Array(repeating:take.poses,count:8).flatMap { $0 },
+                        segments:(1...8).map { $0*take.poses.count })
+    let db = Database(clip,threshold:0.055)
+    var p = Project()
+    p.lockControllerFeet = true
+    let clock = ContinuousClock()
+    var plain = [Double](), shared = [Double]()
+    for i in 0..<33 {
+        let f = (i*113 + 89) % clip.poses.count
+        var expected = [Float](), actual = [Float]()
+        for useShared in [i.isMultiple(of:2),!i.isMultiple(of:2)] {
+            let start = clock.now
+            if useShared {
+                actual = try db.match(frame:f,project:p,model:nil).0.vector
+                if i > 0 { shared.append((clock.now-start) / .milliseconds(1)) }
+            } else {
+                let raw = db.sample(frame:f,project:p,model:nil)
+                expected = try db.plantPose(raw.pose,frame:f,project:p,model:nil) {
+                    db.sample(frame:$0,project:p,model:nil).pose
+                }.pose.vector
+                if i > 0 { plain.append((clock.now-start) / .milliseconds(1)) }
+            }
+        }
+        #expect(actual == expected)
+    }
+    func median(_ samples: [Double]) -> Double { (samples.sorted()[15]+samples.sorted()[16])/2 }
+    print("Locked seek milliseconds",clip.poses.count,"frames",shared.count,"seeks unshared median",median(plain),"shared median",median(shared))
+}
+
+@Test func cancelledLockedSeekStopsBeforeReplayingSupportHistory() async throws {
+    let p = Project()
+    let db = try Database(project:p)
+    let stopped = await Task.detached {
+        var searches = 0
+        do {
+            _ = try db.lockedSample(frame:89,project:p,model:nil) { _ in
+                searches += 1
+                withUnsafeCurrentTask { $0?.cancel() }
+                return 0
+            }
+            return false
+        } catch is CancellationError {
+            return searches <= 2
+        } catch {
+            return false
+        }
+    }.value
+    #expect(stopped)
 }

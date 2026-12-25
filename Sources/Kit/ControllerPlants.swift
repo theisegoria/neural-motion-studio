@@ -84,7 +84,8 @@ extension Database {
 
     /// A stance is reconstructed from its raw touchdown and integrated host travel.
     /// Bounded warm-up covers the six-tick hip envelope and eight-tick foot release.
-    func plantPose(_ input: Pose,frame f: Int,project p: Project,model: MotionModel?) throws -> (pose: Pose,limited: Int,drop: Float) {
+    func plantPose(_ input: Pose,frame f: Int,project p: Project,model: MotionModel?,
+                   poseAt: (Int) -> Pose) throws -> (pose: Pose,limited: Int,drop: Float) {
         try validatePlantChains()
         let turn = Float(p["turn"])*Float.pi/(180*60), step = Float(p["speed"])/60
         let start = max(clip.starts[f],f-22)
@@ -108,7 +109,8 @@ extension Database {
                 for (side,ankle) in clip.feet.enumerated() {
                     let first = contactStarts[side][start-1]
                     guard first >= 0 else { continue }
-                    let raw = try projected(sample(frame:first,project:p,model:model).pose)
+                    try Task.checkCancellation()
+                    let raw = try projected(poseAt(first))
                     let ticks = start-1-first
                     let angle = turn*Float(ticks)
                     let half = turn/2
@@ -122,7 +124,8 @@ extension Database {
                 }
             }
             for index in start...f {
-                vector = try projected(index == f ? input:sample(frame:index,project:p,model:model).pose)
+                try Task.checkCancellation()
+                vector = try projected(index == f ? input:poseAt(index))
                 guard nmotion_support_step(&rig,&state,&vector,Int32(clip.feet[0]),Int32(clip.feet[1]),
                                            phase(index),0,step,turn,budget,cues(index,step,turn)) != 0 else {
                     throw StudioError("Check the controller leg chains and bone lengths.")
@@ -223,9 +226,8 @@ extension Database {
             let budget = supportBudget
             for f in 0..<count {
                 try Task.checkCancellation()
-                let raw = sample(frame:f,project:project,model:model).pose
-                let locked = try plantPose(raw,frame:f,project:project,model:model)
-                native.add(self,f,raw,locked.pose,locked.limited,yaw,travel,locked.drop)
+                let locked = try lockedSample(frame:f,project:project,model:model)
+                native.add(self,f,locked.raw.pose,locked.pose,locked.limited,yaw,travel,locked.drop)
                 if f == clip.starts[f] {
                     nmotion_reset(&actor)
                     support = nmotion_support()
