@@ -194,17 +194,32 @@ extension BipedReference {
                 try Task.checkCancellation()
                 var samples = [(angles: SIMD4<Double>, speeds: SIMD4<Double>)]()
                 var peakHip = 0.0, peakSpeed = 0.0
-                for phase in 0..<16 {
-                    let frame = first + phase * (i-first) / 16
-                    let a = angles(frame), b = angles(frame+1)
-                    peakHip = max(peakHip,abs(a.x-a.z))
+                // Keep the same 16 guide phases, but Biped can seed its training
+                // resets from other frames. Check every step into the next landing.
+                var a = angles(first)
+                for frame in first..<i {
+                    let b = angles(frame+1)
                     var speeds = SIMD4<Double>.zero
                     for j in 0..<4 {
                         let d = b[j]-a[j]
                         speeds[j] = atan2(sin(d),cos(d)) * 60
                         peakSpeed = max(peakSpeed,abs(speeds[j]))
+                        // Only a wrap across ±π can make a clamped hinge move
+                        // farther than the shortest source rotation.
+                        if abs(d) > .pi {
+                            for limits in Self.nativeLimits {
+                                let limit = limits[j]
+                                let start = min(limit.upperBound,max(limit.lowerBound,a[j]))
+                                let end = min(limit.upperBound,max(limit.lowerBound,b[j]))
+                                peakSpeed = max(peakSpeed,abs((end-start) * 60))
+                            }
+                        }
                     }
-                    samples.append((a,speeds))
+                    if frame == first + samples.count * (i-first) / 16 {
+                        peakHip = max(peakHip,abs(a.x-a.z))
+                        samples.append((a,speeds))
+                    }
+                    a = b
                 }
                 let cycle = BipedReadiness.Cycle(clip:clip+1,first:first,next:i,
                     sourceFirst:sourceRows?[first],sourceNext:sourceRows?[i],

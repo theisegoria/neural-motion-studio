@@ -104,9 +104,12 @@ cycle. Look for consecutive left landings 18 to 150 frames apart. The right foot
 strictly between them. Both feet may be on the ground when the right foot lands. A right foot
 that stays planted throughout the interval supplies no new landing.
 
-Motion samples 16 phases and uses the first cycle that passes all checks. At least one sample must
-show a hip angle difference above 0.1 radians. Sampled hip and knee speeds must stay at or below
-60 radians per second. The checks run on the source and after applying each of the bundled humanoid
+Motion uses the first cycle that passes all checks. At least one of the 16 guide phases must
+show a hip angle difference above 0.1 radians. The speed check covers **every 60 Hz transition**
+from the first left landing through the next one, including frames between guide phases.
+`peakJointRadiansPerSecond` includes the fastest hip or knee flexion change on the source or
+on a limited hinge. A short rotation across ±180° can move a hinge between opposite stops.
+The limit is 60 radians per second. The checks run on the source and after applying each bundled humanoid’s
 ranges. Hip flexion spans −30° to 120°. Knee flexion spans −3° to 145° or 0° to 145°. At least one
 hip or knee must still move across phases in both ranges. Biped reads the limits from its installed
 body definitions and performs the final check. If every candidate fails, Motion reports the last
