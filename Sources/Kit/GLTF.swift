@@ -112,13 +112,28 @@ struct GLTF {
         order = queue
     }
 
-    func read(_ index: Int, _ type: String, allowed: [Int] = [5126]) throws -> [Float] {
+    enum Curve: String {
+        case time = "SCALAR", vector = "VEC3", rotation = "VEC4"
+    }
+
+    /// glTF 2.0 §3.11 permits normalized integer components for rotations,
+    /// including their cubic tangents. Times, translations and scales use floats.
+    func read(_ index: Int, _ curve: Curve) throws -> [Float] {
         let invalid = StudioError("Invalid glTF accessor \(index). Check data type, bounds and stride.")
         guard file.accessors.indices.contains(index) else { throw invalid }
         let a = file.accessors[index]
-        guard a.type == type, allowed.contains(a.componentType),
-              let width = ["SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16][type],
-              let size = [5121:1, 5123:2, 5125:4, 5126:4][a.componentType],
+        let width = curve == .time ? 1 : (curve == .vector ? 3 : 4)
+        let size: Int
+        if a.componentType == 5126 {
+            guard a.normalized != true else { throw invalid }
+            size = 4
+        } else {
+            guard curve == .rotation, a.normalized == true, (5120...5123).contains(a.componentType) else {
+                throw invalid
+            }
+            size = a.componentType <= 5121 ? 1 : 2
+        }
+        guard a.type == curve.rawValue,
               let view = a.bufferView, file.bufferViews.indices.contains(view), a.sparse == nil,
               (1...4_000_000).contains(a.count), a.count * width <= 16_000_000 else { throw invalid }
         let v = file.bufferViews[view]
@@ -132,13 +147,19 @@ struct GLTF {
         result.reserveCapacity(a.count * width)
         try data.withUnsafeBytes { bytes in
             for row in 0..<a.count {
+                if row.isMultiple(of: 4096) { try Task.checkCancellation() }
                 for col in 0..<width {
                     let i = start + offset + row * stride + col * size
                     let value: Float
                     switch a.componentType {
-                    case 5121: value = Float(bytes[i]) / (a.normalized == true ? 255 : 1)
-                    case 5123: value = Float(bytes.loadUnaligned(fromByteOffset: i, as: UInt16.self)) / (a.normalized == true ? 65535 : 1)
-                    case 5125: value = Float(bytes.loadUnaligned(fromByteOffset: i, as: UInt32.self))
+                    case 5120: value = max(-1, Float(Int8(bitPattern: bytes[i])) / 127)
+                    case 5121: value = Float(bytes[i]) / 255
+                    case 5122:
+                        let raw = bytes.loadUnaligned(fromByteOffset: i, as: Int16.self)
+                        value = max(-1, Float(Int16(littleEndian: raw)) / 32767)
+                    case 5123:
+                        let raw = bytes.loadUnaligned(fromByteOffset: i, as: UInt16.self)
+                        value = Float(UInt16(littleEndian: raw)) / 65535
                     default: value = bytes.loadUnaligned(fromByteOffset: i, as: Float.self)
                     }
                     guard value.isFinite else { throw invalid }

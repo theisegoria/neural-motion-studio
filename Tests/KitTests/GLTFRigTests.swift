@@ -117,6 +117,124 @@ private func facialTake(sibling: Bool, facialPath: String? = "weights", sampler:
     #expect(throws:StudioError.self) { try Clip.gltf(GLTF(facialTake(sibling:true,sampler:8))) }
 }
 
+/// Independent dense keys with an accessor offset inside the animation view.
+private func packedTake(_ component: Int, _ values: [Int], mode: String = "LINEAR",
+                        times: [Float] = [0, 0.5], normalized: Bool? = true,
+                        binary: Bool = false, path: String = "rotation", shortView: Bool = false) throws -> Data {
+    var blob = Data()
+    blob.floats(times)
+    let offset = blob.count
+    blob.integer(0xAABBCCDD)
+    let size = component <= 5121 ? 1 : (component <= 5123 ? 2 : 4)
+    for v in values {
+        let bits = component == 5126 ? Float(v).bitPattern : UInt32(truncatingIfNeeded: v)
+        withUnsafeBytes(of: bits.littleEndian) { blob.append(contentsOf: $0.prefix(size)) }
+    }
+    let nodes: [[String:Any]] = [
+        ["name":"Hips","children":[1,2]],
+        ["name":"LeftThigh","children":[3]], ["name":"RightThigh","children":[4]],
+        ["name":"LeftShin","translation":[0,-0.5,0],"children":[5]],
+        ["name":"RightShin","translation":[0,-0.5,0],"children":[6]],
+        ["name":"LeftFoot","translation":[0,-0.5,0]], ["name":"RightFoot","translation":[0,-0.5,0]]
+    ]
+    let views = [["buffer":0,"byteLength":offset],
+                 ["buffer":0,"byteOffset":offset,"byteLength":blob.count - offset - (shortView ? 1 : 0)]]
+    var output: [String:Any] = ["bufferView":1,"byteOffset":4,"componentType":component,
+                                 "count":values.count / (path == "rotation" ? 4 : 3),
+                                 "type":path == "rotation" ? "VEC4" : "VEC3"]
+    if let normalized { output["normalized"] = normalized }
+    let input: [String:Any] = ["bufferView":0,"componentType":5126,"count":times.count,
+                               "type":"SCALAR","min":[0],"max":[0.5]]
+    let sampler: [String:Any] = ["input":0,"output":1,"interpolation":mode]
+    let channel: [String:Any] = ["sampler":0,"target":["node":1,"path":path]]
+    var buffer: [String:Any] = ["byteLength":blob.count]
+    if !binary { buffer["uri"] = "data:application/octet-stream;base64," + blob.base64EncodedString() }
+    let file: [String:Any] = [
+        "asset":["version":"2.0"],"scene":0,"scenes":[["nodes":[0]]],"nodes":nodes,
+        "skins":[["joints":Array(nodes.indices)]],"buffers":[buffer],"bufferViews":views,
+        "accessors":[input,output],"animations":[["samplers":[sampler],"channels":[channel]]]
+    ]
+    var json = try JSONSerialization.data(withJSONObject:file,options:[.sortedKeys])
+    if !binary { return json }
+    while !json.count.isMultiple(of: 4) { json.append(32) }
+    var glb = Data("glTF".utf8)
+    glb.integer(2); glb.integer(28 + json.count + blob.count)
+    glb.integer(json.count); glb.integer(0x4E4F534A); glb.append(json)
+    glb.integer(blob.count); glb.integer(0x004E4942); glb.append(blob)
+    return glb
+}
+
+@Test func gltfPackedRotationsMatchAcrossClipsCLIAndBipedExport() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:false)
+    defer { try? FileManager.default.removeItem(at:dir) }
+    // Each endpoint is a unit quaternion after division by its storage maximum.
+    let keys = [(5120,127,-75,10,102), (5121,255,153,0,204),
+                (5122,32767,-19302,3733,26214), (5123,65535,39321,0,52428)]
+    var inputs = [ClipInput](), paths = [String]()
+    for (component,one,x,y,w) in keys {
+        let binary = component >= 5122
+        let data = try packedTake(component,[0,0,0,one, x,y,0,w],binary:binary)
+        let name = String(component) + (binary ? ".glb" : ".gltf")
+        let url = dir.appendingPathComponent(name)
+        try data.write(to:url)
+        paths.append(url.path)
+        inputs.append(ClipInput(name:name,bytes:data))
+    }
+    let edited = try Project().editingClips(.replace(inputs))
+    let reopened = try Project.read(edited.encoded())
+    #expect(reopened.clipInputs == inputs)
+    let clip = try Clip.load(reopened)
+    let projectURL = dir.appendingPathComponent("Hips.nmotionproject")
+    let cli = dir.appendingPathComponent("CLI.nbref"), app = dir.appendingPathComponent("Editor.nbref")
+    _ = try Engine.run(["import"] + paths + ["--out",projectURL.path])
+    _ = try Engine.run(["biped",projectURL.path,"--out",cli.path])
+    try Engine.exportChoice(reopened,name:"Biped",to:app)
+    let data = try Data(contentsOf:cli)
+    #expect(try Data(contentsOf:app) == data)
+    let take = try JSONDecoder().decode(BipedReference.self,from:data)
+    try #require(take.clipEndExclusive == [31,62,93,124] && take.poses.count == 124)
+    #expect(take.poses == clip.poses.map(\.vector))
+    let hip = try #require(take.chains["leftLeg"]?.first)
+    for (i,key) in keys.enumerated() {
+        let end = SIMD4<Float>(Float(key.2),Float(key.3),0,Float(key.4)) / Float(key.1)
+        let middle = simd_normalize(identityQ.vector + end)
+        let pose = Pose.from(take.poses[31*i + 15])
+        #expect(simd_distance(pose.q[hip].vector,middle) < 1e-6)
+        #expect(simd_distance(clip.poses[31*i + 30].q[hip].vector,end) < 1e-6)
+    }
+}
+
+@Test func gltfPackedStepAndCubicRespectSignedExtremesAndTangentScale() throws {
+    let formats = [(5120,-128,127),(5121,255,255),(5122,-32768,32767),(5123,65535,65535)]
+    for (component,x,one) in formats {
+        let sign: Float = x < 0 ? -1 : 1
+        let step = try Clip.gltf(GLTF(packedTake(component,[0,0,0,one, x,0,0,0],mode:"STEP")))
+        #expect(simd_distance(step.poses[29].q[1].vector,identityQ.vector) < 1e-6)
+        #expect(abs(step.poses[30].q[1].imag.x - sign) < 1e-6)
+        // The outgoing tangent has length √2. At u=1/2 its coefficient
+        // is 0.5 seconds × 1/8. Only the interpolated quaternion is normalized.
+        let curve = [0,0,0,0, 0,0,0,one, x,0,one,0, 0,0,0,0, 0,0,0,one, 0,0,0,0]
+        let cubic = try Clip.gltf(GLTF(packedTake(component,curve,mode:"CUBICSPLINE")))
+        let expected = simd_normalize(SIMD4<Float>(sign * 0.0625,0,0.0625,1))
+        #expect(simd_distance(cubic.poses[15].q[1].vector,expected) < 1e-6)
+    }
+}
+
+@Test func gltfPackedRotationsRejectAmbiguousEncodingAndMissingKeys() throws {
+    let keys = [0,0,0,1, 1,0,0,0]
+    let invalid = [
+        try packedTake(5120,keys,normalized:nil), try packedTake(5123,keys,normalized:false),
+        try packedTake(5126,keys), try packedTake(5125,keys),
+        try packedTake(5121,[0,0,0, 1,1,1],path:"translation"),
+        try packedTake(5122,keys,shortView:true),
+        // The zero key and both neighbours fall between ticks 6 and 7.
+        try packedTake(5121,[0,0,0,255, 0,0,0,255, 0,0,0,0, 0,0,0,255, 0,0,0,255],
+                       mode:"STEP",times:[0,0.101,0.102,0.103,0.5])
+    ]
+    for data in invalid { #expect(throws:StudioError.self) { try Clip.gltf(GLTF(data)) } }
+}
+
 /// An authored three-joint glTF independent of Motion's linear GLB writer.
 /// The three tracks use different clocks. Each key has in, value, out vectors.
 private struct CubicTake {

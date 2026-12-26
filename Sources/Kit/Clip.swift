@@ -375,8 +375,8 @@ extension Clip {
             guard properties.insert("\(id).\(channel.target.path)").inserted else {
                 throw StudioError("A glTF node has more than one curve for the same property.")
             }
-            let times = try g.read(sampler.input, "SCALAR")
-            let values = try g.read(sampler.output, rotation ? "VEC4" : "VEC3")
+            let times = try g.read(sampler.input, .time)
+            let values = try g.read(sampler.output, rotation ? .rotation : .vector)
             total += values.count
             let width = rotation ? 4 : 3
             let cubic = interpolation == .cubic
@@ -391,9 +391,10 @@ extension Clip {
                 }
                 continue
             }
-            if cubic && rotation {
+            if rotation {
                 // Validate even those keys that fall between two output ticks.
-                for i in stride(from: 4, to: values.count, by: 12) {
+                for i in stride(from: cubic ? 4 : 0, to: values.count, by: cubic ? 12 : 4) {
+                    if (i / 4).isMultiple(of: 4096) { try Task.checkCancellation() }
                     let key = SIMD4<Float>(values[i],values[i+1],values[i+2],values[i+3])
                     guard simd_length_squared(key) > 1e-8 else { throw StudioError("Invalid rotation key.") }
                 }
@@ -428,12 +429,11 @@ extension Clip {
                         poses[f].t[j] = V3(value.x,value.y,value.z)
                     }
                 } else if rotation {
-                    func quat(_ i: Int) throws -> Q {
+                    func quat(_ i: Int) -> Q {
                         let r = SIMD4<Float>(values[i*4],values[i*4+1],values[i*4+2],values[i*4+3])
-                        guard simd_length_squared(r) > 1e-8 else { throw StudioError("Invalid rotation key.") }
                         return Q(vector: simd_normalize(r))
                     }
-                    poses[f].q[j] = try simd_slerp(quat(a),quat(b),u)
+                    poses[f].q[j] = simd_slerp(quat(a),quat(b),u)
                 } else {
                     for k in 0..<3 { poses[f].t[j][k] = values[3*a+k] + u * (values[3*b+k]-values[3*a+k]) }
                 }
