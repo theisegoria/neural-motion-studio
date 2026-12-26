@@ -135,10 +135,10 @@ extension GLTF {
 extension GLTF.Skeleton {
     /// Rest rotations that differ from identity, by joint. The root keeps the world axes.
     func referenceRotations(_ role: String) throws -> [Q?] {
-        guard RetargetRig.isIdentity(rest.q[0].vector) else {
+        guard RetargetRig.isWorldRoot(rest.q[0].vector) else {
             throw StudioError("The \(role) glTF root joint \(names[0]) is rotated in its rest pose. Apply that rotation to the scene before export, or state the reference rotations in the rig JSON.")
         }
-        return rest.q.enumerated().map { j,q in j == 0 || RetargetRig.isIdentity(q.vector) ? nil : q }
+        return rest.q.enumerated().map { j,q in j == 0 || RetargetRig.sameReference(q,identityQ) ? nil : q }
     }
 }
 
@@ -221,7 +221,7 @@ extension Clip {
             let a = first?.1 ?? [], b = next?.1 ?? []
             let same = (0..<max(a.count,b.count)).allSatisfy { j in
                 let u = j < a.count ? a[j] ?? identityQ : identityQ, v = j < b.count ? b[j] ?? identityQ : identityQ
-                return abs(simd_dot(u.vector,v.vector)) >= 1-1e-6
+                return RetargetRig.sameReference(u,v)
             }
             guard same, first.map(\.0) == next.map(\.0) || first == nil || next == nil else {
                 throw StudioError("\(input.name) rests in a different pose from the first clip. State sourceRotations in the rig JSON.")

@@ -20,6 +20,19 @@ struct ReferenceFrames: Sendable {
         world = frames
     }
 
+    /// The source poses and offsets have already been reflected and swapped.
+    /// Use those same frames even when the two sides differ within the mirror tolerance.
+    init(reflecting source: ReferenceFrames, partner: [Int]) throws {
+        parents = source.parents
+        world = try partner.enumerated().map { j,other in
+            let reflected = Q(vector:source.world[other].vector*SIMD4<Float>(1,-1,-1,1))
+            guard abs(simd_dot(reflected.vector,source.world[j].vector)) >= 1-1e-5 else {
+                throw StudioError("Mirroring needs mirror-symmetric source joint frames. Turn Mirror off or bake the source axes first.")
+            }
+            return reflected
+        }
+    }
+
     /// Offsets as they point in the reference pose, in world axes.
     func aligned(offsets: [V3]) -> [V3] {
         offsets.indices.map { $0 == 0 ? offsets[0] : world[parents[$0]].act(offsets[$0]) }
@@ -93,7 +106,7 @@ struct RetargetRig: Codable, Sendable {
             throw StudioError("Reference rotations require rig version 2.")
         }
         guard (sourceRotations?.count ?? 0) <= 256, rotations.allSatisfy({ Self.unit($0) != nil }),
-              joints[0].rotation.map({ Self.isIdentity($0) }) ?? true else {
+              joints[0].rotation.map({ Self.isWorldRoot($0) }) ?? true else {
             throw StudioError("Use unit XYZW reference rotations. The root joint keeps the world axes.")
         }
         var index = [String:Int]()
@@ -145,15 +158,24 @@ extension RetargetRig {
         return Q(vector:v/length)
     }
 
-    static func isIdentity(_ v: SIMD4<Float>) -> Bool {
+    /// Keep the existing tolerance for accepting a root as the world frame.
+    static func isWorldRoot(_ v: SIMD4<Float>) -> Bool {
         guard let q = unit(v) else { return false }
         return abs(q.real) >= 1-1e-6
     }
 
+    /// Compare unit quaternions directly, with q and -q denoting the same rotation.
+    /// Near identity a Float dot product loses the small angles that add up along a chain.
+    static func sameReference(_ a: Q, _ b: Q) -> Bool {
+        let delta = simd_dot(a.vector,b.vector) < 0 ? a.vector + b.vector : a.vector - b.vector
+        return simd_length_squared(delta) <= 1e-12
+    }
+
     /// The target's reference frames, or nil when every joint uses the shared axes.
     func frames() -> ReferenceFrames? {
-        ReferenceFrames(parents:parents,local:joints.map { joint in
-            joint.rotation.flatMap { Self.isIdentity($0) ? nil : Self.unit($0) }
+        ReferenceFrames(parents:parents,local:joints.enumerated().map { j,joint in
+            guard j > 0, let value = joint.rotation, let q = Self.unit(value) else { return nil }
+            return Self.sameReference(q,identityQ) ? nil : q
         })
     }
 
@@ -163,10 +185,10 @@ extension RetargetRig {
         var local = [Q?](repeating:nil,count:clip.names.count)
         for (name,value) in sourceRotations {
             guard let j = clip.names.firstIndex(of:name), let q = Self.unit(value),
-                  j > 0 || Self.isIdentity(value) else {
+                  j > 0 || Self.isWorldRoot(value) else {
                 throw StudioError("sourceRotations names a missing source joint or rotates the root: \(name).")
             }
-            if !Self.isIdentity(value) { local[j] = q }
+            if j > 0, !Self.sameReference(q,identityQ) { local[j] = q }
         }
         return ReferenceFrames(parents:clip.parents,local:local)
     }
@@ -292,24 +314,18 @@ enum Retarget {
         let offsets = source.joints.map(\.offset), rest = target.joints.map(\.offset)
         // Compare and transfer in world-aligned reference frames. With no reference
         // rotations both conversions are absent and the original arithmetic is untouched.
-        let sourceFrames = try target.sourceFrames(clip), targetFrames = target.frames()
-        let sourceAxes = sourceFrames?.aligned(offsets:offsets) ?? offsets
-        let targetAxes = targetFrames?.aligned(offsets:rest) ?? rest
-        if let sourceFrames, project["mirror"] > 0.5 {
-            // Reflection conjugates local rotations. That is only a mirrored pose
-            // when the paired joint frames are themselves reflections of each other.
+        var sourceFrames = try target.sourceFrames(clip)
+        if let original = sourceFrames, project["mirror"] > 0.5 {
             var partner = Array(clip.names.indices)
             for pair in project.mirrorPairs ?? MirrorPair.discover(clip.names)
             where clip.names.indices.contains(pair.left) && clip.names.indices.contains(pair.right) {
                 partner[pair.left] = pair.right; partner[pair.right] = pair.left
             }
-            for j in clip.names.indices {
-                let reflected = Q(vector:sourceFrames.world[partner[j]].vector*SIMD4<Float>(1,-1,-1,1))
-                guard abs(simd_dot(reflected.vector,sourceFrames.world[j].vector)) >= 1-1e-5 else {
-                    throw StudioError("Mirroring needs mirror-symmetric source joint frames. Turn Mirror off or bake the source axes first.")
-                }
-            }
+            sourceFrames = try ReferenceFrames(reflecting:original,partner:partner)
         }
+        let targetFrames = target.frames()
+        let sourceAxes = sourceFrames?.aligned(offsets:offsets) ?? offsets
+        let targetAxes = targetFrames?.aligned(offsets:rest) ?? rest
         let roles = a.keys.filter { b[$0] != nil }.sorted()
         let maps = roles.map { ChainTransfer(a[$0]!,b[$0]!,offsets,rest) }
         var mapped = Set(maps.flatMap(\.source)+[0]), placed = Set(maps.flatMap(\.target)+[0])

@@ -389,6 +389,49 @@ private struct CubicTake {
     #expect(interior < 1e-3)
 }
 
+@Test func gltfSmallRestRotationsSurviveTransferAndReopening() throws {
+    let (input,_) = try referenceStride(spine:8,legs:1,arms:1,fingers:false,framesPerStep:5)
+    let (target,_) = try referenceStride(spine:5,legs:1.2,arms:0.8,fingers:false,framesPerStep:5)
+    let turn = Q(angle:.pi/1800,axis:V3(0,0,1)) // 0.1 degree at each joint
+    let sourceLocal: [Q?] = input.names.indices.map { $0 == 0 ? nil : turn }
+    let targetLocal: [Q?] = target.names.indices.map { $0 == 0 ? nil : turn.inverse }
+    var plain = project(try scene(input))
+    try plain.setTarget(scene(target,animated:false),filename:"Target.glb")
+    var corrected = project(try scene(input,local:sourceLocal))
+    try corrected.setTarget(scene(target,local:targetLocal,animated:false),filename:"Target.glb")
+    let reopened = try Project.read(corrected.encoded())
+    let rig = try #require(try reopened.retarget?.decode())
+    #expect(rig.sourceRotations?.count == input.names.count-1)
+    #expect(rig.joints.compactMap(\.rotation).count == target.names.count-1)
+    let error = try largestDistance(Database(project:plain).clip,Database(project:reopened).clip)
+    print("0.1 degree glTF rest rotations, peak world joint error in metres: \(error)")
+    #expect(error < 1e-5)
+
+    // Negating the quaternion describes the same axes. A small, real difference
+    // between two captures must fail before committing to a single source rig.
+    let negated: [Q?] = input.names.indices.map { $0 == 0 ? nil : Q(vector:-turn.vector) }
+    var collection = project(try scene(input,local:sourceLocal))
+    collection.additionalClips = [ClipInput(name:"sign.glb",bytes:try scene(input,local:negated))]
+    #expect(try Clip.restRotations(collection).count == input.names.count-1)
+    collection.additionalClips = [ClipInput(name:"different.glb",bytes:try scene(input))]
+    #expect(throws:StudioError.self) { try Clip.restRotations(collection) }
+}
+
+@Test func gltfMirrorUsesTheReflectedShoulderFrameWithinSymmetryTolerance() throws {
+    let (input,_) = try referenceStride(spine:3,legs:1,arms:1,fingers:false,framesPerStep:5)
+    let target = try scene(input,animated:false)
+    var local = [Q?](repeating:nil,count:input.names.count)
+    let shoulder = try #require(input.names.firstIndex(of:"LeftShoulder"))
+    local[shoulder] = Q(angle:.pi/1800,axis:V3(0,0,1))
+    var plain = project(try scene(input),mirror:true)
+    var rotated = project(try scene(input,local:local),mirror:true)
+    try plain.setTarget(target,filename:"Target.glb")
+    try rotated.setTarget(target,filename:"Target.glb")
+    let error = try largestDistance(Database(project:plain).clip,Database(project:rotated).clip)
+    print("Mirrored 0.1 degree shoulder roll, peak world joint error in metres: \(error)")
+    #expect(error < 1e-5)
+}
+
 @Test func gltfRestRotationLimitsAreReported() throws {
     let (input,_) = try referenceStride(spine:5,legs:1,arms:1,fingers:false)
     let (expected,_) = try referenceStride(spine:3,legs:1.2,arms:0.8,fingers:false)
