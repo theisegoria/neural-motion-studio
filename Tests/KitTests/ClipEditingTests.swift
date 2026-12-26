@@ -18,6 +18,48 @@ private func take(_ n: Int, _ length: Int = 8, root: String = "Hips") -> ClipInp
 }
 
 @Suite struct ClipEditingTests {
+    @Test func contactSeeksAndArrowStepsStayOnTheSelectedSourceFrame() throws {
+        let a = take(1, 7), b = take(2, 42)
+        var p = try Project().editingClips(.replace([a,b]))
+        p.marks = [Annotation(first:1,last:1,tag:"landing",left:true,right:false)]
+        let count = 49
+        // At the exact leading boundary, (1.0 / 49) * 49 rounds below one.
+        let jump = ClipTimeline.time(for: p.marks[0].first, count: count)
+        let landing = try Engine.stage(p, page:1, mode:0, time:jump)
+        #expect(landing.count == count && landing.sourceFrame == 1 && landing.current == 1)
+        #expect(landing.curves[0][landing.current] == 1 && landing.curves[1][landing.current] == 0)
+        let last = ClipTimeline.step(from: 1, by: -1, count: count)
+        #expect(try Engine.stage(p, page:1, mode:0, time:last).sourceFrame == 47)
+        let cut = ClipTimeline.step(from: ClipTimeline.time(for: 6, count: count), by: 1, count: count)
+        let after = try Engine.stage(p, page:1, mode:0, time:cut)
+        #expect(after.current == 7 && after.clip == b.name)
+        let before = try Engine.stage(p, page:1, mode:0, time:ClipTimeline.step(from: cut, by: -1, count: count))
+        #expect(before.current == 6 && before.clip == a.name)
+    }
+
+    @Test func timelineStepsRemainExactThroughLongClipsAndStopAtBothEnds() {
+        for count in [1,49,360,72_000] {
+            var position = 0.0
+            for i in 0..<count {
+                guard ClipTimeline.frame(at: position, count: count) == i else {
+                    Issue.record("Forward step missed frame \(i) of \(count)")
+                    return
+                }
+                position = ClipTimeline.step(from: position, by: 1, count: count)
+            }
+            #expect(ClipTimeline.frame(at: position, count: count) == count - 1)
+            position = 1
+            for i in (0..<count).reversed() {
+                guard ClipTimeline.frame(at: position, count: count) == i else {
+                    Issue.record("Backward step missed frame \(i) of \(count)")
+                    return
+                }
+                position = ClipTimeline.step(from: position, by: -1, count: count)
+            }
+            #expect(ClipTimeline.frame(at: position, count: count) == 0)
+        }
+    }
+
     @Test func activeTakeKeepsFramesAndOverridesAfterMultipleEdits() throws {
         let a = take(1), b = take(2, 6), c = take(3, 9)
         var p = try Project().editingClips(.replace([a,b,c]))

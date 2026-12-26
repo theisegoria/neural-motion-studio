@@ -57,7 +57,11 @@ final class LiveSender: @unchecked Sendable {
     @ObservationIgnored private var liveTask: Task<Void, Never>?
     @ObservationIgnored private var liveID: UUID?
 
-    init(store: any LinkSecretStore = KeychainSecretStore(service: "io.github.theisegoria.neuralmotionstudio.capture.link")) {
+    private let discoveryEnabled: Bool
+
+    init(store: any LinkSecretStore = KeychainSecretStore(service: "io.github.theisegoria.neuralmotionstudio.capture.link"),
+         discoveryEnabled: Bool = true) {
+        self.discoveryEnabled = discoveryEnabled
         trusted = TrustedMacs(store: store)
         macs = (try? trusted.all()) ?? []
     }
@@ -67,7 +71,7 @@ final class LiveSender: @unchecked Sendable {
 
     /// Looks for studios on the local network. iOS asks for local network access the first time.
     func browse() {
-        guard browser == nil else { return }
+        guard discoveryEnabled, browser == nil else { return }
         let next = LinkBrowser()
         next.start { [weak self] found in Task { @MainActor in self?.peers = found } }
         browser = next

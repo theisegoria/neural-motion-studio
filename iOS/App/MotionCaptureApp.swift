@@ -1,7 +1,19 @@
 import SwiftUI
 
 @main struct MotionCaptureApp: App {
-    @State private var model = AppModel()
+    @State private var model = AppModel(options: MotionCaptureApp.launchOptions)
+
+    private static var launchOptions: LaunchOptions {
+        let process = ProcessInfo.processInfo
+        let options = LaunchOptions(arguments: process.arguments)
+        // A hosted test starts the app before it can inject a temporary folder.
+        // Keep explicitly named replay sessions alive across test relaunches.
+        if options.replaySession == nil && !options.reset,
+           process.environment["XCTestConfigurationFilePath"] != nil || process.environment["XCTestBundlePath"] != nil {
+            return LaunchOptions(arguments: process.arguments + ["-reset"])
+        }
+        return options
+    }
 
     var body: some Scene {
         WindowGroup {

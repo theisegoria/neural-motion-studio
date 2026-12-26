@@ -56,6 +56,8 @@ For a world-space root, parent-local velocities and either a host-selected targe
 
 Select **Clips**, click **Set start** at the first pose and scrub to the last pose. Choose Plant or Lift independently for either foot and add an optional label. **Add range** saves inclusive overrides in the project. Later explicit overrides take priority on overlapping frames. Auto leaves earlier values alone. Click a range to return to its start or delete it to restore the underlying contact estimates. Replacing the source clears the old ranges.
 
+With playback paused, focus the contact timeline and use the left and right arrow keys to step one source frame at a time. Stepping crosses cuts and stops at the first or last frame. Clicking a contact or jumping to a saved range places the playhead in the centre of the selected frame.
+
 The AABB search rejects whole 256-frame blocks, then 16-frame pages, using the same weighted distance as the exhaustive C implementation. Search ties go to the earliest frame. The projector trains on recorded features and augmented steering queries paired with nearest records. The previous segment is advanced through a search boundary before the local transform offset decays.
 
 ```sh

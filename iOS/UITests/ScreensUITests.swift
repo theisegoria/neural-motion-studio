@@ -133,10 +133,11 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No takes yet"].waitForExistence(timeout: 10))
     }
 
-    @MainActor private func startRecording(extra: [String] = []) -> XCUIApplication {
+    @MainActor private func startRecording(session: String? = nil, extra: [String] = []) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-replay", "-reset", "-countdown", "0"] + extra
+        let storage = session.map { ["-replay-session", $0] } ?? ["-reset"]
+        app.launchArguments = ["-replay", "-countdown", "0"] + storage + extra
         app.launch()
         let firstRun = element(app, "first-run-continue")
         XCTAssertTrue(firstRun.waitForExistence(timeout: 20))
@@ -154,7 +155,8 @@ final class ScreensUITests: XCTestCase {
 
     #if targetEnvironment(simulator)
     @MainActor func testFailedWriteSurvivesTerminationAndSavesExactlyOnce() {
-        let app = startRecording(extra: ["-simulate-write-failure"])
+        let session = UUID().uuidString
+        let app = startRecording(session: session, extra: ["-simulate-write-failure"])
         element(app, "record").tap()
         let notice = element(app, "recovery-status")
         XCTAssertTrue(notice.waitForExistence(timeout: 15))
@@ -165,7 +167,7 @@ final class ScreensUITests: XCTestCase {
         add(first)
         app.terminate()
 
-        app.launchArguments = ["-replay", "-countdown", "0"]
+        app.launchArguments = ["-replay", "-countdown", "0", "-replay-session", session]
         app.launch()
         let retry = element(app, "retry-save")
         XCTAssertTrue(retry.waitForExistence(timeout: 20))

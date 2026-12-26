@@ -158,9 +158,9 @@ struct Controls: View {
                     let misses = result.unreachableFrames
                     LabeledContent("Unreachable frames",value:String(misses.count))
                     Button("Next unreachable frame") {
-                        let here = min(frame.count-1,Int(time*Double(frame.count)))
+                        let here = ClipTimeline.frame(at: time, count: frame.count)
                         if let index = misses.first(where:{ $0 > here }) ?? misses.first {
-                            time = (Double(index)+0.5)/Double(frame.count)
+                            time = ClipTimeline.time(for: index, count: frame.count)
                         }
                     }.buttonStyle(.link)
                 }
@@ -418,7 +418,7 @@ private struct ContactEditor: View {
     @State private var tag = ""
     @State private var left = 0
     @State private var right = 0
-    private var frame: Int { min(max(0,frames-1),Int(time * Double(frames))) }
+    private var frame: Int { ClipTimeline.frame(at: time, count: frames) }
 
     private func contact(_ value: Int) -> Bool? { value == 0 ? nil : value == 1 }
 
@@ -442,7 +442,7 @@ private struct ContactEditor: View {
         ForEach(document.project.marks) { mark in
             HStack {
                 Button("\(mark.first)–\(mark.last)  \(mark.tag.isEmpty ? studioString("Contact") : mark.tag)") {
-                    time = Double(mark.first)/Double(max(1,frames))
+                    time = ClipTimeline.time(for: mark.first, count: frames)
                 }.buttonStyle(.link).lineLimit(1)
                 Spacer()
                 Button("Delete",systemImage:"trash") {
@@ -472,7 +472,7 @@ struct ContactTimeline: View {
     @Environment(\.undoManager) private var undo
     @Environment(\.colorScheme) private var scheme
     @State private var drag: CGPoint?
-    private var cursor: Int { editable ? min(frame.count-1,Int(time*Double(frame.count))) : frame.current }
+    private var cursor: Int { editable ? ClipTimeline.frame(at: time, count: frame.count) : frame.current }
     private var rowHeight: CGFloat { editable ? 27:20 }
     var body: some View {
         VStack(alignment:.leading,spacing:6) {
@@ -531,10 +531,13 @@ struct ContactTimeline: View {
                     .gesture(DragGesture(minimumDistance:0).onChanged { value in
                         time = min(1,max(0,value.location.x/max(1,width)))
                     }.onEnded { value in
-                        guard editable, abs(value.translation.width) < 2 else { return }
+                        guard editable, abs(value.translation.width) < 2, abs(value.translation.height) < 2,
+                              value.location.y >= 0, (0...width).contains(value.location.x) else { return }
                         let row = Int(value.location.y/rowHeight)
-                        let f = min(frame.count-1,max(0,Int(value.location.x/max(unit,0.001))))
-                        guard frame.curves.indices.contains(row),document.project.marks.count < 2000 else { return }
+                        let f = ClipTimeline.frame(at: Double(value.location.x / max(1,width)), count: frame.count)
+                        guard frame.curves.indices.contains(row), frame.curves[row].indices.contains(f),
+                              document.project.marks.count < 2000 else { return }
+                        time = ClipTimeline.time(for: f, count: frame.count)
                         let plant = frame.curves[row][f] < 0.5
                         var p = document.project
                         p.marks.append(Annotation(first:f,last:f,tag:"",left:row == 0 ? plant:nil,right:row == 1 ? plant:nil))
@@ -543,8 +546,8 @@ struct ContactTimeline: View {
                 }.frame(height:rowHeight*3)
             }
         }.font(.caption).focusable()
-            .onKeyPress(.leftArrow) { time = max(0,time-1/Double(frame.count)); return .handled }
-            .onKeyPress(.rightArrow) { time = min(1,time+1/Double(frame.count)); return .handled }
+            .onKeyPress(.leftArrow) { time = ClipTimeline.step(from: time, by: -1, count: frame.count); return .handled }
+            .onKeyPress(.rightArrow) { time = ClipTimeline.step(from: time, by: 1, count: frame.count); return .handled }
             .accessibilityLabel("Clip timeline at frame \(cursor)")
     }
 }

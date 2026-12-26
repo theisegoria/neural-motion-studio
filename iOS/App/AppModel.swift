@@ -1,5 +1,6 @@
 import ARKit
 import CompanionFormat
+import CompanionLink
 import Foundation
 import MotionCaptureCore
 import Observation
@@ -58,8 +59,10 @@ struct LaunchOptions: Equatable {
     #endif
     /// The replay delivers body anchors without joints, as the faulty iOS builds do.
     var replayEmpty = false
-    /// Start with an empty library and default settings.
+    /// Start a new disposable replay without touching the capture library.
     var reset = false
+    /// A simulator test can resume the same disposable replay after termination.
+    var replaySession: UUID?
     var countdown = 3
 
     init(arguments: [String] = ProcessInfo.processInfo.arguments) {
@@ -70,11 +73,18 @@ struct LaunchOptions: Equatable {
            let seconds = Int(arguments[index + 1]), (0...10).contains(seconds) {
             countdown = seconds
         }
+        if !reset, let index = arguments.firstIndex(of: "-replay-session") {
+            #if targetEnvironment(simulator)
+            if arguments.indices.contains(index + 1) { replaySession = UUID(uuidString: arguments[index + 1]) }
+            #endif
+            // Malformed test arguments must never fall through to the ordinary library.
+            if replaySession == nil { reset = true }
+        }
         #if targetEnvironment(simulator)
         simulateWriteFailure = arguments.contains("-simulate-write-failure")
         replay = true
         #endif
-        if replayEmpty { replay = true }
+        if replayEmpty || reset { replay = true }
     }
 }
 
@@ -84,40 +94,47 @@ struct LaunchOptions: Equatable {
     let recovery: CaptureRecovery
     let capture: CaptureController
     let link: LinkModel
-    private let defaults: UserDefaults
+    private let defaults: UserDefaults?
 
-    var settings: CaptureSettings { didSet { if settings != oldValue { settings.save(defaults) } } }
-    var firstRunDone: Bool { didSet { defaults.set(firstRunDone, forKey: "firstRunDone") } }
+    var settings: CaptureSettings { didSet { if settings != oldValue, let defaults { settings.save(defaults) } } }
+    var firstRunDone: Bool { didSet { defaults?.set(firstRunDone, forKey: "firstRunDone") } }
     private(set) var entries = [TakeStore.Entry]()
     private(set) var storageBytes = 0
     private(set) var deleting = false
     var failure: String?
 
-    init(options: LaunchOptions = LaunchOptions(), defaults: UserDefaults = .standard, folder: URL? = nil) {
+    init(options: LaunchOptions = LaunchOptions(), defaults: UserDefaults = .standard, folder: URL? = nil,
+         pairingStore: (any LinkSecretStore)? = nil) {
         self.options = options
-        self.defaults = defaults
-        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        store = TakeStore(folder: folder ?? documents.appendingPathComponent("captures", isDirectory: true), protect: true)
-        // Recovery must stay outside Documents, which is shared with Files.
-        // Tests use a sibling of their isolated, sometimes unwritable store.
-        let privateFolder: URL
-        if let folder {
-            privateFolder = folder.deletingLastPathComponent().appendingPathComponent(".recovery-" + folder.lastPathComponent)
+        let captures: URL, privateFolder: URL
+        let preferences: UserDefaults?
+        if options.reset || options.replaySession != nil {
+            // Choose the isolated stores before any discovery, recovery or Keychain read.
+            let id = options.replaySession ?? UUID()
+            let root = FileManager.default.temporaryDirectory
+                .appendingPathComponent("motion-replay-" + id.uuidString, isDirectory: true)
+            captures = root.appendingPathComponent("captures", isDirectory: true)
+            privateFolder = root.appendingPathComponent("recovery", isDirectory: true)
+            preferences = options.replaySession.flatMap { UserDefaults(suiteName: "motion-replay-" + $0.uuidString) }
+            link = LinkModel(store: MemorySecretStore())
         } else {
-            privateFolder = URL.applicationSupportDirectory.appendingPathComponent("MotionRecovery", isDirectory: true)
-        }
-        recovery = CaptureRecovery(folder: privateFolder, protect: true)
-        if options.reset {
-            try? recovery.clear()
-            try? store.deleteAll()
-            for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("capture.") || key == "firstRunDone" {
-                defaults.removeObject(forKey: key)
+            captures = folder ?? URL.documentsDirectory.appendingPathComponent("captures", isDirectory: true)
+            // Recovery stays outside Documents, which is shared with Files.
+            if let folder {
+                privateFolder = folder.deletingLastPathComponent().appendingPathComponent(".recovery-" + folder.lastPathComponent)
+            } else {
+                privateFolder = URL.applicationSupportDirectory.appendingPathComponent("MotionRecovery", isDirectory: true)
             }
+            preferences = defaults
+            if let pairingStore { link = LinkModel(store: pairingStore) }
+            else if folder != nil { link = LinkModel(store: MemorySecretStore()) }
+            else { link = LinkModel() }
         }
-        settings = CaptureSettings.load(defaults)
-        firstRunDone = defaults.bool(forKey: "firstRunDone")
-        link = LinkModel()
+        store = TakeStore(folder: captures, protect: true)
+        recovery = CaptureRecovery(folder: privateFolder, protect: true)
+        self.defaults = preferences
+        settings = preferences.map(CaptureSettings.load) ?? CaptureSettings()
+        firstRunDone = preferences?.bool(forKey: "firstRunDone") ?? false
         capture = CaptureController(options: options)
         capture.model = self
         refresh()

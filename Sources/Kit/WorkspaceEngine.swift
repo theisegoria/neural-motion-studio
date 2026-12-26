@@ -184,7 +184,7 @@ extension Engine {
         // An untitled document has no store, whatever an earlier document left in the cache.
         let derived = source == nil ? nil : db.store
         let n = db.features.count
-        let f = min(n-1,max(0,Int(time * Double(n))))
+        let f = ClipTimeline.frame(at: time, count: n)
         let source = db.clip
         let classical = isMatch ? try db.match(frame:f,project:p,model:nil) : (Pose.from(db.vector(f)),f)
         let id = classical.1

@@ -1,5 +1,27 @@
 import Foundation
 
+/// A normalized playhead spans a full tick for each pose. Discrete seeks
+/// target tick centres so converting back to an integer never loses a frame.
+public enum ClipTimeline {
+    public static func frame(at time: Double, count: Int) -> Int {
+        guard count > 0, time > 0 else { return 0 }
+        guard time < 1 else { return count - 1 }
+        return min(count - 1, Int(time * Double(count)))
+    }
+
+    public static func time(for frame: Int, count: Int) -> Double {
+        guard count > 0 else { return 0 }
+        return (Double(min(count - 1, max(0, frame))) + 0.5) / Double(count)
+    }
+
+    public static func step(from position: Double, by delta: Int, count: Int) -> Double {
+        guard count > 0 else { return 0 }
+        let current = frame(at: position, count: count)
+        let offset = min(count - 1 - current, max(-current, delta))
+        return time(for: current + offset, count: count)
+    }
+}
+
 /// Half-open, 60 Hz source coordinates. An empty range represents a whole take
 /// outside a legacy global trim. Its embedded bytes remain available to restore.
 struct ClipWindow: Codable, Equatable, Sendable {

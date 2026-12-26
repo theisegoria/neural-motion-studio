@@ -109,6 +109,81 @@ private func defaults() throws -> UserDefaults {
     #expect(LaunchOptions(arguments: ["app", "-countdown", "99"]).countdown == 3)
 }
 
+@MainActor @Test func resetKeepsSavedTakesRecoveryPreferencesAndPairingPrivate() async throws {
+    let fm = FileManager.default, directory = scratch()
+    try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: directory) }
+    let folder = directory.appendingPathComponent("captures")
+    let preferences = try defaults(), pairing = MemorySecretStore()
+    let code = PairingCode(leafSHA256: String(repeating: "ab", count: 32), token: CompanionLink.randomToken(),
+                           expires: Date().addingTimeInterval(200), instance: UUID().uuidString, name: "Owner Mac", studio: "neural-motion")
+    try TrustedMacs(store: pairing).trust(code)
+    let ordinary = LaunchOptions(arguments: ["-replay", "-countdown", "0"])
+    let owner = AppModel(options: ordinary, defaults: preferences, folder: folder, pairingStore: pairing)
+    owner.settings.performer = "Original performer"
+    owner.firstRunDone = true
+
+    // Block a save to create a real recovery copy, then populate the library separately.
+    let sentinel = directory.appendingPathComponent("sentinel")
+    let marker = Data("private library".utf8)
+    try marker.write(to: folder)
+    owner.capture.start()
+    owner.capture.toggle()
+    try #require(await wait { owner.capture.status.frames >= 20 })
+    owner.capture.stop()
+    try #require(await wait { owner.capture.phase == .saveFailed })
+    let pending = try owner.recovery.restore()
+    try fm.moveItem(at: folder, to: sentinel)
+    let saved = try owner.store.save(pending.recording, options: pending.options, app: AppModel.app, device: owner.device())
+    try #require(saved.count == 1)
+    let markerURL = folder.appendingPathComponent("sentinel")
+    try fm.moveItem(at: sentinel, to: markerURL)
+
+    let reset = LaunchOptions(arguments: ["-reset"])
+    let isolated = AppModel(options: reset, defaults: preferences, folder: folder, pairingStore: pairing)
+    #expect(isolated.options.replay && isolated.entries.isEmpty && isolated.capture.phase == .idle)
+    #expect(isolated.store.folder != folder && isolated.recovery.folder != owner.recovery.folder)
+    #expect(isolated.settings == CaptureSettings() && !isolated.firstRunDone && isolated.link.macs.isEmpty)
+    isolated.settings.performer = "Test performer"
+    isolated.firstRunDone = false
+    isolated.link.revokeAll()
+    let fresh = AppModel(options: reset, defaults: preferences, folder: folder, pairingStore: pairing)
+    #expect(fresh.store.folder != isolated.store.folder && fresh.recovery.folder != isolated.recovery.folder)
+    #expect(fresh.settings == CaptureSettings() && !fresh.firstRunDone)
+
+    let reopened = AppModel(options: ordinary, defaults: preferences, folder: folder, pairingStore: pairing)
+    try #require(await wait { reopened.capture.pending != nil })
+    #expect(reopened.capture.pending?.id == pending.id)
+    #expect(reopened.entries.map(\.id) == saved.map(\.id))
+    #expect(try Data(contentsOf: markerURL) == marker)
+    #expect(reopened.settings == owner.settings && reopened.firstRunDone)
+    #expect(reopened.link.macs.map(\.name) == ["Owner Mac"])
+}
+
+#if targetEnvironment(simulator)
+@MainActor @Test func replaySessionRestoresOnlyItsOwnTemporaryState() throws {
+    let id = UUID().uuidString
+    let launch = LaunchOptions(arguments: ["-replay-session", id])
+    let suite = "motion-replay-" + id
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+    defer {
+        try? FileManager.default.removeItem(at: root)
+        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+    }
+    let preferences = try defaults(), folder = scratch()
+    let first = AppModel(options: launch, defaults: preferences, folder: folder, pairingStore: MemorySecretStore())
+    #expect(first.store.folder.deletingLastPathComponent() == root && first.recovery.folder.deletingLastPathComponent() == root)
+    first.settings.performer = "Simulated"
+    first.firstRunDone = true
+    let next = AppModel(options: launch, defaults: preferences, folder: folder, pairingStore: MemorySecretStore())
+    #expect(next.store.folder == first.store.folder && next.recovery.folder == first.recovery.folder)
+    #expect(next.settings.performer == "Simulated" && next.firstRunDone)
+    #expect(!preferences.bool(forKey: "firstRunDone") && CaptureSettings.load(preferences) == CaptureSettings())
+    #expect(LaunchOptions(arguments: ["-replay-session", "../captures"]).reset)
+    #expect(LaunchOptions(arguments: ["-reset", "-replay-session", id]).replaySession == nil)
+}
+#endif
+
 @MainActor @Test func aReplayedTakeIsRecordedReviewedAndDeleted() async throws {
     let folder = scratch()
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -488,7 +563,7 @@ func failedVideoWritePreservesTheOriginalUntilResolved(_ recovery: VideoRecovery
 }
 
 @MainActor @Test func pairingCodesAreCheckedBeforeAMacIsTrusted() throws {
-    let link = LinkModel(store: MemorySecretStore())
+    let link = LinkModel(store: MemorySecretStore(), discoveryEnabled: false)
     #expect(link.macs.isEmpty && !link.canSend)
     #expect(!link.accept(scanned: "not a code") && link.failure != nil && link.macs.isEmpty)
     let code = PairingCode(leafSHA256: String(repeating: "ab", count: 32), token: CompanionLink.randomToken(),

@@ -170,6 +170,12 @@ From a source checkout, run `./script/check_capture.sh` to import the [synthetic
   draws them. Events use the format `io.github.theisegoria.motioncapture.live`: a `skeleton` event with names and
   parents, then `pose` events with three world coordinates per joint in metres.
 
+## Isolated replay tests
+
+`-reset` starts a fresh fixture replay with temporary captures and recovery files, default settings and an empty in-memory list of trusted Macs. It leaves the ordinary library, interrupted take, settings and pairings intact. Restart without test arguments to return to the ordinary library.
+
+For simulator tests that terminate and relaunch the app, pass `-replay-session <UUID>` on every launch with the same newly generated UUID. The test shares temporary files and separate preferences across those launches. Use a new UUID for each test. Adding `-reset` always starts a separate, fresh replay. The `-replay` flag alone changes the motion source and still uses the ordinary library.
+
 ## What has not been checked on a device
 
 The iPhone 17 Pro simulator running iOS 27.0 exercised recording, markers, playback, filtering, labels,
