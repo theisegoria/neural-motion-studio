@@ -197,7 +197,9 @@ extension Engine {
         let scale = placement.scale, origin = placement.origin
         let travel = isMatch ? StageTravel(p) : nil
         let support = (db.stageSupports[source.starts[f]] ?? StageSupports()).layout(source, f, placement, travel: travel)
-        let reference = isMatch ? Pose.from(db.vector(f)).world(source.parents) : nil
+        // The playhead drives the query. Both panes compare against the raw
+        // database row selected by the classical search, before blending or IK.
+        let reference = isMatch ? Pose.from(db.vector(current)).world(source.parents) : nil
         func geometry(_ pose: Pose, row: Int) -> Mesh {
             let articulated = pose.world(source.parents)
             let world = articulated.t

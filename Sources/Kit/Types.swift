@@ -141,14 +141,27 @@ public struct Mesh: Sendable {
         }
     }
 
-    public mutating func sphere(_ center: SIMD3<Float>, radius: Float, color: SIMD3<Float>) {
-        func point(_ i: Int, _ j: Int) -> SIMD3<Float> {
-            let x = Float(i) * .pi / 6, y = Float(j) * .pi / 8 - .pi / 2
-            return center + SIMD3(cos(y)*cos(x),sin(y),cos(y)*sin(x)) * radius
+    // The primary pose, matched joints and path markers use the same sphere
+    // at every tick. Keep the seam sample to preserve the original triangles.
+    private static let spherePoints: [SIMD3<Float>] = {
+        var points = [SIMD3<Float>]()
+        for j in 0...8 {
+            let y = Float(j) * .pi / 8 - .pi / 2
+            for i in 0...12 {
+                let x = Float(i) * .pi / 6
+                points.append(SIMD3(cos(y)*cos(x),sin(y),cos(y)*sin(x)))
+            }
         }
+        return points
+    }()
+
+    public mutating func sphere(_ center: SIMD3<Float>, radius: Float, color: SIMD3<Float>) {
+        let points = Self.spherePoints
         for j in 0..<8 {
             for i in 0..<12 {
-                let a = point(i,j), b = point(i+1,j), c = point(i+1,j+1), d = point(i,j+1)
+                let k = j * 13 + i
+                let a = center + points[k] * radius, b = center + points[k+1] * radius
+                let c = center + points[k+14] * radius, d = center + points[k+13] * radius
                 if j > 0 { triangle(a,b,c,color) }
                 if j < 7 { triangle(a,c,d,color) }
             }

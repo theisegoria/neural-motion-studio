@@ -26,6 +26,64 @@ import simd
     #expect(poses[75].q[11].imag.x.bitPattern == 0xbea24c1c)
 }
 
+@Test func matchedOverlayFollowsTheDisplayedRowAcrossSearchBoundaries() throws {
+    var project = Project()
+    project.marks = [Annotation(first: 20, last: 59, tag: "walk", left: nil, right: nil)]
+    project.matchTag = "walk"
+    // Tied searches always choose row 0. Ticks 3 and 13 therefore show the
+    // same raw row 3, even though the playhead and the blended pose differ.
+    project["interval"] = 10
+    for weight in Engine.weighting { project[weight.key] = 0 }
+    let cache = MotionCache()
+    func stage(_ tick: Int, mode: Int) throws -> StageFrame {
+        try Engine.stage(project, page: 2, mode: mode, time: (Double(tick) + 0.5) / 40, session: cache)
+    }
+    func overlay(_ mesh: Mesh) -> [V3] {
+        mesh.vertices.compactMap { $0.color == V3(0.38, 0.21, 0.075) ? $0.position : nil }
+    }
+    let first = try stage(3, mode: 0)
+    let reference = try overlay(#require(first.panes.first))
+    try #require(!reference.isEmpty)
+    #expect(first.current == 3 && first.sourceFrame == 23)
+    let comparison = try stage(13, mode: 2)
+    #expect(comparison.current == 3 && comparison.sourceFrame == 23)
+    #expect(comparison.panes.count == 2)
+    for pane in comparison.panes {
+        let points = overlay(pane)
+        try #require(points.count == reference.count)
+        let worst = zip(points, reference).map { simd_distance($0, $1) }.max()
+        #expect(worst == 0)
+    }
+    let advanced = try stage(14, mode: 1)
+    #expect(advanced.current == 4 && advanced.sourceFrame == 24)
+    let next = try overlay(#require(advanced.panes.first))
+    #expect(!next.elementsEqual(reference))
+}
+
+@Test func cachedJointMarkersKeepTheOriginalTriangleOrderAndNormals() {
+    let center = V3(0.13, 0.4, -0.27), color = V3(0.38, 0.21, 0.075)
+    for radius: Float in [0.015, 0.088] {
+        var actual = Mesh(), expected = Mesh()
+        actual.sphere(center, radius: radius, color: color)
+        func point(_ i: Int, _ j: Int) -> V3 {
+            let x = Float(i) * .pi / 6, y = Float(j) * .pi / 8 - .pi / 2
+            return center + V3(cos(y)*cos(x), sin(y), cos(y)*sin(x)) * radius
+        }
+        for j in 0..<8 {
+            for i in 0..<12 {
+                let a = point(i,j), b = point(i+1,j), c = point(i+1,j+1), d = point(i,j+1)
+                if j > 0 { expected.triangle(a,b,c,color) }
+                if j < 7 { expected.triangle(a,c,d,color) }
+            }
+        }
+        #expect(actual.vertices.count == 504)
+        let matches = actual.vertices.elementsEqual(expected.vertices) { a, b in
+            a.position == b.position && a.normal == b.normal && a.color == b.color
+        }
+        #expect(matches)
+    }
+}
+
 @Test func trainingAndRendering() throws {
     let db = try Database(Clip.demo(),threshold: 0.055)
     let model = try MotionModel(db)

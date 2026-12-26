@@ -187,6 +187,8 @@ Use **Clips** to label the moments a controller should learn, such as the turns 
 
 The Clips timeline stays intact. Other pages use a compact database of selected frames in source order. Match shows both the matched database row and its frame on the full Clips timeline. Changing the tag rebuilds the search index and learned model. It can reuse prepared poses from the same source, contact edits, cleanup and retarget settings. A saved training record remembers the selected tag.
 
+In **Match**, the two-person button overlays the raw pose for the displayed database row. Both panes use the same classical search result so you can compare it with the blended or learned motion. The playhead marks the query time, which can differ from the frame selected by search.
+
 Try two ranges in the built-in 360-frame Switchback example. Use a new folder because the tag commands preserve existing files.
 
 ~~~sh
