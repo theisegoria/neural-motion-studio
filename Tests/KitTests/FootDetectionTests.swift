@@ -25,6 +25,36 @@ private func stepClip(_ points: [V3], cuts: [Int]? = nil, root: [V3]? = nil) thr
     #expect(short.contacts[0] == [0,0,0,0,0,0,1,1,1,1,1,1])
 }
 
+@Test func steadyContactsRejectAlternatingAnkleMotionWithoutLosingSmallJitter() throws {
+    // At 60 Hz an 8 cm step every frame travels at 4.8 m/s, yet ¼–½–¼
+    // smoothing turns every interior sample into exactly the same point.
+    let alternating = (0..<24).map { V3($0.isMultiple(of: 2) ? -0.04 : 0.04, 0, 0) }
+    let noise = alternating.map { $0 * 0.05 }
+    let clip = try stepClip(alternating + noise, cuts: [24,48])
+    let steady = Database(clip,threshold:0.055,steady:true)
+    #expect(steady.contacts[0].prefix(24).allSatisfy { $0 == 0 })
+    #expect(steady.contacts[0].suffix(24).allSatisfy { $0 == 1 })
+    #expect(steady.footClock.feet[0] == [.init(first:24,end:48,age:0,ticks:24)])
+    #expect(steady.footClock.feet[1].map(\.ticks) == [24,24])
+    let height = Database(clip,threshold:0.055)
+    #expect(height.contacts[0].allSatisfy { $0 == 1 })
+    let manual = Annotation(first:5,last:8,tag:"",left:true,right:nil)
+    let edited = Database(clip,threshold:0.055,annotations:[manual],steady:true)
+    #expect(edited.footClock.feet[0].first == FootClock.Run(first:5,end:9,age:0,ticks:4))
+}
+
+@Test func steadyContactsKeepOneBadHeightFromLoweringTheSurroundingFloor() throws {
+    // A single 30 mm tracking error has a filtered speed of just 0.45 m/s.
+    // With a 10 mm clearance it used to erase 12 good ticks on each side.
+    var points = [V3](repeating:.zero,count:25)
+    points[12].y = -0.03
+    let clip = try stepClip(points)
+    let steady = Database(clip,threshold:0.01,steady:true)
+    #expect(steady.contacts[0].indices.filter { steady.contacts[0][$0] == 0 } == [12])
+    #expect(steady.footClock.feet[0].map(\.ticks) == [12,12])
+    #expect(steady.footClock.feet[1].map(\.ticks) == [25])
+}
+
 @Test func steadyContactsPreferStationaryFootAndKeepExplicitChoices() throws {
     let sliding = try stepClip((0..<45).map { V3(Float($0)/30,0,0) })
     let height = Database(sliding,threshold:0.055)

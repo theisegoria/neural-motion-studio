@@ -244,6 +244,8 @@ In **Clips → Contacts**, compare the left and right tracks with **Prefer stead
 
 The default height detector uses the lowest ankle across the timeline. The steady detector works separately on each side of each clip at 60 Hz. It smooths XYZ positions with weights ¼, ½ and ¼, leaving the end samples intact. At each sample it averages the incoming and outgoing 3D speeds. It uses only the available direction at a boundary. A candidate must stay below 0.65 m/s and within **Foot clearance** of the same ankle's lowest height over the surrounding 12 ticks in either direction. A run needs at least three ticks, including one at or below 0.35 m/s. To exclude high pauses, ankle drop below the root must exceed 60% of that foot's 90th percentile drop when the percentile reaches 10 cm.
 
+Starting with steady detector revision 3, a raw ankle sample must also lie within one tick of travel at 0.65 m/s (about 10.8 mm) of its smoothed position. A sample outside that range breaks the contact and the local floor search. This prevents large alternating tracking errors from averaging into a false plant.
+
 Manual edits override either detector. The full edited timeline determines contacts before tag selection, cleanup and retargeting. The project stores `values.steadyFeet` only when enabled. Switching detectors invalidates derived motion. Older readers ignore this option and use height detection. Re-export the controller, guide and foot clock together after a change.
 
 ```sh
@@ -259,6 +261,8 @@ out=$(mktemp -d)
 `--bvh-scale` is metres per BVH unit, from 0.001 to 1, and applies only to the BVH inputs. The example assumes centimetres. Use `--mode height` to return to the original detector. Without a mode, `contacts` reads the project without writing. The JSON report numbers clips from 1 and frames from 0, inclusive on the full visible timeline. Speeds use horizontal source travel between adjacent marked frames of one foot within one clip. A single marked frame has no speed. The count may exceed the timeline length during double support.
 
 ### Recorded walking and running
+
+The measurements below predate revision 3 and do not evaluate its tracking error check.
 
 The first comparison used 14 recordings, including sequences 03_01–02 and 07, 08 and 09 takes 01–04 from the [CMU Graphics Lab](https://mocap.cs.cmu.edu/). We then froze the detector and tested 14 additional recordings. Both sets used Bruce Hahn's BVH conversion from the [same archive revision](https://github.com/Shriinivas/cmubvh/tree/3bc9c75c481ac6e622f3c378369b293d8de9be45). The recordings and derived animations are excluded from this repository.
 

@@ -10,6 +10,9 @@ extension Project {
 }
 
 enum FootDetection {
+    /// Included in the key and operation journal for steady-contact projects.
+    static let supportRevision = 3
+
     /// Offline contact hints for *stationary* support. Use the same world-space
     /// ankle path as cleanup, with time measured at the normalized 60 Hz rate.
     /// No samples on either side of a clip boundary may contribute.
@@ -33,11 +36,16 @@ enum FootDetection {
                 for i in 1..<(n-1) {
                     filtered[i] += ((p[i-1] - p[i]) + (p[i+1] - p[i])) * 0.25
                 }
+                // Alternating samples cancel exactly under the smoothing kernel.
+                // If the raw ankle is a full tick of travel away from its estimate,
+                // it cannot establish support or a local floor for adjacent frames.
+                let speedLimit: Float = 0.65
+                let inlier = p.indices.map { simd_distance(p[$0], filtered[$0]) * 60 < speedLimit }
                 let speed = (1..<n).map { simd_distance(filtered[$0], filtered[$0-1]) * 60 }
                 var start = 0
                 var hasRest = false
                 for i in 0...n {
-                    if i < n {
+                    if i < n, inlier[i] {
                         // Average the magnitudes so a direction reversal does not
                         // masquerade as zero motion. Look +/- 200 ms for this
                         // foot's local floor, independent of the opposite foot.
@@ -48,11 +56,11 @@ enum FootDetection {
                         for direction in [-1,1] {
                             for distance in 1...12 {
                                 let j = i + direction*distance
-                                guard j >= 0, j < n, speed[min(j,j-direction)] < 0.65 else { break }
+                                guard j >= 0, j < n, inlier[j], speed[min(j,j-direction)] < speedLimit else { break }
                                 low = min(low,p[j].y)
                             }
                         }
-                        if v < 0.65, p[i].y - low <= clearance,
+                        if v < speedLimit, p[i].y - low <= clearance,
                            extended < 0.1 || drop[i] > 0.6 * extended {
                             hasRest = hasRest || v <= 0.35
                             continue
