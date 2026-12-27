@@ -13,6 +13,36 @@ import simd
         return MannequinAsset(body: shape, coatings: paint)
     }()
 
+    @Test func comparisonPanesFollowTheSameCommandArcAcrossSeeks() throws {
+        let asset = try #require(Self.model)
+        var project = Project()
+        project["speed"] = 1.2
+        project["turn"] = 28
+        let session = MotionCache()
+        for tick in [0, 59, 359, 120, 1] {
+            let frame = try Engine.stage(project, page: 2, mode: 2,
+                                         time: ClipTimeline.time(for: tick, count: 360), session: session, asset: asset)
+            #expect(frame.count == 360)
+            #expect(frame.titles == ["Classical controller", "Learned controller"])
+            let bodies = frame.panes.compactMap(\.mannequin)
+            try #require(bodies.count == 2)
+            let a = bodies[0], b = bodies[1]
+            #expect(a.groundTransform == b.groundTransform)
+            #expect(a.floor == b.floor)
+            #expect(a.metresPerUnit == b.metresPerUnit)
+            // Integrate independently using the heading at the start of each step.
+            var position = SIMD2<Double>.zero, heading = 0.0
+            for _ in 0..<tick {
+                position += SIMD2(sin(heading), cos(heading)) * (1.2 / 60)
+                heading += 28 * Double.pi / (180 * 60)
+            }
+            let g = a.groundTransform
+            #expect(simd_distance(SIMD2<Double>(SIMD2(g.x, g.y) * a.metresPerUnit), position) < 0.00001)
+            #expect(abs(Double(g.z) - sin(heading)) < 0.00001)
+            #expect(abs(Double(g.w) - cos(heading)) < 0.00001)
+        }
+    }
+
     private func apply(_ matrix: simd_float4x4, _ v: V3, w: Float = 1) -> V3 {
         let p = matrix * SIMD4(v, w)
         return V3(p.x, p.y, p.z)

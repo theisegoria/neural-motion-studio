@@ -1122,6 +1122,9 @@
         }
       }
     },
+    "Controller comparison": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Controller comparison"}},"ja":{"stringUnit":{"state":"translated","value":"コントローラの比較"}}}},
+    "Save Comparison Movie…": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Save Comparison Movie…"}},"ja":{"stringUnit":{"state":"translated","value":"比較動画を保存…"}}}},
+    "Save both controllers side by side at 60 fps using the current camera.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Save both controllers side by side at 60 fps using the current camera."}},"ja":{"stringUnit":{"state":"translated","value":"現在のカメラで両方のコントローラを並べた動画を60 fpsで保存します。"}}}},
     "Classical controller": {
       "extractionState": "manual",
       "localizations": {

@@ -182,6 +182,7 @@ import Testing
     do {
         try await Engine.writeEditorExport(to: result, document: { (source, nil) }) {
             try data.write(to: $0)
+            await Task.yield()
             throw CancellationError()
         }
         Issue.record("Cancellation did not stop the export.")

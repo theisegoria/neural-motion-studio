@@ -124,8 +124,35 @@ struct Viewport: NSViewRepresentable {
               let drawable = view.currentDrawable, let command = queue?.makeCommandBuffer(),
               let encoder = command.makeRenderCommandEncoder(descriptor: descriptor) else { return }
         encode(encoder, aspect: Float(size.width / size.height))
+        encoder.endEncoding()
         command.present(drawable)
         command.commit()
+    }
+
+    /// Draw the two panes in the same pass. Clip each to its own viewport so a
+    /// zoomed limb or trajectory can never cover the neighbouring controller.
+    func drawComparison(_ panes: [Mesh], view: MTKView, pass: MTLRenderPassDescriptor, side: Int) async throws {
+        guard panes.count == 2, let command = queue?.makeCommandBuffer(),
+              let encoder = command.makeRenderCommandEncoder(descriptor: pass) else {
+            throw StudioError("Could not prepare the comparison frame.")
+        }
+        for (i, mesh) in panes.enumerated() {
+            upload(mesh, to: view)
+            guard count > 0, vertices != nil, !showMannequin || frame == nil || body != nil else {
+                encoder.endEncoding()
+                throw StudioError("Missing geometry in the comparison frame.")
+            }
+            encoder.setViewport(MTLViewport(originX: Double(i*side), originY: 0, width: Double(side),
+                                            height: Double(side), znear: 0, zfar: 1))
+            encoder.setScissorRect(MTLScissorRect(x: i*side, y: 0, width: side, height: side))
+            encode(encoder, aspect: 1)
+        }
+        encoder.endEncoding()
+        let completed = await withCheckedContinuation { continuation in
+            command.addCompletedHandler { continuation.resume(returning: $0.status == .completed) }
+            command.commit()
+        }
+        guard completed else { throw StudioError("Metal could not render the comparison frame.") }
     }
 
     private func encode(_ encoder: MTLRenderCommandEncoder, aspect: Float) {
@@ -171,7 +198,6 @@ struct Viewport: NSViewRepresentable {
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: count)
             }
         }
-        encoder.endEncoding()
     }
 
     // test.sh checks the Debug app and release.sh the app inside the disk image.
@@ -203,9 +229,28 @@ struct Viewport: NSViewRepresentable {
                 _ = try renderer.verify(view, output: folder.appendingPathComponent("side.png"))
             }
             result = "Sample: Metal frame completed (\(triangles) triangles, offscreen pixel check)\n"
+            if ProcessInfo.processInfo.environment["STUDIO_SMOKE_COMPARISON"] == "1" {
+                Task { @MainActor in
+                    do {
+                        let movie = folder.appendingPathComponent("comparison.mov")
+                        try await Engine.writeEditorExport(to: movie, document: { (sample, nil) }) { staged in
+                            try await ComparisonMovie.write(snapshot, camera: Camera(), mannequin: true,
+                                                            overlay: false, to: staged) { _ in }
+                        }
+                        finishSample(result, receipt: receipt)
+                    } catch {
+                        finishSample("Sample failed: \(error.localizedDescription)\n", receipt: receipt)
+                    }
+                }
+                return
+            }
         } catch {
             result = "Sample failed: \(error.localizedDescription)\n"
         }
+        finishSample(result, receipt: receipt)
+    }
+
+    private static func finishSample(_ result: String, receipt: String) {
         try? String(ProcessInfo.processInfo.processIdentifier).write(toFile: receipt + ".pid", atomically: true, encoding: .utf8)
         try? result.write(toFile: receipt, atomically: true, encoding: .utf8)
         // The script started this process for the copied sample only. AppKit can
@@ -239,6 +284,7 @@ struct Viewport: NSViewRepresentable {
             throw StudioError("Could not encode the Metal test frame.")
         }
         encode(encoder, aspect: 1)
+        encoder.endEncoding()
         command.commit()
         command.waitUntilCompleted()
         guard command.status == .completed else { throw StudioError("GPU completion failed.") }

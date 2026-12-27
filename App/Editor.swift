@@ -44,6 +44,7 @@ struct Editor: View {
     @State private var output: URL?
     @State private var exportChoice = "Model"
     @State private var exporting = false
+    @State private var movieProgress: Double?
     @State private var busy = false
     @State private var run = TrainingRun()
     @State private var status: String?
@@ -143,6 +144,7 @@ struct Editor: View {
         }
         .background {
             Button("Export…") { page = Workspace.names.count-1; save() }
+                .disabled(exporting || clipJob != nil || run.running)
                 .keyboardShortcut("e",modifiers:.command).hidden()
         }
         .tint(Theme.accent)
@@ -234,6 +236,7 @@ struct Editor: View {
                 ProgressView().controlSize(.small)
                 if clipJob != nil { Text("Checking clips…") }
                 else if run.running { Text(LocalizedStringKey(run.paused ? "Paused" : run.status)).lineLimit(1) }
+                else if let movieProgress { Text(movieProgress, format: .percent).monospacedDigit() }
                 else if exporting { Text("Saving…") }
                 Button("Cancel") { cancel() }.keyboardShortcut(".",modifiers:.command)
             } else if let output {
@@ -347,7 +350,36 @@ struct Editor: View {
         }
     }
 
+    private func saveComparison() {
+        guard !exporting, !run.running, clipJob == nil, mode == 2, recoveryChoice == 0 else { return }
+        playing = false
+        let snapshot = request.project
+        let view = camera, mannequin = showMannequin, overlay = showMatchedPose
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.quickTimeMovie]
+        panel.nameFieldStringValue = snapshot.name + " " + studioString("Controller comparison") + ".mov"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        exporting = true
+        movieProgress = 0
+        failure = nil
+        output = nil
+        exportJob = Task {
+            defer { exporting = false; movieProgress = nil }
+            do {
+                try await Engine.writeEditorExport(to: url, document: {
+                    (document.configuration?.fileURL, document.history)
+                }) { staged in
+                    try await ComparisonMovie.write(snapshot, camera: view, mannequin: mannequin,
+                                                    overlay: overlay, to: staged) { movieProgress = $0 }
+                }
+                output = url
+            } catch is CancellationError { status = "Cancelled" }
+            catch { failure = error.localizedDescription }
+        }
+    }
+
     private func save() {
+        guard !exporting else { return }
         let source = document.project.withoutHistory
         let file = preparedSource
         let choice = exportChoice
@@ -417,6 +449,11 @@ struct Editor: View {
                 Text("Learned").tag(1)
                 Text("Both").tag(2)
             }.pickerStyle(.segmented).labelsHidden().frame(idealWidth:222)
+            if mode == 2 && recoveryChoice == 0 {
+                Button("Save Comparison Movie…", systemImage: "film.stack", action: saveComparison)
+                    .help("Save both controllers side by side at 60 fps using the current camera.")
+                    .disabled(exporting || clipJob != nil || run.running || frame?.panes.count != 2)
+            }
         }
     }
 

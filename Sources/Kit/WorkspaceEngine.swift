@@ -173,6 +173,13 @@ extension Engine {
 
     public static func stage(_ p: Project, page: Int, mode: Int, time: Double, source: URL? = nil,
                              session: MotionCache? = nil) throws -> StageFrame {
+        try stage(p, page: page, mode: mode, time: time, source: source, session: session, asset: .bundled)
+    }
+
+    // The command-line test host has no app resources. It can supply the same
+    // decoded panels without changing the production bundle lookup.
+    static func stage(_ p: Project, page: Int, mode: Int, time: Double, source: URL? = nil,
+                      session: MotionCache? = nil, asset: MannequinAsset?) throws -> StageFrame {
         try Task.checkCancellation()
         let isMatch = page == 2
         let (db,model) = try (session ?? cache).read(isMatch ? p:p.sourceTimeline,train:isMatch && mode != 0,
@@ -244,7 +251,7 @@ extension Engine {
             mesh.mannequin = MannequinFrame(names: source.names, parents: source.parents,
                 pose: Pose(t: world.map { $0*scale+origin }, q: articulated.q),
                 gridEnd: gridEnd, skeleton: start..<mesh.vertices.count, floor: floor,
-                groundTransform: support.transform, metresPerUnit: 1/scale)
+                groundTransform: support.transform, metresPerUnit: 1/scale, asset: asset)
             for anchor in support.pads {
                 // The top face stays exactly at measured support height. Small
                 // insets on the edge distinguish it from the live contact marker.

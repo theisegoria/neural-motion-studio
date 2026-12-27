@@ -546,7 +546,7 @@ extension Engine {
     /// and unsaved links at publication, including links added during a fit.
     @concurrent public static func writeEditorExport(to destination: URL,
         document: @MainActor @Sendable () -> (URL?, HistoryTimeline?),
-        write: @Sendable (URL) throws -> Void) async throws {
+        write: @Sendable (URL) async throws -> Void) async throws {
         try Task.checkCancellation()
         let (source, history) = await document()
         let prior = try MotionOutput(destination, project: source, live: history)
@@ -557,7 +557,7 @@ extension Engine {
         defer { try? files.removeItem(at: directory) }
         let staged = directory.appendingPathComponent(destination.lastPathComponent)
         try Task.checkCancellation()
-        try write(staged)
+        try await write(staged)
         try Task.checkCancellation()
         let (current, updated) = await document()
         guard current == source, try MotionOutput(destination, project: current, live: updated) == prior else {
