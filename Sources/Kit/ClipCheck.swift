@@ -51,6 +51,19 @@ public enum ClipCheck {
             }
         }
 
+        /// Writes a disabled check as null, so the limits of a report work as a limits file.
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy:CodingKeys.self)
+            try c.encode(jointJumpDegrees,forKey:.jointJumpDegrees)
+            try c.encode(footSlideCmPerSecond,forKey:.footSlideCmPerSecond)
+            try c.encode(rootPopCm,forKey:.rootPopCm)
+            try c.encode(loopGapCm,forKey:.loopGapCm)
+            try c.encode(loopGapDegrees,forKey:.loopGapDegrees)
+            try c.encode(frozenJoints,forKey:.frozenJoints)
+            try c.encode(loops,forKey:.loops)
+            try c.encode(bvhMetersPerUnit,forKey:.bvhMetersPerUnit)
+        }
+
         func isLoop(file: String, take: String?) -> Bool {
             let name = (file as NSString).lastPathComponent
             let names = [take,file,name,(name as NSString).deletingPathExtension].compactMap { $0 } +
@@ -146,35 +159,46 @@ public enum ClipCheck {
     public static let fileExtensions = ["bvh","glb","gltf"]
 
     /// Clip files below `folder` as relative paths in byte order. Hidden files and links are left out.
-    public static func files(in folder: URL) throws -> [String] {
+    public static func files(in folder: URL) throws -> [String] { try scan(folder).files }
+
+    /// A subfolder that cannot be read is listed and does not stop the others.
+    private static func scan(_ folder: URL) throws -> (files: [String], unreadable: [String]) {
         let manager = FileManager.default
         var isFolder: ObjCBool = false
         guard manager.fileExists(atPath:folder.path,isDirectory:&isFolder), isFolder.boolValue else {
             throw StudioError("Choose a folder of BVH or glTF clips.")
         }
-        var result = [String](), pending = [""]
+        var result = [String](), unreadable = [String](), pending = [""]
         while let relative = pending.popLast() {
             let url = relative.isEmpty ? folder : folder.appendingPathComponent(relative)
             let names: [String]
             do { names = try manager.contentsOfDirectory(atPath:url.path) } catch {
-                throw StudioError("This folder could not be read: \(relative.isEmpty ? folder.lastPathComponent : relative).")
+                guard !relative.isEmpty else { throw StudioError("This folder could not be read: \(folder.lastPathComponent).") }
+                unreadable.append(relative)
+                continue
             }
             for name in names where !name.hasPrefix(".") {
                 let path = relative.isEmpty ? name : relative + "/" + name
-                let type = try manager.attributesOfItem(atPath:folder.appendingPathComponent(path).path)[.type] as? FileAttributeType
+                let type = (try? manager.attributesOfItem(atPath:folder.appendingPathComponent(path).path))?[.type] as? FileAttributeType
                 if type == .typeDirectory { pending.append(path) }
                 else if type == .typeRegular, fileExtensions.contains((name as NSString).pathExtension.lowercased()) { result.append(path) }
             }
         }
-        guard !result.isEmpty else { throw StudioError("No BVH or glTF clips in this folder.") }
-        return result.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
+        guard !result.isEmpty || !unreadable.isEmpty else { throw StudioError("No BVH or glTF clips in this folder.") }
+        func sorted(_ paths: [String]) -> [String] { paths.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) } }
+        return (sorted(result),sorted(unreadable))
     }
 
     /// `progress` receives the number of files done and the total.
     public static func run(_ folder: URL, limits: Limits = Limits(),
                            progress: (@Sendable (Int, Int) -> Void)? = nil) throws -> Report {
-        let paths = try files(in:folder)
+        let (paths,unreadable) = try scan(folder)
         var rows = [Row](), motions = [Motion?](), notes = [String]()
+        for path in unreadable {
+            var row = Row(file:path,take:nil,animation:nil)
+            row.error = "This folder could not be read."
+            rows.append(row); motions.append(nil)
+        }
         for (i,path) in paths.enumerated() {
             try Task.checkCancellation()
             try autoreleasepool {
@@ -204,7 +228,7 @@ public enum ClipCheck {
             return row
         }
         let file: ClipFile
-        do { file = try ClipFile(name:url.lastPathComponent,bytes:Data(contentsOf:url)) } catch {
+        do { file = try ClipFile(name:url.lastPathComponent,bytes:Data(contentsOf:url),keepingUnreadable:true) } catch {
             return ([try failure(error,Row(file:path,take:nil,animation:nil))],[nil],[])
         }
         var rows = [Row](), motions = [Motion?](), scene: GLTF?
@@ -225,7 +249,7 @@ public enum ClipCheck {
             }
             rows.append(row)
         }
-        return (rows,motions,file.notes)
+        return (rows,motions,file.reportNotes(path:path))
     }
 
     /// A project that shows one checked take in Clips, read the way the check read it.
@@ -285,7 +309,13 @@ public enum ClipCheck {
             }.sorted { ($0.joint,$0.rotation ? 1:0) < ($1.joint,$1.rotation ? 1:0) }
         }
 
-        func frame(_ time: Float) -> Int { min(clip.poses.count-1,max(0,Int((time*60).rounded()))) }
+        /// The first 60 Hz frame that shows key `k`. A rounded frame time in the file may put a key just after
+        /// its frame, so a blended curve gets a quarter of the key interval as slack, up to a quarter frame.
+        func frame(_ track: Track,_ k: Int) -> Int {
+            let tick = track.time(k)*60
+            let slack = track.step || k == 0 ? 0.01 : min(0.25,max(0.01,0.25*(tick-track.time(k-1)*60)))
+            return min(clip.poses.count-1,max(0,Int((tick-slack).rounded(.up))))
+        }
     }
 
     /// Keys further apart than this are poses to blend between, not neighbouring samples.
@@ -321,14 +351,16 @@ public enum ClipCheck {
             if track.rotation {
                 for k in 1..<track.count where track.step || track.time(k)-track.time(k-1) <= sampleGap {
                     let angle = degrees(track.key(k-1),track.key(k))
-                    if angle > jump?.0 ?? -1 { jump = (angle,track.joint,keyed.frame(track.time(k))) }
+                    if angle > jump?.0 ?? -1 { jump = (angle,track.joint,keyed.frame(track,k)) }
                 }
             } else if track.count > 2, chain.contains(track.joint) {
-                for k in 1..<(track.count-1) where track.time(k+1)-track.time(k-1) <= 2*sampleGap {
+                // A STEP key counts by how long it is held, whatever came before it.
+                for k in 1..<(track.count-1) where track.step ? track.time(k+1)-track.time(k) <= sampleGap
+                                                             : track.time(k+1)-track.time(k-1) <= 2*sampleGap {
                     let a = track.key(k-1), b = track.key(k), c = track.key(k+1)
                     // The detour out to one key and back. Steady travel has none.
                     let detour = max(0,simd_length(b-a)+simd_length(c-b)-simd_length(c-a))/2
-                    if detour > pop?.0 ?? -1 { pop = (detour,track.joint,keyed.frame(track.time(k))) }
+                    if detour > pop?.0 ?? -1 { pop = (detour,track.joint,keyed.frame(track,k)) }
                 }
             }
         }

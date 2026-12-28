@@ -22,7 +22,8 @@ Frames count from 0 on the 60 Hz timeline in **Clips**. A glTF file with several
 | Loop gap | Largest joint distance and rotation between the first and last pose, in cm and degrees | 3 and 5 |
 | Frozen joint | A joint that turns less than 0.05° and moves less than 0.05 mm here, but turns 1° or moves 1 mm in more than half of the clips on the same skeleton | on |
 
-- **Joint jumps and root pops use the keys in the file.** Import resamples to 60 Hz, which would split one large jump into two smaller ones. Keys more than 0.05 s apart are poses to blend between, so they are not compared. STEP curves are always compared.
+- **Clips are read with +Y up.** Foot slide, planted share and loop gap measure along the ground, so convert a Z-up file first.
+- **Joint jumps and root pops use the keys in the file.** Import resamples to 60 Hz, which would split one large jump into two smaller ones. Keys more than 0.05 s apart are poses to blend between, so they are not compared. STEP rotations are always compared, and a STEP root position when it is held for 0.05 s or less. The frame named is the first at 60 Hz that shows the key.
 - **Read foot slide beside the planted share.** Contacts come from the [steady detector](Engine.md). A foot that slides faster than its limit is not planted at all. It then shows a low share instead of a high slide.
 - **Loop gap ignores travel** along the ground and turning about the vertical. Every row reports it. It is flagged only for clips that the limits file names as loops.
 - **Frozen joints** need at least three clips with the same joint names and parents.

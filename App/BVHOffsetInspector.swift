@@ -47,6 +47,8 @@ struct BVHOffsetInspector: View {
         var project = document.project
         guard project.bvhOffsets ?? .add != reading else { return }
         project.bvhOffsets = reading == .add ? nil : reading
+        // Saved runs were trained on the other poses, as after any change of the clips.
+        project.trainingHistory = nil
         document.change(project,undo:undo,name:studioString("Change BVH Offsets"))
     }
 }

@@ -14,6 +14,8 @@ private struct Figure {
     /// Extra height reached smoothly at the last frame.
     var rise = 0.0
     var stillArm = false
+    /// The frame time as written, when a tool rounds it.
+    var header: String?
 
     var frames: Int { Int(seconds*Double(rate))+1 }
 
@@ -25,7 +27,7 @@ private struct Figure {
         for (side,x) in [("Left",10),("Right",-10)] {
             lines.append("JOINT \(side)Thigh { OFFSET \(x) 0 0 CHANNELS 0 JOINT \(side)Shin { OFFSET 0 -45 0 CHANNELS 0 JOINT \(side)Foot { OFFSET 0 -45 0 CHANNELS 0 } } }")
         }
-        lines += ["}","MOTION","Frames: \(frames)","Frame Time: \(1/Double(rate))"]
+        lines += ["}","MOTION","Frames: \(frames)","Frame Time: \(header ?? String(1/Double(rate)))"]
         for f in 0..<frames {
             let t = Double(f)/Double(rate), u = t/seconds
             // In the air from 0.8 s to 1.2 s.
@@ -85,6 +87,12 @@ private func check(_ figure: Figure, limits: ClipCheck.Limits = .init()) throws 
     #expect(finding.check == .jointJump && finding.joint == "LeftArm" && finding.frame == 30)
     // The arm also swings by up to 3° between keys.
     #expect(abs(try #require(finding.value)-175) < 3)
+}
+
+@Test(arguments: [(24,"0.041666",25,63),(120,"0.0083333",67,34),(120,"0.008333",68,34),(120,"0.00833333",7,4),(60,"0.016667",90,90)])
+func jumpIsNamedAtTheFirstFrameThatShowsIt(rate: Int, header: String, key: Int, frame: Int) throws {
+    let row = try check(Figure(rate:rate,jump:(key,175),header:header))
+    #expect(row.findings.map(\.check) == [.jointJump] && row.findings[0].frame == frame)
 }
 
 @Test func plantedSlideIsFoundInItsOwnInterval() throws {
@@ -149,6 +157,26 @@ private func check(_ figure: Figure, limits: ClipCheck.Limits = .init()) throws 
     #expect(report.failed == 2 && report.flagged == 0)
     #expect(report.rows.map { $0.error == nil } == [false,false,true])
     #expect(ClipCheck.command([folder.url.path]).output == ClipCheck.command([folder.url.path]).output)
+}
+
+@Test func unreadableSubfolderIsARow() throws {
+    let folder = try Folder(), manager = FileManager.default
+    try folder.add("Good.bvh",Figure().bvh())
+    try folder.add("Private/Hidden.bvh",Figure().bvh())
+    let closed = folder.url.appendingPathComponent("Private").path
+    try manager.setAttributes([.posixPermissions:0],ofItemAtPath:closed)
+    defer { try? manager.setAttributes([.posixPermissions:0o755],ofItemAtPath:closed) }
+    let result = ClipCheck.command([folder.url.path,"--json"])
+    #expect(result.code == 1)
+    let report = try JSONDecoder().decode(ClipCheck.Report.self,from:Data(result.output.utf8))
+    #expect(report.failed == 1 && report.rows.count == 2)
+    #expect(report.rows.contains { $0.file == "Private" && $0.error != nil })
+}
+
+@Test func reportLimitsWorkAsALimitsFile() throws {
+    var limits = ClipCheck.Limits()
+    limits.jointJumpDegrees = nil; limits.loops = ["Walk*"]
+    #expect(try ClipCheck.Limits(data:JSONEncoder().encode(limits)) == limits)
 }
 
 @Test func checkCommandUsesItsExitCodes() throws {

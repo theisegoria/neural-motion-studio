@@ -158,7 +158,7 @@ struct ClipCheckView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 } else { Text("Select a clip to see its findings.").foregroundStyle(.secondary) }
-                ForEach(report?.notes ?? [],id:\.self) { Text(verbatim:$0).font(.caption).foregroundStyle(.secondary) }
+                ForEach(Array((report?.notes ?? []).enumerated()),id:\.offset) { Text(verbatim:$0.element).font(.caption).foregroundStyle(.secondary) }
             }.padding(12).frame(maxWidth:.infinity,alignment:.leading)
         }.frame(height:170)
     }

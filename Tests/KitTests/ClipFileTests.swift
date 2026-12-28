@@ -10,7 +10,7 @@ private struct SceneFile {
     static let offsets: [[Double]] = [[0,0.9,0],[0.1,0,0],[0,-0.45,0],[0,-0.42,0],[-0.1,0,0],[0,-0.45,0],[0,-0.42,0]]
     var binary = Data(), views = [[String:Any]](), accessors = [[String:Any]](), animations = [[String:Any]]()
 
-    private mutating func add(_ values: [Float],_ type: String,_ width: Int) -> Int {
+    mutating func add(_ values: [Float],_ type: String,_ width: Int) -> Int {
         views.append(["buffer":0,"byteOffset":binary.count,"byteLength":values.count*4])
         accessors.append(["bufferView":views.count-1,"componentType":5126,"count":values.count/width,"type":type])
         for v in values { withUnsafeBytes(of:v.bitPattern.littleEndian) { binary.append(contentsOf:$0) } }
@@ -149,6 +149,45 @@ private func folder() throws -> URL {
     #expect(result.takes.map(\.name) == ["Shot.gltf"])
     #expect(result.takes[0].animation == nil && result.notes.count == 1)
     #expect(try Clip.load(Project().editingClips(.replace(result.takes))).poses.count == 40)
+}
+
+@Test func oneUnusableAnimationDoesNotStopTheOthers() throws {
+    var file = SceneFile()
+    file.animate("Walk",frames:40,joints:[0,1,2,3,4,5,6])
+    file.animate("Squash",frames:40,joints:[1])
+    file.animate("Camera",frames:40,joints:[7],travel:false)
+    file.animate("Run",frames:25,joints:[0,1,2])
+    // Squash also animates scale, which has to be baked first.
+    let times = file.add([0,0.5],"SCALAR",1), scale = file.add([1,1,1,1.2,1.2,1.2],"VEC3",3)
+    var squash = file.animations[1]
+    var samplers = try #require(squash["samplers"] as? [[String:Any]]), channels = try #require(squash["channels"] as? [[String:Any]])
+    samplers.append(["input":times,"output":scale])
+    channels.append(["sampler":samplers.count-1,"target":["node":1,"path":"scale"]])
+    squash["samplers"] = samplers; squash["channels"] = channels
+    file.animations[1] = squash
+    let bytes = try file.data(camera:true), result = try ClipFile(name:"Shot.gltf",bytes:bytes)
+    #expect(result.takes.map(\.name) == ["Walk","Run"] && result.notes.count == 2)
+    let project = try Project().editingClips(.replace(result.takes))
+    #expect(try Clip.load(Project.read(project.encoded())).spans.map(\.count) == [40,25])
+    // The check reports the animation it cannot read, with its reason, and still reads the others.
+    let work = try folder()
+    defer { try? FileManager.default.removeItem(at:work) }
+    try bytes.write(to:work.appendingPathComponent("Shot.gltf"))
+    let report = try ClipCheck.run(work)
+    #expect(report.rows.map(\.take) == ["Walk","Squash","Run"])
+    #expect(report.rows.map { $0.error?.contains("scale") == true } == [false,true,false])
+    #expect(report.notes == ["Shot.gltf: skipped Camera. It moves nodes outside the rig."])
+}
+
+@Test func shortStepPopIsFoundBetweenSparseKeys() throws {
+    var file = SceneFile()
+    let times = file.add([0,0.5,0.5+1/60,1],"SCALAR",1), curve = file.add([0,0.9,0,0,1.4,0,0,0.9,0,0,0.9,0],"VEC3",3)
+    file.animations.append(["name":"Pop","samplers":[["input":times,"output":curve,"interpolation":"STEP"]],
+                            "channels":[["sampler":0,"target":["node":0,"path":"translation"]]]])
+    let row = try #require(ClipCheck.measured(clip:file.data(),animation:nil))
+    let pop = try #require(row.findings.first { $0.check == .rootPop })
+    let height = try #require(pop.value)
+    #expect(pop.joint == "Hips" && pop.frame == 30 && abs(height-50) < 0.01)
 }
 
 @Test func importCommandListsTakesAndHoldsTheClipLimit() throws {

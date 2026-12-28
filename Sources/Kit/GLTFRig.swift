@@ -19,10 +19,26 @@ extension GLTF {
 
     /// Morph weights animate the mesh, not a rigid transform. Keep a mesh node
     /// only when a skin, a transform channel or the joint hierarchy needs it.
-    /// Takes that name their animation count the joints of every animation, so all takes
+    /// Takes that name their animation count the joints of every usable animation, so all takes
     /// of one file share names and parents. Others keep the layout of the first animation.
     func skeleton(everyAnimation: Bool = false) throws -> Skeleton {
-        let ids = try jointIDs(includingMorphTargets:false,everyAnimation:everyAnimation)
+        guard everyAnimation else { return try skeleton(animations:[0]) }
+        if let whole = try? skeleton(animations:Array(animations.indices)) { return whole }
+        let usable = usableAnimations()
+        return try skeleton(animations:usable.isEmpty ? Array(animations.indices) : usable)
+    }
+
+    /// Animations that fit one rig together, in file order. One that moves a node outside it, such as
+    /// a camera, is left out and the others stay. The result depends only on the file.
+    func usableAnimations() -> [Int] {
+        if (try? skeleton(animations:Array(animations.indices))) != nil { return Array(animations.indices) }
+        return animations.indices.reduce(into:[Int]()) { kept,i in
+            if (try? skeleton(animations:kept+[i])) != nil { kept.append(i) }
+        }
+    }
+
+    private func skeleton(animations included: [Int]) throws -> Skeleton {
+        let ids = try jointIDs(includingMorphTargets:false,animations:included)
         let slots = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
         var rest = Pose(t: [],q: [])
         for id in ids {
@@ -39,9 +55,9 @@ extension GLTF {
     }
 
     /// Only legacy project migration needs the old ordering, which counted morph targets.
-    fileprivate func jointIDs(includingMorphTargets: Bool, everyAnimation: Bool = false) throws -> [Int] {
+    fileprivate func jointIDs(includingMorphTargets: Bool, animations included: [Int] = [0]) throws -> [Int] {
         var animated = Set<Int>()
-        for channel in animations.prefix(everyAnimation ? animations.count : 1).flatMap(\.channels) {
+        for channel in included.filter(animations.indices.contains).flatMap({ animations[$0].channels }) {
             guard let id = channel.target.node, nodes.indices.contains(id) else { throw StudioError("Invalid animated node.") }
             if includingMorphTargets || channel.target.path != "weights" { animated.insert(id) }
         }
