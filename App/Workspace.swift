@@ -8,6 +8,8 @@ struct OutputItem: Identifiable, Hashable {
     let destination: String
     let icon: String
     let detail: String
+    /// The file type on screen. `destination` also names the saved file or folder, so it stays as it is.
+    var kind: String { id == "Clips" ? ".glb, .bvh" : studioString(destination) }
     init(_ key:String,_ title:String,_ path:String,_ icon:String,_ detail:String) {
         self.id = key; self.title = title; destination = path; self.icon = icon; self.detail = detail
     }
@@ -54,7 +56,7 @@ struct ExportList: View {
                         VStack(alignment:.leading,spacing:4) {
                             Text(LocalizedStringKey(item.title)).font(.headline)
                             Text(LocalizedStringKey(item.detail)).font(.callout).foregroundStyle(.secondary)
-                            Text(item.destination).font(.caption.monospaced())
+                            Text(verbatim:item.kind).font(.caption.monospaced())
                         }
                         Spacer()
                         if selection == item.id { Image(systemName:"checkmark.circle.fill") }

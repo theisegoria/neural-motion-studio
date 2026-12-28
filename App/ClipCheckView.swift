@@ -134,7 +134,7 @@ struct ClipCheckView: View {
                     HStack {
                         Text(verbatim:row.title).font(.headline).lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        Button("Open in Clips") { open(row,nil,folder) }.disabled(opening || row.error != nil)
+                        Button("Open in Clips") { open(row,row.worst,folder) }.disabled(opening || row.error != nil)
                     }
                     if let error = row.error { Text(studioString(error)) }
                     ForEach(Array(row.findings.enumerated()),id:\.offset) { _,finding in
