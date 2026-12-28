@@ -284,8 +284,8 @@ struct Editor: View {
             if canPlay,let frame {
                 Button(playing ? "Pause":"Play",systemImage:playing ? "pause.fill":"play.fill") { playing.toggle() }
                     .labelStyle(.iconOnly).keyboardShortcut(.space,modifiers:[])
-                Slider(value:$time,in:0...1) { Text("Playback") }.frame(minWidth:44,maxWidth:145)
-                Text(String(format:"%.2f / %.2f s",time*frame.duration,frame.duration)).monospacedDigit()
+                playbackSlider
+                Text(String(format:"%.2f / %.2f s",time*frame.duration,frame.duration)).monospacedDigit().fixedSize()
             }
             if clipJob != nil || run.running || exporting || (busy && !playing) {
                 ProgressView().controlSize(.small)
@@ -323,6 +323,16 @@ struct Editor: View {
                 Text(camera.zoom,format:.percent.precision(.fractionLength(0))).monospacedDigit().frame(width:40)
             }
         }.padding(.horizontal,12).frame(height:36).font(.caption).controlSize(.small)
+    }
+
+    private var playbackSlider: some View {
+        // A narrow window drops the visible label so the track stays long enough to drag.
+        let slider = Slider(value:$time,in:0...1) { Text("Playback") }
+            .labelsHidden().frame(minWidth:60,idealWidth:80)
+        return ViewThatFits(in:.horizontal) {
+            HStack(spacing:8) { Text("Playback").fixedSize().accessibilityHidden(true); slider }
+            slider
+        }.frame(maxWidth:145)
     }
 
     private var characterDisplay: some View {
