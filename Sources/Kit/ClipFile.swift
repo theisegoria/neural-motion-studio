@@ -6,13 +6,14 @@ public struct ClipFile: Sendable {
     public let notes: [String]
 
     public init(_ url: URL) throws {
-        try self.init(name:url.lastPathComponent,bytes:Data(contentsOf:url))
+        let bytes = try Data(contentsOf:url)
+        try self.init(name:url.lastPathComponent,bytes:bytes,origin:ClipOrigin(beside:url,bytes:bytes))
     }
 
     /// A file with one animation stays one clip named after the file. A glTF with more gives
     /// a take per animation, named after it. Every take holds the same bytes, saved once.
-    init(name: String, bytes: Data) throws {
-        let whole = ClipInput(name:name,bytes:bytes)
+    init(name: String, bytes: Data, origin: ClipOrigin? = nil) throws {
+        let whole = ClipInput(id:UUID(),name:name,bytes:bytes,origin:origin)
         guard !whole.isBVH else { takes = [whole]; notes = []; return }
         let scene = try GLTF(bytes)
         guard scene.animations.count > 1 else { takes = [whole]; notes = []; return }
@@ -33,7 +34,7 @@ public struct ClipFile: Sendable {
             }
             var unique = title, copy = 1
             while !used.insert(unique).inserted { copy += 1; unique = "\(title) \(copy)" }
-            takes.append(ClipInput(id:UUID(),name:unique,bytes:bytes,animation:i))
+            takes.append(ClipInput(id:UUID(),name:unique,bytes:bytes,animation:i,origin:origin))
         }
         guard !takes.isEmpty else { throw StudioError("\(name) has no animation that moves a joint.") }
         self.takes = takes

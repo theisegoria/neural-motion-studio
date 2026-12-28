@@ -63,6 +63,7 @@ extension Project {
         source.trainingHistory = nil
         source.additionalClips = nil
         source.inputAnimation = nil
+        source.inputOrigin = nil
         source.bvhOffsets = nil
         return try source.encoded()
     }
@@ -76,6 +77,7 @@ extension Project {
         source.trainingHistory = trainingHistory
         source.additionalClips = additionalClips
         source.inputAnimation = inputAnimation
+        source.inputOrigin = inputOrigin
         source.bvhOffsets = bvhOffsets
         try source.resolveLegacyJointSlots()
         return source

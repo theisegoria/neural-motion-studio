@@ -78,8 +78,10 @@ extension GLTF {
     }
 
     /// A self-contained binary glTF of one rig: TRS rest pose, one skin and, when
-    /// `poses` is not empty, 60 Hz linear root translation and joint rotation curves.
-    static func encode(names: [String], parents: [Int], rest: Pose, poses: [Pose] = []) throws -> Data {
+    /// `poses` is not empty, 60 Hz linear curves for every joint rotation, the root translation
+    /// and each other translation that changes. A constant one belongs in `rest`.
+    /// `take` names the animation and adds inverse bind matrices for the rest pose.
+    static func encode(names: [String], parents: [Int], rest: Pose, poses: [Pose] = [], take: String? = nil) throws -> Data {
         guard names.count == parents.count, rest.t.count == names.count, rest.q.count == names.count,
               poses.allSatisfy({ $0.q.count == names.count && $0.t.count == names.count }) else {
             throw StudioError("Invalid rig for glTF output.")
@@ -101,23 +103,38 @@ extension GLTF {
             binary.floats(values)
             return accessors.count-1
         }
-        var json: [String:Any] = ["asset":["version":"2.0"],"nodes":nodes,"skins":[["joints":Array(names.indices)]],
+        var skin: [String:Any] = ["joints":Array(names.indices)]
+        if take != nil {
+            let world = rest.world(parents)
+            skin["inverseBindMatrices"] = add(names.indices.flatMap { j -> [Float] in
+                let q = world.q[j].normalized.inverse, m = simd_float3x3(q), t = -q.act(world.t[j])
+                return [m[0].x,m[0].y,m[0].z,0,m[1].x,m[1].y,m[1].z,0,m[2].x,m[2].y,m[2].z,0,t.x,t.y,t.z,1]
+            },"MAT4",16)
+        }
+        var json: [String:Any] = ["asset":["version":"2.0"],"nodes":nodes,"skins":[skin],
                                   "scenes":[["nodes":parents.indices.filter { parents[$0] < 0 }]],"scene":0]
         if !poses.isEmpty {
             let times = add(poses.indices.map { Float($0)/60 },"SCALAR",1)
+            // glTF requires the range of an animation input.
+            accessors[times]["min"] = [0.0]
+            accessors[times]["max"] = [Double(Float(poses.count-1)/60)]
             var samplers = [[String:Any]](), channels = [[String:Any]]()
             func curve(_ joint: Int,_ path: String,_ output: Int) {
                 samplers.append(["input":times,"output":output,"interpolation":"LINEAR"])
                 channels.append(["sampler":samplers.count-1,"target":["node":joint,"path":path]])
             }
-            curve(0,"translation",add(poses.flatMap { [$0.t[0].x,$0.t[0].y,$0.t[0].z] },"VEC3",3))
+            for j in names.indices where j == 0 || poses.contains(where:{ $0.t[j] != poses[0].t[j] }) {
+                curve(j,"translation",add(poses.flatMap { [$0.t[j].x,$0.t[j].y,$0.t[j].z] },"VEC3",3))
+            }
             for j in names.indices {
                 curve(j,"rotation",add(poses.flatMap { pose -> [Float] in
                     let q = pose.q[j].vector
                     return [q.x,q.y,q.z,q.w]
                 },"VEC4",4))
             }
-            json["animations"] = [["samplers":samplers,"channels":channels]]
+            var animation: [String:Any] = ["samplers":samplers,"channels":channels]
+            if let take { animation["name"] = take }
+            json["animations"] = [animation]
         }
         if binary.isEmpty { binary.floats([0]) }
         json["buffers"] = [["byteLength":binary.count]]

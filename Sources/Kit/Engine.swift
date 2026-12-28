@@ -134,6 +134,7 @@ public enum Engine {
     cloth project --out new-directory
     biped-check project|reference.nbref [--require-stride]
     biped project --out reference.nbref
+    \(ClipExport.usage)
     """
     static let cache = MotionCache()
 
@@ -255,7 +256,7 @@ public enum Engine {
             guard takes.count <= 64 else {
                 throw StudioError("These files hold \(takes.count) takes. A project accepts at most 64.")
             }
-            p.input = takes[0].bytes; p.inputName = takes[0].name; p.inputAnimation = takes[0].animation
+            p.input = takes[0].bytes; p.inputName = takes[0].name; p.inputAnimation = takes[0].animation; p.inputOrigin = takes[0].origin
             if takes.count > 1 { p.additionalClips = Array(takes.dropFirst()) }
             if p.clipInputs.contains(where: \.isBVH) { p.bvhOffsets = rootReading }
             let clip = try Clip.load(p)

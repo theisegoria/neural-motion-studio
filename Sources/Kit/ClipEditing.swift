@@ -89,7 +89,7 @@ extension Project {
     var clipInputs: [ClipInput] {
         guard let input else { return [] }
         return [ClipInput(id: primaryClipID ?? Self.originalClipID, name: inputName ?? name, bytes: input,
-                          animation: inputAnimation)]
+                          animation: inputAnimation, origin: inputOrigin)]
             + (additionalClips ?? [])
     }
 
@@ -223,6 +223,7 @@ extension Project {
         inputName = inputs[0].name
         input = inputs[0].bytes
         inputAnimation = inputs[0].animation
+        inputOrigin = inputs[0].origin
         additionalClips = inputs.count == 1 ? nil : Array(inputs.dropFirst())
     }
 

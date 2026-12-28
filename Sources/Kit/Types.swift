@@ -56,6 +56,8 @@ public struct Project: Codable, Sendable, Equatable {
     var primaryClipID: UUID?
     /// The glTF animation of the first clip. Nil reads the first one, as before takes named theirs.
     var inputAnimation: Int?
+    /// The origin statement of the first clip. Absent when no origin file sat beside it.
+    var inputOrigin: ClipOrigin?
     /// Nil in projects saved before the reading was stored, which add the channel to OFFSET.
     public var bvhOffsets: BVHOffsets?
     var clipTrims: [ClipWindow]?

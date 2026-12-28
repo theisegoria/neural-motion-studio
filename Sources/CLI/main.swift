@@ -25,6 +25,7 @@ func finish(_ result: (output: String, error: String?, code: Int32)) -> Never {
     exit(result.code)
 }
 if args.first == "check" { finish(ClipCheck.command(Array(args.dropFirst()))) }
+if args.first == "clips-out" { finish(ClipExport.command(Array(args.dropFirst()))) }
 
 func read(_ path: String) throws -> Project {
     try Project.read(Data(contentsOf: URL(fileURLWithPath: path)))

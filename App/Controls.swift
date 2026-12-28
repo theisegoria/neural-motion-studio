@@ -16,6 +16,7 @@ struct Controls: View {
     @Binding var recoveryChoice: Int
     let editClips: (ClipEdit) -> Void
     let reviewInClips: (Double) -> Void
+    @AppStorage("clipFormat") private var clipFormat = "glb"
     @Environment(\.undoManager) private var undo
     @Environment(\.colorScheme) private var appearance
     @State private var showingStanceStudy = false
@@ -182,6 +183,16 @@ struct Controls: View {
             BipedPreview(project:document.project.withoutHistory,review:reviewInClips)
             Divider()
             contactDetection.disabled(run.running)
+        } else if choice == "Clips" {
+            Picker("Format",selection:$clipFormat) {
+                Text(verbatim:"GLB").tag("glb")
+                Text(verbatim:"BVH").tag("bvh")
+            }.pickerStyle(.segmented)
+            Text("Export creates a new folder and never replaces an existing one. Choose a name that is not in use.")
+                .font(.caption).foregroundStyle(.secondary)
+            Text("Each file has an origin file beside it with its sources and any joint names that changed for BVH. A selected match tag limits the export to its intervals.")
+                .font(.caption).foregroundStyle(.secondary)
+            Text("Facial weights are not written.").font(.caption).foregroundStyle(.secondary)
         } else if choice == "FootClock" {
             Text("Use the same motion selection for the controller, guide and clock. Tagged clips retain the original step timing at each cut.")
                 .font(.caption).foregroundStyle(.secondary)
@@ -251,7 +262,10 @@ struct Controls: View {
             cleanup
             InspectorHeader("Clip")
             if let frame {
-                ClipInspector(spans:frame.clips,frames:frame.count,time:$time,edit:editClips)
+                ClipInspector(spans:frame.clips,frames:frame.count,
+                              origins:Dictionary(uniqueKeysWithValues:frame.clips.compactMap { span in
+                                  document.project.origin(of:span.id)?.motion.map { (span.id,$0) }
+                              }),time:$time,edit:editClips)
                 Text("\(frame.count) frames · 60 Hz").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 InspectorHeader("Contacts")
                 contactDetection

@@ -5,6 +5,7 @@ import StudioKit
 struct ClipInspector: View {
     let spans: [ClipSpan]
     let frames: Int
+    let origins: [UUID:ClipOrigin.Motion]
     @Binding var time: Double
     let edit: (ClipEdit) -> Void
     @State private var removal: ClipSpan?
@@ -47,6 +48,7 @@ struct ClipInspector: View {
                             Text("\(span.count) frames · \(Double(span.count) / 60, specifier: "%.2f") s")
                                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         }
+                        if let motion = origins[span.id] { originLine(motion).font(.caption).foregroundStyle(.secondary) }
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
@@ -74,6 +76,15 @@ struct ClipInspector: View {
         }
         .padding(5)
         .background(here ? Theme.accent.opacity(0.12) : .clear, in:RoundedRectangle(cornerRadius:6))
+    }
+
+    /// What the origin file beside the clip said. Shown as text only.
+    private func originLine(_ motion: ClipOrigin.Motion) -> Text {
+        switch motion {
+        case .reference: Text("Reference motion")
+        case .simulated: Text("Simulated, trained policy")
+        case .scripted: Text("Scripted")
+        }
     }
 
     @ViewBuilder private func trim(_ span: ClipSpan) -> some View {

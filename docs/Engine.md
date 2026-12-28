@@ -141,6 +141,36 @@ and right hip, knee and ankle, plus available arms, spine and neck. `contacts` s
 and right stance bits (1 and 2) per frame. `clipEndExclusive` marks each take's exclusive end.
 Do not interpolate across these cuts. Each reference contains motion data, so review it before sharing.
 
+The reference keeps joints as they were authored. It does not mirror or relabel sides, so left can
+lie on −X (the built-in sample) or on +X (`Walk.glb` and most recordings). A reader must take left
+from the `rest` row, such as the X translation of the left hip relative to the right, and not assume an axis.
+
+### Animation clips
+
+**Export → Animation clips** writes one GLB or BVH file per take into a new folder, after trim, mirror,
+cleanup and retargeting. A selected match tag limits the export to its intervals. The command does the same:
+
+```sh
+neural-motion clips-out walk.nmotionproject --format glb --out WalkClips [--json]
+```
+
+It exits with 0 when every file was written, 1 when the export failed and 64 for wrong usage. An existing
+folder is refused before any work starts. Files are named after their takes. Characters a file system
+cannot hold become `_`, and repeated names get ` 2`, ` 3`.
+
+- **GLB** is metres, +Y up, 60 Hz LINEAR, with a skin and no mesh. The animation has the name of the take.
+  The root and every joint whose translation changes get a translation curve.
+- **BVH** is centimetres. The root offset is zero. A joint whose translation changes gets position channels that hold
+  its whole translation and replace its offset. Choose that reading if another program asks. Spaces, braces and control
+  characters in joint names become `_`, and names stay unique.
+- Facial weights are not written.
+
+`<name>.origin.json` beside each file states its SHA-256, the tool and version, the hash of each source, the joint names
+that changed and `commercialUse`. That value is `yes` only when every source says so, and a target rig counts as a source.
+An origin file beside an imported clip is read the same way: Clips shows its `motion` value as "Reference motion",
+"Simulated, trained policy" or "Scripted". It is text only and never changes the motion. A statement whose
+SHA-256 names another file is ignored. The project stores the statement in optional fields that older versions ignore.
+
 ### Reproduced demo comparison
 
 One Release run on an Apple M5 used 360 frames, the same steering controls and 140 adjacent source-contact pairs. The common contact mask prevents either path from reducing its apparent drift by lifting a foot. Compute displacement after adding the requested root advance and yaw, and measure the horizontal distance per second. Trajectory and facing compare the three output feature horizons against the requested values. Timing includes an independent query and transition reconstruction at every sampled frame.

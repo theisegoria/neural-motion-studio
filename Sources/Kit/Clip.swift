@@ -49,11 +49,13 @@ public struct ClipInput: Codable, Equatable, Sendable, Identifiable {
     public internal(set) var bytes: Data
     /// The glTF animation this take reads. Nil means the file's first, and is never written.
     let animation: Int?
+    /// What an origin file beside the source said. Text to show, never something to act on.
+    public internal(set) var origin: ClipOrigin?
     public init(name: String, bytes: Data) {
         self.init(id: UUID(), name: name, bytes: bytes)
     }
-    init(id: UUID, name: String, bytes: Data, animation: Int? = nil) {
-        self.id = id; self.name = name; self.bytes = bytes; self.animation = animation
+    init(id: UUID, name: String, bytes: Data, animation: Int? = nil, origin: ClipOrigin? = nil) {
+        self.id = id; self.name = name; self.bytes = bytes; self.animation = animation; self.origin = origin
     }
     var isBVH: Bool { animation == nil && (name.lowercased().hasSuffix(".bvh") || bytes.starts(with: "HIERARCHY".utf8)) }
 }

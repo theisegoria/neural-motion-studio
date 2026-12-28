@@ -244,6 +244,13 @@ public enum ClipCheck {
         return project
     }
 
+    static func measured(clip bytes: Data, animation: Int?) -> Row? {
+        var row = Row(file:"",take:nil,animation:animation)
+        guard let scene = try? GLTF(bytes), let keyed = try? KeyedClip(gltf:scene,animation:animation) else { return nil }
+        _ = measure(keyed,&row,Limits())
+        return row
+    }
+
     // MARK: One clip
 
     /// A clip at 60 Hz beside the keys that its file holds.

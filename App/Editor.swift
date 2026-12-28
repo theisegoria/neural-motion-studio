@@ -54,6 +54,7 @@ struct Editor: View {
     @State private var stick: CGPoint?
     @State private var exportJob: Task<Void,Never>?
     @State private var previews = StagePreviewQueue()
+    @AppStorage("clipFormat") private var clipFormat = "glb"
     @AppStorage("metrics") private var showMetrics = true
     @AppStorage("hints") private var hints = true
     @AppStorage("savePreparedMotion") private var savePreparedMotion = false
@@ -399,8 +400,15 @@ struct Editor: View {
         panel.nameFieldStringValue = source.name + (item.destination.hasPrefix(".") ? item.destination : " " + item.destination)
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        // The save panel can agree to replace a folder. Clip export never does, and says so before it starts.
+        if choice == "Clips", (try? FileManager.default.attributesOfItem(atPath:url.path)) != nil {
+            output = nil
+            failure = studioString("A file or folder with this name already exists. Choose a new name. Nothing was replaced.")
+            return
+        }
         let runtime = Bundle.main.resourceURL?.appendingPathComponent("Runtime")
         let session = document.motionCache
+        let format = ClipExport.Format(rawValue:clipFormat) ?? .glb
         exporting = true; failure = nil; output = nil
         exportJob = Task {
             defer { exporting = false }
@@ -411,6 +419,8 @@ struct Editor: View {
                     if choice == "Runtime" {
                         guard let runtime else { throw StudioError("Runtime files are missing from this build.") }
                         try Engine.copyRuntime(runtime,to:staged)
+                    } else if choice == "Clips" {
+                        try ClipExport.write(source,format:format,to:staged,source:file)
                     } else {
                         try Engine.exportChoice(source,name:choice,to:staged,source:file,session:session)
                     }

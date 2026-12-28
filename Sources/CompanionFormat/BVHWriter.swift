@@ -56,7 +56,7 @@ extension MotionTake {
     }
 
     /// Angles of q = Rz(z) · Rx(x) · Ry(y), the order the BVH channels are listed in.
-    static func eulerZXY(_ q: simd_quatf) -> SIMD3<Float> {
+    public static func eulerZXY(_ q: simd_quatf) -> SIMD3<Float> {
         let m = simd_float3x3(q.normalized)
         let sx = max(-1, min(1, m.columns.1.z))
         if abs(sx) > 0.999999 {
@@ -67,7 +67,7 @@ extension MotionTake {
     }
 
     /// Fixed-point decimal text without locale, exponent or trailing zeros.
-    static func append(_ value: Double, decimals: Int, to out: inout [UInt8]) {
+    public static func append(_ value: Double, decimals: Int, to out: inout [UInt8]) {
         var scale = 1.0
         for _ in 0..<decimals { scale *= 10 }
         let scaled = (abs(value) * scale).rounded()
