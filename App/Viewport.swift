@@ -200,7 +200,7 @@ struct Viewport: NSViewRepresentable {
         }
     }
 
-    // test.sh checks the Debug app and release.sh the app inside the disk image.
+    // Only test.sh runs this check, on the app it built. release.sh does not launch the app in the disk image.
     // A background -g launch may never acquire a drawable. Exercise the same vertex buffer,
     // shaders and encoding path in a texture and inspect its contents after GPU completion.
     static func verifySample(_ snapshot: Project) {

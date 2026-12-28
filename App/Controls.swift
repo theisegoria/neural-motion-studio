@@ -229,6 +229,7 @@ struct Controls: View {
         case 0:
             InspectorHeader("Skeleton")
             rows(["scale"])
+            BVHOffsetInspector(document:document)
             Picker("Up axis",selection:index("up")) { Text("Y").tag(0); Text("Z").tag(1) }.pickerStyle(.segmented)
             RetargetInspector(document:document,report:frame?.retarget,derived:frame?.derived)
             InspectorHeader("Mirror map")

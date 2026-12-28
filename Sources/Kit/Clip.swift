@@ -53,6 +53,19 @@ public struct ClipInput: Codable, Equatable, Sendable, Identifiable {
     init(id: UUID, name: String, bytes: Data) {
         self.id = id; self.name = name; self.bytes = bytes
     }
+    var isBVH: Bool { name.lowercased().hasSuffix(".bvh") || bytes.starts(with: "HIERARCHY".utf8) }
+}
+
+/// How a BVH joint combines its OFFSET with position channels.
+public enum BVHOffsets: String, Codable, Sendable {
+    /// The channel already holds the whole translation, as Blender writes it.
+    case replace
+    /// As `replace` below the root. The root adds its channel to OFFSET.
+    case addRoot
+    /// Every joint adds the channel to OFFSET. Projects without a stored reading keep this one.
+    case add
+
+    func replaces(_ joint: Int) -> Bool { self == .replace || (self == .addRoot && joint != 0) }
 }
 
 struct Clip: Sendable {
@@ -162,7 +175,7 @@ struct Clip: Sendable {
         func parse(_ data: Data,_ name: String) throws -> Clip {
             if name.lowercased().hasSuffix(".bvh") || data.starts(with: "HIERARCHY".utf8) {
                 var parser = try BVH(data: data)
-                return try parser.read(scale: Float(p["scale"]))
+                return try parser.read(scale: Float(p["scale"]), offsets: p.bvhOffsets ?? .add)
             }
             return try gltf(GLTF(data))
         }
@@ -221,7 +234,7 @@ struct Clip: Sendable {
     }
 }
 
-private struct BVH {
+struct BVH {
     var tokens: [Substring]
     var i = 0
     var names = [String](), parents = [Int](), offsets = [V3]()
@@ -270,7 +283,26 @@ private struct BVH {
             }
         }
     }
-    mutating func read(scale: Float, capture: (count: Int, rate: Double)? = nil) throws -> Clip {
+    /// Joints with a nonzero OFFSET and a nonzero position channel on the same axis.
+    mutating func offsetConflicts() throws -> Set<Int> {
+        try expect("HIERARCHY"); try expect("ROOT"); try joint(-1)
+        let moving = channels.enumerated().filter { !$1.2 && offsets[$1.0][$1.1] != 0 }
+        guard !moving.isEmpty else { return [] }
+        try expect("MOTION"); try expect("Frames")
+        guard let count = Int(try next()), (2...72_000).contains(count) else { throw StudioError("Invalid BVH frame count.") }
+        try expect("Frame"); try expect("Time"); _ = try number()
+        guard tokens.count - i >= count * channels.count else { throw StudioError("Truncated BVH file.") }
+        var found = Set<Int>()
+        for (column, channel) in moving where !found.contains(channel.0) {
+            for f in 0..<count where Float(tokens[i + f * channels.count + column]) ?? 0 != 0 {
+                found.insert(channel.0)
+                break
+            }
+        }
+        return found
+    }
+
+    mutating func read(scale: Float, offsets reading: BVHOffsets = .add, capture: (count: Int, rate: Double)? = nil) throws -> Clip {
         try expect("HIERARCHY"); try expect("ROOT"); try joint(-1)
         try expect("MOTION"); try expect("Frames")
         guard let count = Int(try next()), (2...72_000).contains(count), count * names.count < 2_000_000 else { throw StudioError("Invalid BVH frame count.") }
@@ -291,7 +323,8 @@ private struct BVH {
                 if rot {
                     var a = V3.zero; a[axis] = 1
                     q[j] = q[j] * Q(angle: v * .pi / 180, axis: a)
-                } else { t[j][axis] += v }
+                } else if reading.replaces(j) { t[j][axis] = v }
+                else { t[j][axis] += v }
             }
             poses.append(Pose(t: t.map { $0 * scale }, q: q))
         }

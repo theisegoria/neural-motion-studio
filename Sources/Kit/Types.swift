@@ -54,6 +54,8 @@ public struct Project: Codable, Sendable, Equatable {
     public var matchTag: String?
     public var additionalClips: [ClipInput]?
     var primaryClipID: UUID?
+    /// Nil in projects saved before the reading was stored, which add the channel to OFFSET.
+    public var bvhOffsets: BVHOffsets?
     var clipTrims: [ClipWindow]?
     public init() {
         format = Studio.identifier

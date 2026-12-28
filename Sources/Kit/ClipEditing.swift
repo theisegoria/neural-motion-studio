@@ -127,6 +127,7 @@ extension Project {
             for key in ["trimStart","trimEnd","leftFoot","rightFoot","cleanFeet","steadyFeet"] { next.values[key] = nil }
             next.name = (inputs[0].name as NSString).deletingPathExtension
             next.setInputs(inputs)
+            next.bvhOffsets = inputs.contains(where: \.isBVH) ? .replace : nil
         } else {
             var inputs = clipInputs
             let before: [ClipSpan]
@@ -135,6 +136,8 @@ extension Project {
                 guard !inputs.isEmpty else { throw StudioError("Import the first clip before adding files.") }
                 guard !new.isEmpty, inputs.count + new.count <= 64 else { throw StudioError("Select 1 to 64 clips.") }
                 let oldCount = inputs.count
+                // Existing BVH takes keep their reading. The first BVH in a glTF project is a new import.
+                if new.contains(where: \.isBVH), !inputs.contains(where: \.isBVH) { next.bvhOffsets = .replace }
                 inputs.append(contentsOf: new)
                 next.setInputs(inputs)
                 let cuts = try Clip.concatenate(next).segments
@@ -197,6 +200,19 @@ extension Project {
         let db = try Database(project: next)
         try Task.checkCancellation()
         return (next, db.clip.spans)
+    }
+
+    /// Where the stored reading matters: a BVH joint has both a nonzero OFFSET and a nonzero position channel.
+    public func bvhOffsetConflicts() throws -> (root: Bool, below: Bool) {
+        var result = (root: false, below: false)
+        for input in clipInputs where input.isBVH {
+            try Task.checkCancellation()
+            var parser = try BVH(data: input.bytes)
+            let joints = try parser.offsetConflicts()
+            result.root = result.root || joints.contains(0)
+            result.below = result.below || joints.contains { $0 != 0 }
+        }
+        return result
     }
 
     private mutating func setInputs(_ inputs: [ClipInput]) {

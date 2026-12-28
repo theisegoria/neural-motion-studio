@@ -4,7 +4,9 @@ The generated Switchback scene has a 19-joint rig and 360 frames of changing str
 
 ## Inputs
 
-Import up to 64 BVH, embedded glTF 2.0 or GLB clips together. All clips must share joint names, parent order and units. The project embeds its source. BVH defaults to centimetres and supports channel-ordered Euler rotations, positions and end sites. Set the scale to 1 for metre units. The glTF reader selects the first animation and includes rig ancestors except for static identity wrappers above a single skinned root. Multiple disconnected skeletons, sparse accessors and network buffers are unsupported. Keep each clip below 72,000 frames and two million joint samples. The first joint defines the root and positive Z faces forward.
+Import up to 64 BVH, embedded glTF 2.0 or GLB clips together. All clips must share joint names, parent order and units. The project embeds its source. BVH defaults to centimetres and supports channel-ordered Euler rotations, positions and end sites. Set the scale to 1 for metre units. A position channel below the root replaces that joint's `OFFSET`, as Blender writes it. The glTF reader selects the first animation and includes rig ancestors except for static identity wrappers above a single skinned root. Multiple disconnected skeletons, sparse accessors and network buffers are unsupported. Keep each clip below 72,000 frames and two million joint samples. The first joint defines the root and positive Z faces forward.
+
+When a BVH root has both a nonzero `OFFSET` and a nonzero position channel on one axis, files disagree about the result. Motion uses the channel alone and says so. Choose **Offset plus channel** under **BVH root** in Import, or pass `--bvh-root add`, to add the two. Projects saved by earlier versions added the offset at every joint. They keep that reading and their poses until you change it, including for takes you add later.
 
 The editor and CLI accept STEP, LINEAR and CUBICSPLINE translation and rotation curves. Cubic keys follow [glTF 2.0 interpolation](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#interpolation-cubic). Each segment uses its own duration and derivatives. Motion normalizes the resulting quaternion at each sample and rejects samples with a degenerate rotation. Bake scale into joint offsets before export. Cubic scale tracks require unit values and zero tangents on each segment because the runtime stores rigid poses.
 
@@ -269,7 +271,7 @@ out=$(mktemp -d)
 
 ### Recorded walking and running
 
-The measurements below predate revision 3 and do not evaluate its tracking error check.
+We repeated the comparison with steady detector revision 3 on 28 December 2026. The means changed by less than 0.6 cm/s from the first measurement. The comparison does not evaluate its tracking error check separately.
 
 The first comparison used 14 recordings, including sequences 03_01–02 and 07, 08 and 09 takes 01–04 from the [CMU Graphics Lab](https://mocap.cs.cmu.edu/). We then froze the detector and tested 14 additional recordings. Both sets used Bruce Hahn's BVH conversion from the [same archive revision](https://github.com/Shriinivas/cmubvh/tree/3bc9c75c481ac6e622f3c378369b293d8de9be45). The recordings and derived animations are excluded from this repository.
 
@@ -279,12 +281,12 @@ To compare identical moments, we selected every adjacent pair where the original
 
 | Confirmation takes | Timeline frames | Fixed pairs | Ankle, source | Ankle, height | Ankle, steady | Toe, height | Toe, steady |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 07 and 08, takes 05–08, walking | 1,425 | 1,189 | 13.12 | 12.65 | 6.51 | 15.16 | 13.07 |
-| 09, takes 05–08, running | 274 | 43 | 16.77 | 3.40 | 3.31 | 25.83 | 25.74 |
-| 03, takes 03–04, uneven ground | 4,642 | 4,358 | 12.01 | 11.65 | 2.37 | 10.80 | 11.40 |
-| Combined | 6,341 | 5,590 | 12.28 | 11.80 | 3.26 | 11.84 | 11.87 |
+| 07 and 08, takes 05–08, walking | 1,425 | 1,188 | 13.13 | 12.65 | 6.53 | 15.17 | 13.10 |
+| 09, takes 05–08, running | 274 | 43 | 16.77 | 3.40 | 3.31 | 26.35 | 26.25 |
+| 03, takes 03–04, uneven ground | 4,642 | 4,359 | 12.01 | 11.65 | 2.37 | 10.79 | 11.40 |
+| Combined | 6,341 | 5,590 | 12.28 | 11.80 | 3.26 | 11.84 | 11.88 |
 
-Uneven terrain supplies most of the pairs. Steady detection found many more intervals there, including 118 frames that exceeded the cleanup solver's reach. On the earlier four running takes the height mode gave lower ankle speed, 2.83 versus 3.96 cm/s over just 37 pairs. Check toe roll and short strikes before using the result. These tests measure source cleanup only. Controller playback needs separate evaluation.
+Uneven terrain supplies most of the pairs. Steady detection found many more intervals there, including 123 frames that exceeded the cleanup solver's reach. On the earlier four running takes the height mode gave lower ankle speed, 2.83 versus 3.96 cm/s over just 37 pairs. Check toe roll and short strikes before using the result. These tests measure source cleanup only. Controller playback needs separate evaluation.
 
 The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 

@@ -93,7 +93,7 @@ public enum Engine {
     public static let inputExtensions = ["bvh","glb","gltf"]
     public static let outputExtension = "nmotion"
     public static let help = """
-    import clip.bvh|clip.glb|clip.gltf [additional-clips ...] [--bvh-scale metres-per-unit] --out scene.nmotionproject
+    import clip.bvh|clip.glb|clip.gltf [additional-clips ...] [--bvh-scale metres-per-unit] [--bvh-root channel|add] --out scene.nmotionproject
     contacts project [--mode height|steady --out copy.nmotionproject]
     clips project
     clips project --append clip.bvh [more ...] --out copy.nmotionproject
@@ -241,6 +241,14 @@ public enum Engine {
                 p["scale"] = value
                 arguments.removeSubrange(index...index+1)
             }
+            var rootReading = BVHOffsets.replace
+            if let index = arguments.firstIndex(of:"--bvh-root") {
+                guard index >= 2, index == arguments.count-4, ["channel","add"].contains(arguments[index+1]) else {
+                    throw StudioError("Use --bvh-root channel or --bvh-root add after the input files.")
+                }
+                if arguments[index+1] == "add" { rootReading = .addRoot }
+                arguments.removeSubrange(index...index+1)
+            }
             guard (4...67).contains(arguments.count), arguments[arguments.count-2] == "--out" else { throw StudioError(help) }
             p.input = try Data(contentsOf: source); p.inputName = source.lastPathComponent
             if arguments.count > 4 {
@@ -249,13 +257,21 @@ public enum Engine {
                     return ClipInput(name:url.lastPathComponent,bytes:try Data(contentsOf:url))
                 }
             }
+            if p.clipInputs.contains(where: \.isBVH) { p.bvhOffsets = rootReading }
             let clip = try Clip.load(p)
+            let rootConflict = try p.bvhOffsetConflicts().root
             let destination = URL(fileURLWithPath:arguments.last!)
             for file in arguments[1..<(arguments.count-2)] {
                 try checkDestination(destination, source: URL(fileURLWithPath:file))
             }
             try writeNewProject(p.encoded(), to: destination)
-            return "Imported \(clip.poses.count) frames at 60 Hz."
+            var report = "Imported \(clip.poses.count) frames at 60 Hz."
+            if rootConflict {
+                report += rootReading == .replace ?
+                    "\nThe BVH root has an offset and a position channel. The channel was used alone. Use --bvh-root add to add the offset." :
+                    "\nThe BVH root has an offset and a position channel. The two were added. Use --bvh-root channel to use the channel alone."
+            }
+            return report
         }
         if arguments[0] == "rig", ["glb","gltf"].contains(source.pathExtension.lowercased()) {
             let destination = try out()
@@ -566,7 +582,11 @@ extension Engine {
         try Task.checkCancellation()
         if prior == nil {
             guard renamex_np(staged.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                let code = POSIXErrorCode(rawValue: errno) ?? .EIO
+                if code == .ENOTSUP || code == .EOPNOTSUPP {
+                    throw StudioError(String(localized: "This disk cannot publish an export without the risk of replacing a file. Export to a Mac-formatted disk, then copy the result."))
+                }
+                throw POSIXError(code)
             }
         } else {
             guard try staged.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
