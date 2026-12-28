@@ -86,7 +86,8 @@ extension Project {
     static let originalClipID = UUID(uuid: (0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0))
     var clipInputs: [ClipInput] {
         guard let input else { return [] }
-        return [ClipInput(id: primaryClipID ?? Self.originalClipID, name: inputName ?? name, bytes: input)]
+        return [ClipInput(id: primaryClipID ?? Self.originalClipID, name: inputName ?? name, bytes: input,
+                          animation: inputAnimation)]
             + (additionalClips ?? [])
     }
 
@@ -125,7 +126,7 @@ extension Project {
             next.demoGetups = false
             next.clipTrims = nil
             for key in ["trimStart","trimEnd","leftFoot","rightFoot","cleanFeet","steadyFeet"] { next.values[key] = nil }
-            next.name = (inputs[0].name as NSString).deletingPathExtension
+            next.name = inputs[0].animation == nil ? (inputs[0].name as NSString).deletingPathExtension : inputs[0].name
             next.setInputs(inputs)
             next.bvhOffsets = inputs.contains(where: \.isBVH) ? .replace : nil
         } else {
@@ -219,6 +220,7 @@ extension Project {
         primaryClipID = inputs[0].id == Self.originalClipID ? nil : inputs[0].id
         inputName = inputs[0].name
         input = inputs[0].bytes
+        inputAnimation = inputs[0].animation
         additionalClips = inputs.count == 1 ? nil : Array(inputs.dropFirst())
     }
 
@@ -278,16 +280,16 @@ extension Engine {
         }
         let action: ClipEdit
         let title: String
+        var notes = [String]()
         switch arguments[2] {
         case "--append":
             let paths = arguments[3..<(arguments.count-2)]
             guard paths.count + 1 + (original.additionalClips?.count ?? 0) <= 64 else {
                 throw StudioError("A project accepts at most 64 clips.")
             }
-            action = .append(try paths.map {
-                let file = URL(fileURLWithPath:$0)
-                return ClipInput(name:file.lastPathComponent, bytes:try Data(contentsOf:file))
-            })
+            let files = try paths.map { try ClipFile(URL(fileURLWithPath:$0)) }
+            notes = files.flatMap(\.notes)
+            action = .append(files.flatMap(\.takes))
             title = "Add Clips"
         case "--remove" where arguments.count == 6:
             action = .remove(try clipID())
@@ -308,6 +310,8 @@ extension Engine {
         let summary = try report(spans)
         if original != updated { try history.record(updated.encoded(), op:title) }
         try history.encoded().write(to:destination, options:.withoutOverwriting)
+        // The report is JSON. Keep it whole on standard output.
+        for note in notes { FileHandle.standardError.write(Data((note + "\n").utf8)) }
         return summary
     }
 }

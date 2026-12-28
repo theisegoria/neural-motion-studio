@@ -175,9 +175,8 @@ extension Database {
         var rig = try project.retarget?.decode() ?? RetargetRig(clip)
         if project.retarget == nil {
             _ = try Clip.restRotations(project)
-            if let data = project.input, !data.starts(with:"HIERARCHY".utf8),
-               project.inputName?.lowercased().hasSuffix(".bvh") != true {
-                let source = try GLTF(data).skeleton()
+            if let input = project.clipInputs.first, !input.isBVH {
+                let source = try GLTF(input.bytes).skeleton(everyAnimation:input.animation != nil)
                 guard source.names == clip.names, source.parents == clip.parents else {
                     throw StudioError("Source rig differs from the motion.")
                 }

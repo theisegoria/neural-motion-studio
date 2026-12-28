@@ -45,8 +45,12 @@ enum MotionHoldout {
 
         static func read(_ p: Project, tag: String) throws -> Take {
             guard !p.hasGetups else { throw StudioError("Use locomotion clips without tagged recovery for holdout.") }
-            let origins = [p.input.map(RetargetBinding.hash) ?? "Switchback"] +
-                (p.additionalClips ?? []).map { RetargetBinding.hash($0.bytes) }
+            var origins = p.input == nil ? ["Switchback"] : [String]()
+            for input in p.clipInputs {
+                let hash = RetargetBinding.hash(input.bytes)
+                // Several animations of one file have one origin.
+                if input.animation == nil || !origins.contains(hash) { origins.append(hash) }
+            }
             let db = try Database(project:p)
             return try Take(db,labels:db.clip.segments.indices.map { "\(tag)-\($0+1)" },origins:origins)
         }

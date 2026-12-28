@@ -38,6 +38,7 @@ struct GLTF {
             let sampler: Int
             let target: Target
         }
+        let name: String?
         let samplers: [Sampler]
         let channels: [Channel]
     }
@@ -52,7 +53,8 @@ struct GLTF {
     private let file: GLTFFile
     private let bytes: [Data]
     var nodes: [Node] { file.nodes }
-    var animation: Animation? { file.animations?.first }
+    var animations: [Animation] { file.animations ?? [] }
+    var animation: Animation? { animations.first }
     var shapes: [Shape] { file.meshes ?? [] }
     var skins: [Skin] { file.skins ?? [] }
     let parents: [Int]

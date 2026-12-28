@@ -19,8 +19,10 @@ extension GLTF {
 
     /// Morph weights animate the mesh, not a rigid transform. Keep a mesh node
     /// only when a skin, a transform channel or the joint hierarchy needs it.
-    func skeleton() throws -> Skeleton {
-        let ids = try jointIDs(includingMorphTargets:false)
+    /// Takes that name their animation count the joints of every animation, so all takes
+    /// of one file share names and parents. Others keep the layout of the first animation.
+    func skeleton(everyAnimation: Bool = false) throws -> Skeleton {
+        let ids = try jointIDs(includingMorphTargets:false,everyAnimation:everyAnimation)
         let slots = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
         var rest = Pose(t: [],q: [])
         for id in ids {
@@ -37,9 +39,9 @@ extension GLTF {
     }
 
     /// Only legacy project migration needs the old ordering, which counted morph targets.
-    fileprivate func jointIDs(includingMorphTargets: Bool) throws -> [Int] {
+    fileprivate func jointIDs(includingMorphTargets: Bool, everyAnimation: Bool = false) throws -> [Int] {
         var animated = Set<Int>()
-        for channel in animation?.channels ?? [] {
+        for channel in animations.prefix(everyAnimation ? animations.count : 1).flatMap(\.channels) {
             guard let id = channel.target.node, nodes.indices.contains(id) else { throw StudioError("Invalid animated node.") }
             if includingMorphTargets || channel.target.path != "weights" { animated.insert(id) }
         }
@@ -146,10 +148,10 @@ extension Project {
     /// Numeric selections refer to the first source's joint order. Use the
     /// original node IDs, even if two joints have similar or generated names.
     mutating func resolveLegacyJointSlots() throws {
-        guard rigidJointSlots != true, hasJointSlots, let input,
+        guard rigidJointSlots != true, hasJointSlots, let input, inputAnimation == nil,
               inputName?.lowercased().hasSuffix(".bvh") != true, !input.starts(with:"HIERARCHY".utf8) else { return }
         let scene = try GLTF(input)
-        guard scene.animation?.channels.contains(where: { $0.target.path == "weights" }) == true else { return }
+        guard scene.animations.first?.channels.contains(where: { $0.target.path == "weights" }) == true else { return }
         let old = try scene.jointIDs(includingMorphTargets:true)
         let current = try scene.jointIDs(includingMorphTargets:false)
         func slot(_ index: Int) throws -> Int {
@@ -209,15 +211,18 @@ extension Clip {
     /// Non-identity rest rotations of the project's source joints by name. BVH and the
     /// built-in sample rest at identity. Every clip must share one rest pose.
     static func restRotations(_ p: Project) throws -> [String:SIMD4<Float>] {
-        guard let data = p.input else { return [:] }
-        func read(_ data: Data,_ name: String) throws -> ([String],[Q?])? {
-            if name.lowercased().hasSuffix(".bvh") || data.starts(with:"HIERARCHY".utf8) { return nil }
-            let skeleton = try GLTF(data).skeleton()
+        let inputs = p.clipInputs
+        guard let primary = inputs.first else { return [:] }
+        func read(_ input: ClipInput) throws -> ([String],[Q?])? {
+            if input.isBVH { return nil }
+            let skeleton = try GLTF(input.bytes).skeleton(everyAnimation:input.animation != nil)
             return (skeleton.names,try skeleton.referenceRotations("source"))
         }
-        let first = try read(data,p.inputName ?? "")
-        for input in p.additionalClips ?? [] {
-            let next = try read(input.bytes,input.name)
+        let first = try read(primary)
+        for (previous,input) in zip(inputs,inputs.dropFirst()) {
+            // Takes of one file share its rest pose.
+            if input.animation != nil, previous.animation != nil, input.bytes == previous.bytes { continue }
+            let next = try read(input)
             let a = first?.1 ?? [], b = next?.1 ?? []
             let same = (0..<max(a.count,b.count)).allSatisfy { j in
                 let u = j < a.count ? a[j] ?? identityQ : identityQ, v = j < b.count ? b[j] ?? identityQ : identityQ

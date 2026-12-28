@@ -46,14 +46,16 @@ struct Pose: Sendable {
 public struct ClipInput: Codable, Equatable, Sendable, Identifiable {
     public let id: UUID
     public let name: String
-    public let bytes: Data
+    public internal(set) var bytes: Data
+    /// The glTF animation this take reads. Nil means the file's first, and is never written.
+    let animation: Int?
     public init(name: String, bytes: Data) {
         self.init(id: UUID(), name: name, bytes: bytes)
     }
-    init(id: UUID, name: String, bytes: Data) {
-        self.id = id; self.name = name; self.bytes = bytes
+    init(id: UUID, name: String, bytes: Data, animation: Int? = nil) {
+        self.id = id; self.name = name; self.bytes = bytes; self.animation = animation
     }
-    var isBVH: Bool { name.lowercased().hasSuffix(".bvh") || bytes.starts(with: "HIERARCHY".utf8) }
+    var isBVH: Bool { animation == nil && (name.lowercased().hasSuffix(".bvh") || bytes.starts(with: "HIERARCHY".utf8)) }
 }
 
 /// How a BVH joint combines its OFFSET with position channels.
@@ -171,20 +173,24 @@ struct Clip: Sendable {
     }
 
     static func concatenate(_ p: Project) throws -> Clip {
-        guard let data = p.input else { return try demo() }
-        func parse(_ data: Data,_ name: String) throws -> Clip {
-            if name.lowercased().hasSuffix(".bvh") || data.starts(with: "HIERARCHY".utf8) {
-                var parser = try BVH(data: data)
+        let inputs = p.clipInputs
+        guard let first = inputs.first else { return try demo() }
+        var scene: (bytes: Data, value: GLTF)?
+        func parse(_ input: ClipInput) throws -> Clip {
+            if input.isBVH {
+                var parser = try BVH(data: input.bytes)
                 return try parser.read(scale: Float(p["scale"]), offsets: p.bvhOffsets ?? .add)
             }
-            return try gltf(GLTF(data))
+            // Read a file once for all of its takes.
+            if scene?.bytes != input.bytes { scene = (input.bytes, try GLTF(input.bytes)) }
+            return try gltf(scene!.value, animation: input.animation)
         }
-        let primary = try parse(data,p.inputName ?? "")
-        guard let extras = p.additionalClips, !extras.isEmpty else { return primary }
+        let primary = try parse(first)
+        guard inputs.count > 1 else { return primary }
         var frames = primary.poses, cuts = [frames.count]
-        for input in extras {
+        for input in inputs.dropFirst() {
             try Task.checkCancellation()
-            let next = try parse(input.bytes,input.name)
+            let next = try parse(input)
             guard next.names == primary.names, next.parents == primary.parents else {
                 throw StudioError("\(input.name) does not match the first clip’s joint names and parent order.")
             }
@@ -383,9 +389,12 @@ private enum GLTFInterpolation: String {
 }
 
 extension Clip {
-    static func gltf(_ g: GLTF) throws -> Clip {
-        guard let animation = g.animation else { throw StudioError("This glTF has no animation.") }
-        let skeleton = try g.skeleton()
+    /// `index` nil reads the first animation with the joints that it and the skin name.
+    static func gltf(_ g: GLTF, animation index: Int? = nil) throws -> Clip {
+        guard !g.animations.isEmpty else { throw StudioError("This glTF has no animation.") }
+        guard g.animations.indices.contains(index ?? 0) else { throw StudioError("This glTF has no animation \((index ?? 0) + 1).") }
+        let animation = g.animations[index ?? 0]
+        let skeleton = try g.skeleton(everyAnimation: index != nil)
         let ids = skeleton.ids, rest = skeleton.rest
         let slots = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
         var tracks: [(Int, Bool, GLTFInterpolation, [Float],[Float])] = []

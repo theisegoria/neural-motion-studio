@@ -250,13 +250,13 @@ public enum Engine {
                 arguments.removeSubrange(index...index+1)
             }
             guard (4...67).contains(arguments.count), arguments[arguments.count-2] == "--out" else { throw StudioError(help) }
-            p.input = try Data(contentsOf: source); p.inputName = source.lastPathComponent
-            if arguments.count > 4 {
-                p.additionalClips = try arguments[2..<(arguments.count-2)].map {
-                    let url = URL(fileURLWithPath:$0)
-                    return ClipInput(name:url.lastPathComponent,bytes:try Data(contentsOf:url))
-                }
+            let files = try arguments[1..<(arguments.count-2)].map { try ClipFile(URL(fileURLWithPath:$0)) }
+            let takes = files.flatMap(\.takes)
+            guard takes.count <= 64 else {
+                throw StudioError("These files hold \(takes.count) takes. A project accepts at most 64.")
             }
+            p.input = takes[0].bytes; p.inputName = takes[0].name; p.inputAnimation = takes[0].animation
+            if takes.count > 1 { p.additionalClips = Array(takes.dropFirst()) }
             if p.clipInputs.contains(where: \.isBVH) { p.bvhOffsets = rootReading }
             let clip = try Clip.load(p)
             let rootConflict = try p.bvhOffsetConflicts().root
@@ -266,6 +266,8 @@ public enum Engine {
             }
             try writeNewProject(p.encoded(), to: destination)
             var report = "Imported \(clip.poses.count) frames at 60 Hz."
+            if takes.count > files.count { report += "\nTakes: " + takes.map(\.name).joined(separator:", ") + "." }
+            for note in files.flatMap(\.notes) { report += "\n" + note }
             if rootConflict {
                 report += rootReading == .replace ?
                     "\nThe BVH root has an offset and a position channel. The channel was used alone. Use --bvh-root add to add the offset." :

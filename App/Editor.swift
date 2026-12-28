@@ -39,6 +39,7 @@ struct Editor: View {
     @State private var replacing = false
     @State private var clipJob: Task<Void, Never>?
     @State private var clipIssue: String?
+    @State private var importNotes: String?
     @State private var failure: String?
     @State private var rendererFailure: String?
     @State private var output: URL?
@@ -141,6 +142,13 @@ struct Editor: View {
             Button("OK") { clipIssue = nil }
         } message: {
             Text(studioString(clipIssue ?? ""))
+        }
+        .alert("Some animations were left out.", isPresented:Binding(
+            get:{ importNotes != nil }, set:{ if !$0 { importNotes = nil } }
+        )) {
+            Button("OK") { importNotes = nil }
+        } message: {
+            Text(verbatim:importNotes ?? "")
         }
         .background {
             Button("Export…") { page = Workspace.names.count-1; save() }
@@ -537,13 +545,14 @@ struct Editor: View {
         guard !urls.isEmpty else { return }
         submitEdit(title: replace ? "Import Clips" : "Add Clips") {
             guard urls.count <= 64 else { throw StudioError("Select 1 to 64 clips.") }
-            let inputs = try urls.map { url in
+            let files = try urls.map { url in
                 try Task.checkCancellation()
                 let scope = url.startAccessingSecurityScopedResource()
                 defer { if scope { url.stopAccessingSecurityScopedResource() } }
-                return ClipInput(name:url.lastPathComponent,bytes:try Data(contentsOf:url))
+                return try ClipFile(url)
             }
-            return replace ? .replace(inputs) : .append(inputs)
+            let inputs = files.flatMap(\.takes)
+            return (replace ? .replace(inputs) : .append(inputs), files.flatMap(\.notes))
         }
     }
 
@@ -556,17 +565,17 @@ struct Editor: View {
         case .append: "Add Clips"
         case .replace: "Import Clips"
         }
-        submitEdit(title:title) { edit }
+        submitEdit(title:title) { (edit, []) }
     }
 
-    private func submitEdit(title: String, makeEdit: @escaping @Sendable () throws -> ClipEdit) {
+    private func submitEdit(title: String, makeEdit: @escaping @Sendable () throws -> (ClipEdit, [String])) {
         guard clipJob == nil else { return }
         let source = document.project
         let generation = document.restoreGeneration
         playing = false
         clipIssue = nil
         let worker = Task.detached(priority:.userInitiated) {
-            let edit = try makeEdit()
+            let (edit, notes) = try makeEdit()
             let (next, spans) = try source.validatedEdit(edit)
             let focus: UUID?
             switch edit {
@@ -576,12 +585,12 @@ struct Editor: View {
             }
             let start = spans.first { $0.id == focus && $0.count > 0 }?.offset ?? 0
             let count = spans.last?.end ?? 1
-            return (next, (Double(start) + 0.5) / Double(max(1,count)))
+            return (next, (Double(start) + 0.5) / Double(max(1,count)), notes)
         }
         clipJob = Task {
             defer { clipJob = nil }
             do {
-                let (next, position) = try await withTaskCancellationHandler {
+                let (next, position, notes) = try await withTaskCancellationHandler {
                     try await worker.value
                 } onCancel: { worker.cancel() }
                 try Task.checkCancellation()
@@ -600,6 +609,7 @@ struct Editor: View {
                 recoveryChoice = 0
                 time = position
                 refreshID += 1
+                if !notes.isEmpty { importNotes = notes.joined(separator:"\n") }
             } catch is CancellationError {
                 return
             } catch {

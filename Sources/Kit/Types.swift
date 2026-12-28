@@ -54,6 +54,8 @@ public struct Project: Codable, Sendable, Equatable {
     public var matchTag: String?
     public var additionalClips: [ClipInput]?
     var primaryClipID: UUID?
+    /// The glTF animation of the first clip. Nil reads the first one, as before takes named theirs.
+    var inputAnimation: Int?
     /// Nil in projects saved before the reading was stored, which add the channel to OFFSET.
     public var bvhOffsets: BVHOffsets?
     var clipTrims: [ClipWindow]?
@@ -71,6 +73,7 @@ public struct Project: Codable, Sendable, Equatable {
 
     public static func read(_ data: Data) throws -> Project {
         var project = try HistoryTimeline.decodeDocument(Self.self, from: data, tool: Studio.cli)
+        try project.restoreSharedFiles()
         guard project.format == Studio.identifier, project.version == 1 else {
             throw StudioError("This file is for another tool or project version.")
         }
@@ -105,7 +108,31 @@ public struct Project: Codable, Sendable, Equatable {
     public func encoded() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
-        return try encoder.encode(self)
+        return try encoder.encode(sharingFiles())
+    }
+
+    /// Takes of one file embed it once. A clip that names its animation and holds no bytes
+    /// uses the file of the clip before it.
+    private func sharingFiles() -> Project {
+        var copy = self
+        var previous = input
+        for i in (additionalClips ?? []).indices {
+            let clip = additionalClips![i]
+            if clip.animation != nil, clip.bytes == previous { copy.additionalClips![i].bytes = Data() }
+            previous = clip.bytes
+        }
+        return copy
+    }
+
+    private mutating func restoreSharedFiles() throws {
+        var previous = input
+        for i in (additionalClips ?? []).indices {
+            if additionalClips![i].animation != nil, additionalClips![i].bytes.isEmpty {
+                guard let previous, !previous.isEmpty else { throw StudioError("A take refers to a missing glTF file.") }
+                additionalClips![i].bytes = previous
+            }
+            previous = additionalClips![i].bytes
+        }
     }
 }
 
