@@ -20,6 +20,12 @@ import StudioKit
         .defaultSize(width: 610, height: 490)
         .restorationBehavior(.disabled)
         .commandsRemoved()
+        WindowGroup("Check Clips", for: ClipCheckSelection.self) { $selection in
+            ClipCheckView(selection: selection)
+        }
+        .defaultSize(width: 900, height: 600)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
         Settings {
             Form {
                 Toggle("Show viewport metrics", isOn: $showMetrics)

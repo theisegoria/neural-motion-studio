@@ -308,7 +308,8 @@ struct BVH {
         return found
     }
 
-    mutating func read(scale: Float, offsets reading: BVHOffsets = .add, capture: (count: Int, rate: Double)? = nil) throws -> Clip {
+    /// The file's own poses and time step, before import resamples them.
+    mutating func keys(scale: Float, offsets reading: BVHOffsets = .add, capture: (count: Int, rate: Double)? = nil) throws -> (poses: [Pose], step: Float) {
         try expect("HIERARCHY"); try expect("ROOT"); try joint(-1)
         try expect("MOTION"); try expect("Frames")
         guard let count = Int(try next()), (2...72_000).contains(count), count * names.count < 2_000_000 else { throw StudioError("Invalid BVH frame count.") }
@@ -337,6 +338,16 @@ struct BVH {
         if capture != nil && i != tokens.count {
             throw StudioError("Unexpected data after the last capture frame.")
         }
+        return (poses, dt)
+    }
+
+    mutating func read(scale: Float, offsets reading: BVHOffsets = .add, capture: (count: Int, rate: Double)? = nil) throws -> Clip {
+        let (poses, dt) = try keys(scale: scale, offsets: reading, capture: capture)
+        return try clip(poses, step: dt)
+    }
+
+    func clip(_ poses: [Pose], step dt: Float) throws -> Clip {
+        let count = poses.count, duration = Float(count-1) * dt
         // Preserve the 60 Hz tick count and interior samples. The nearest
         // final tick can precede the last authored frame (e.g. 25 Hz BVH).
         let lastTick = Int((duration * 60).rounded())
@@ -351,7 +362,7 @@ struct BVH {
     }
 }
 
-private enum GLTFInterpolation: String {
+enum GLTFInterpolation: String {
     case step = "STEP"
     case linear = "LINEAR"
     case cubic = "CUBICSPLINE"
@@ -391,13 +402,36 @@ private enum GLTFInterpolation: String {
 extension Clip {
     /// `index` nil reads the first animation with the joints that it and the skin name.
     static func gltf(_ g: GLTF, animation index: Int? = nil) throws -> Clip {
+        try GLTFCurves(g, animation: index).clip()
+    }
+}
+
+/// The validated translation and rotation curves of one animation, as authored.
+struct GLTFCurves {
+    struct Track {
+        let joint: Int, rotation: Bool
+        let interpolation: GLTFInterpolation
+        let times, values: [Float]
+
+        /// One authored key, without the tangents of a cubic curve.
+        func key(_ i: Int) -> SIMD4<Float> {
+            let width = rotation ? 4 : 3
+            let base = interpolation == .cubic ? (3*i + 1)*width : i*width
+            return SIMD4(values[base],values[base+1],values[base+2],rotation ? values[base+3] : 0)
+        }
+    }
+    let skeleton: GLTF.Skeleton
+    let tracks: [Track]
+    let duration: Float
+
+    init(_ g: GLTF, animation index: Int?) throws {
         guard !g.animations.isEmpty else { throw StudioError("This glTF has no animation.") }
         guard g.animations.indices.contains(index ?? 0) else { throw StudioError("This glTF has no animation \((index ?? 0) + 1).") }
         let animation = g.animations[index ?? 0]
         let skeleton = try g.skeleton(everyAnimation: index != nil)
-        let ids = skeleton.ids, rest = skeleton.rest
+        let ids = skeleton.ids
         let slots = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
-        var tracks: [(Int, Bool, GLTFInterpolation, [Float],[Float])] = []
+        var tracks = [Track]()
         var properties = Set<String>()
         var duration: Float = 0
         var total = 0
@@ -441,12 +475,21 @@ extension Clip {
                     guard simd_length_squared(key) > 1e-8 else { throw StudioError("Invalid rotation key.") }
                 }
             }
-            tracks.append((j,rotation,interpolation,times,values))
+            tracks.append(Track(joint:j,rotation:rotation,interpolation:interpolation,times:times,values:values))
         }
+        self.skeleton = skeleton
+        self.tracks = tracks
+        self.duration = duration
+    }
+
+    func clip() throws -> Clip {
+        let ids = skeleton.ids, rest = skeleton.rest
         let count = Int((duration*60).rounded()) + 1
         guard count >= 2, !tracks.isEmpty, count * ids.count < 2_000_000, tracks.count <= ids.count * 2 else { throw StudioError("Invalid or oversized animation.") }
         var poses = Array(repeating: rest, count: count)
-        for (j, rotation, interpolation, times, values) in tracks {
+        for track in tracks {
+            let j = track.joint, rotation = track.rotation, interpolation = track.interpolation
+            let times = track.times, values = track.values
             var a = 0
             for f in 0..<count {
                 if f.isMultiple(of: 1024) { try Task.checkCancellation() }

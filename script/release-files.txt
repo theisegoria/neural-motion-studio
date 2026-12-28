@@ -27,6 +27,7 @@ Runtime/nmotion_stance.h
 Runtime/studiolink.h
 THIRD_PARTY_NOTICES.md
 docs/Benchmarks.md
+docs/ClipCheck.md
 docs/Engine.md
 docs/HANDOFF.md
 docs/MOTION_CAPTURE.md

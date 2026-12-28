@@ -128,6 +128,9 @@ struct Editor: View {
         }
         .onChange(of:recoveryChoice) { _,_ in time = 0; fitZoom() }
         .onDisappear { run.cancel(); exportJob?.cancel(); previews.cancel(); clipJob?.cancel() }
+        .onAppear {
+            if let start = EditorStart.take(document.project) { page = 1; time = start }
+        }
         .onChange(of:request,initial:true) { _,input in refresh(input) }
         .task(id:playing && scenePhase != .background) { await playback() }
         .fileImporter(isPresented:$importing,allowedContentTypes:Engine.inputExtensions.map { UTType(filenameExtension:$0) ?? .data },allowsMultipleSelection:isMotion) { result in

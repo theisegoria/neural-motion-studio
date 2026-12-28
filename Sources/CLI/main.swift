@@ -15,7 +15,16 @@ let usage = """
 \(StudioLink.usage)
 \(HistoryCommand.usage)
 \(CaptureImport.usage)
+\(ClipCheck.usage)
 """
+
+/// Newer commands report 0, 1 or 64. The others keep 1 for every error.
+func finish(_ result: (output: String, error: String?, code: Int32)) -> Never {
+    if !result.output.isEmpty { print(result.output) }
+    if let error = result.error { FileHandle.standardError.write(Data(("\(Studio.cli): \(error)\n").utf8)) }
+    exit(result.code)
+}
+if args.first == "check" { finish(ClipCheck.command(Array(args.dropFirst()))) }
 
 func read(_ path: String) throws -> Project {
     try Project.read(Data(contentsOf: URL(fileURLWithPath: path)))

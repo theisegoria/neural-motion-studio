@@ -84,6 +84,8 @@ public enum ClipEdit: Sendable {
 extension Project {
     /// Existing v1 documents store source zero directly, without an identity.
     static let originalClipID = UUID(uuid: (0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0))
+    /// Every import gives its clips new identities, so this tells two opened files apart.
+    public var firstClipID: UUID { primaryClipID ?? Self.originalClipID }
     var clipInputs: [ClipInput] {
         guard let input else { return [] }
         return [ClipInput(id: primaryClipID ?? Self.originalClipID, name: inputName ?? name, bytes: input,
