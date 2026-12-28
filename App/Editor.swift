@@ -314,13 +314,8 @@ struct Editor: View {
                         .help("Overlay the matched pose on the mannequin.")
                 }
                 characterDisplay
-                Button("Fit",systemImage:"viewfinder") { resetCamera() }
-                    .fixedSize().keyboardShortcut("0",modifiers:.command)
-                    .accessibilityLabel("Fit character in view")
-                    .help("Reset the camera and fit the whole character in view.")
-                Slider(value:$camera.zoom,in:0.35...3) { Text("Zoom") }
-                    .labelsHidden().frame(minWidth:38,idealWidth:76,maxWidth:76)
-                Text(camera.zoom,format:.percent.precision(.fractionLength(0))).monospacedDigit().frame(width:40)
+                fitButton.layoutPriority(1)
+                zoomControl.layoutPriority(2)
             }
         }.padding(.horizontal,12).frame(height:36).font(.caption).controlSize(.small)
     }
@@ -333,6 +328,29 @@ struct Editor: View {
             HStack(spacing:8) { Text("Playback").fixedSize().accessibilityHidden(true); slider }
             slider
         }.frame(maxWidth:145)
+    }
+
+    private var fitButton: some View {
+        // The title needs more room in some languages, so a narrow window keeps the icon.
+        let button = Button("Fit",systemImage:"viewfinder") { resetCamera() }
+            .keyboardShortcut("0",modifiers:.command)
+            .accessibilityLabel("Fit character in view")
+            .help("Reset the camera and fit the whole character in view.")
+        return ViewThatFits(in:.horizontal) {
+            button.fixedSize()
+            button.labelStyle(.iconOnly).fixedSize()
+        }
+    }
+
+    private var zoomControl: some View {
+        // In a narrow window, job status and Cancel take this space until the job ends.
+        let slider = Slider(value:$camera.zoom,in:0.35...3) { Text("Zoom") }.labelsHidden()
+        let percent = Text(camera.zoom,format:.percent.precision(.fractionLength(0))).monospacedDigit().frame(width:40)
+        return ViewThatFits(in:.horizontal) {
+            HStack(spacing:10) { slider.frame(width:76); percent }
+            HStack(spacing:10) { slider.frame(width:48); percent }
+            Color.clear.frame(width:0,height:0)
+        }
     }
 
     private var characterDisplay: some View {
