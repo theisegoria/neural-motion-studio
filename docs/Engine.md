@@ -60,7 +60,7 @@ For a world-space root, parent-local velocities and either a host-selected targe
 
 Select **Clips**, click **Set start** at the first pose and scrub to the last pose. Choose Plant or Lift independently for either foot and add an optional label. **Add range** saves inclusive overrides in the project. Later explicit overrides take priority on overlapping frames. Auto leaves earlier values alone. Click a range to return to its start or delete it to restore the underlying contact estimates. Replacing the source clears the old ranges.
 
-With playback paused, focus the contact timeline and use the left and right arrow keys to step one source frame at a time. Stepping crosses cuts and stops at the first or last frame. Clicking a contact or jumping to a saved range places the playhead in the centre of the selected frame.
+With playback paused, focus the contact timeline and use the left and right arrow keys to step one source frame at a time. Stepping crosses cuts and stops at the first or last frame. A plain click or drag moves the playhead and edits nothing. Option-click the left or right contact lane to switch that foot between plant and lift at that frame. This or jumping to a saved range places the playhead in the centre of the selected frame.
 
 The AABB search rejects whole 256-frame blocks, then 16-frame pages, using the same weighted distance as the exhaustive C implementation. Search ties go to the earliest frame. The projector trains on recorded features and augmented steering queries paired with nearest records. The previous segment is advanced through a search boundary before the local transform offset decays.
 
@@ -267,7 +267,7 @@ Use **Import** to load one or more compatible clips. **Mirror motion** swaps lef
 neural-motion mirror walk.nmotionproject --out reflected.nmotionproject
 ```
 
-**Clips** supports trimming, tags and manual foot contacts. Select **Build Features** to move to Match. Run the timeline, drag to orbit and use WASD in the focused viewport or a connected gamepad for temporary steering. Use the five inspector weights to adjust the database query. **Both** shares the camera and steering between the two viewports. The three Train charts show measured prediction errors in diagnostic-sample order, not optimizer epochs.
+**Clips** supports trimming, tags and manual foot contacts. Select **Continue to Match** to move to Match, or **Export Clips…** to write the takes as animation files. Run the timeline, drag to orbit and use WASD in the focused viewport or a connected gamepad for temporary steering. Use the five inspector weights to adjust the database query. **Both** shares the camera and steering between the two viewports. The three Train charts show measured prediction errors in diagnostic-sample order, not optimizer epochs.
 
 **Export** offers a controller file, database, Core ML and ONNX graphs, pose arrays, or the C99 and Swift runtime folder. Choose a new destination for folder exports.
 

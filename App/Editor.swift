@@ -9,6 +9,23 @@ import GameController
     var motionCache: MotionCache { MotionCache.forDocument(self) }
 }
 
+private struct ExportFailure: Equatable {
+    var message: String
+    var movie = false
+}
+
+/// Keeps the save panel open when a folder export names something that exists. AppKit asks here
+/// before it offers to replace.
+private final class NewFolderPanel: NSObject, NSOpenSavePanelDelegate {
+    func panel(_ sender: Any, userEnteredFilename filename: String, confirmed okFlag: Bool) -> String? {
+        guard okFlag, let panel = sender as? NSSavePanel, let folder = panel.directoryURL,
+              (try? FileManager.default.attributesOfItem(atPath:folder.appendingPathComponent(filename).path)) != nil else { return filename }
+        panel.message = studioString("A file or folder with this name already exists. Choose a new name. Nothing was replaced.")
+        NSSound.beep()
+        return nil
+    }
+}
+
 private struct Request: Equatable, Sendable {
     var project: Project
     var page,mode,revision: Int
@@ -41,9 +58,12 @@ struct Editor: View {
     @State private var clipIssue: String?
     @State private var importNotes: String?
     @State private var failure: String?
+    @State private var exportFailure: ExportFailure?
+    @State private var confirmingSample = false
+    @State private var previewCancelled = false
     @State private var rendererFailure: String?
     @State private var output: URL?
-    @State private var exportChoice = "Model"
+    @SceneStorage("exportChoice") private var exportChoice = "Model"
     @State private var exporting = false
     @State private var movieProgress: Double?
     @State private var busy = false
@@ -112,7 +132,7 @@ struct Editor: View {
             if active, let i = event.object as? Int, Workspace.names.indices.contains(i) { page = i }
         }
         .onChange(of:page) { _,_ in
-            playing = false; mode = 0; status = nil; failure = nil; stick = nil
+            playing = false; mode = 0; status = nil; failure = nil; exportFailure = nil; output = nil; stick = nil
             // This also covers Review in Clips from Export. Keep the viewing
             // angle, but never carry a narrow comparison pane's zoom into Clips.
             fitZoom()
@@ -140,6 +160,12 @@ struct Editor: View {
             case .failure(let error): failure = error.localizedDescription
             }
         }
+        .confirmationDialog("Replace your clips with the sample?",isPresented:$confirmingSample) {
+            Button("Use Sample",role:.destructive) {
+                document.change(Project(),undo:undo,name:"Use Sample"); failure = nil; refreshID += 1
+            }
+            Button("Cancel",role:.cancel) {}
+        } message: { Text("This removes the clips, annotations and settings from the project. You can undo it. The original files stay on disk.") }
         .alert("The clip edit could not be applied.", isPresented:Binding(
             get:{ clipIssue != nil }, set:{ if !$0 { clipIssue = nil } }
         )) {
@@ -164,15 +190,28 @@ struct Editor: View {
 
     private var content: some View {
         VStack(spacing:0) {
+            if let exportFailure {
+                HStack {
+                    Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityHidden(true)
+                    VStack(alignment:.leading,spacing:2) {
+                        Text(studioString(exportFailure.message)).lineLimit(3).font(.callout)
+                        Text("The project is unchanged.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Try Again…") { exportFailure.movie ? saveComparison() : save() }
+                        .disabled(exporting || clipJob != nil)
+                    Button("Dismiss",systemImage:"xmark") { self.exportFailure = nil }.labelStyle(.iconOnly).buttonStyle(.borderless)
+                }.padding(10)
+            }
             if let issue = failure ?? rendererFailure {
                 HStack {
                     Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange)
                     VStack(alignment:.leading,spacing:2) {
                         Text(studioString(issue)).lineLimit(2).font(.callout)
-                        Text("Check the source and settings, or use the sample.").font(.caption).foregroundStyle(.secondary)
+                        Text("Check the source and settings.").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Use Sample") { document.change(Project(),undo:undo,name:"Use Sample"); failure = nil; refreshID += 1 }
+                    if document.project.input != nil { Button("Use Sample…") { confirmingSample = true } }
                 }.padding(10)
             }
             if page == 3 {
@@ -233,6 +272,10 @@ struct Editor: View {
             }
         } else if failure != nil {
             ContentUnavailableView("Preview unavailable",systemImage:Workspace.icons[page])
+        } else if previewCancelled {
+            ContentUnavailableView {
+                Label("Preview cancelled",systemImage:Workspace.icons[page])
+            } actions: { Button("Try Again") { refreshID += 1 } }
         } else { ProgressView("Preparing preview…").frame(maxWidth:.infinity,maxHeight:.infinity) }
     }
 
@@ -246,13 +289,17 @@ struct Editor: View {
             }
             if clipJob != nil || run.running || exporting || (busy && !playing) {
                 ProgressView().controlSize(.small)
-                if clipJob != nil { Text("Checking clips…") }
-                else if run.running { Text(LocalizedStringKey(run.paused ? "Paused" : run.status)).lineLimit(1) }
-                else if let movieProgress { Text(movieProgress, format: .percent).monospacedDigit() }
+                // Cancel stops only the job named here. The order matches cancel().
+                if let movieProgress { Text(movieProgress, format: .percent).monospacedDigit() }
                 else if exporting { Text("Saving…") }
-                Button("Cancel") { cancel() }.keyboardShortcut(".",modifiers:.command)
+                else if clipJob != nil { Text("Checking clips…") }
+                else if run.running { Text(LocalizedStringKey(run.paused ? "Paused" : run.status)).lineLimit(1) }
+                Button(exporting ? "Cancel Export" : clipJob == nil && run.running ? "Cancel Training" : "Cancel") { cancel() }
+                    .keyboardShortcut(".",modifiers:.command)
             } else if let output {
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([output]) }
+                Label("Exported \(output.lastPathComponent)",systemImage:"checkmark.circle").lineLimit(1).truncationMode(.middle)
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([output]) }.fixedSize()
+                Button("Dismiss",systemImage:"xmark") { self.output = nil }.labelStyle(.iconOnly).buttonStyle(.borderless)
             } else if let status {
                 Text(LocalizedStringKey(status)).font(.caption).lineLimit(1)
             } else if hints && !canPlay && page != 3 && !exportingPage {
@@ -308,7 +355,11 @@ struct Editor: View {
         camera = Camera()
     }
     private func cancel() {
-        clipJob?.cancel(); run.cancel(); previews.cancel(); exportJob?.cancel(); busy = false; playing = false
+        if exporting { exportJob?.cancel(); return }
+        if let clipJob { clipJob.cancel() }
+        else if run.running { run.cancel() }
+        else { previews.cancel(); busy = false; previewCancelled = frame == nil }
+        playing = false
         status = "Cancelled"
     }
 
@@ -340,6 +391,7 @@ struct Editor: View {
             return
         }
         busy = true
+        previewCancelled = false
         let session = document.motionCache
         previews.submit {
             try Engine.stage(input.project,page:input.page,mode:input.mode,time:input.time,
@@ -373,7 +425,7 @@ struct Editor: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         exporting = true
         movieProgress = 0
-        failure = nil
+        exportFailure = nil
         output = nil
         exportJob = Task {
             defer { exporting = false; movieProgress = nil }
@@ -384,10 +436,20 @@ struct Editor: View {
                     try await ComparisonMovie.write(snapshot, camera: view, mannequin: mannequin,
                                                     overlay: overlay, to: staged) { movieProgress = $0 }
                 }
-                output = url
+                finished(url)
             } catch is CancellationError { status = "Cancelled" }
-            catch { failure = error.localizedDescription }
+            catch { failed(error,movie:true) }
         }
+    }
+
+    private func finished(_ url: URL) {
+        output = url
+        AccessibilityNotification.Announcement(String(localized:"Exported \(url.lastPathComponent)")).post()
+    }
+
+    private func failed(_ error: Error, movie: Bool) {
+        exportFailure = ExportFailure(message:error.localizedDescription,movie:movie)
+        AccessibilityNotification.Announcement(studioString(error.localizedDescription)).post()
     }
 
     private func save() {
@@ -398,18 +460,21 @@ struct Editor: View {
         guard let item = Workspace.exports.first(where:{ $0.id == choice }) else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = source.name + (item.destination.hasPrefix(".") ? item.destination : " " + item.destination)
+        // A folder export never replaces anything. Say so in the panel, before it offers to replace.
+        let guardian = NewFolderPanel()
+        if !item.destination.hasPrefix(".") { panel.delegate = guardian }
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
         // The save panel can agree to replace a folder. Clip export never does, and says so before it starts.
         if choice == "Clips", (try? FileManager.default.attributesOfItem(atPath:url.path)) != nil {
             output = nil
-            failure = studioString("A file or folder with this name already exists. Choose a new name. Nothing was replaced.")
+            exportFailure = ExportFailure(message:"A file or folder with this name already exists. Choose a new name. Nothing was replaced.")
             return
         }
         let runtime = Bundle.main.resourceURL?.appendingPathComponent("Runtime")
         let session = document.motionCache
         let format = ClipExport.Format(rawValue:clipFormat) ?? .glb
-        exporting = true; failure = nil; output = nil
+        exporting = true; exportFailure = nil; output = nil
         exportJob = Task {
             defer { exporting = false }
             do {
@@ -425,9 +490,9 @@ struct Editor: View {
                         try Engine.exportChoice(source,name:choice,to:staged,source:file,session:session)
                     }
                 }
-                output = url
+                finished(url)
             } catch is CancellationError { status = "Cancelled" }
-            catch { failure = error.localizedDescription }
+            catch { failed(error,movie:false) }
         }
     }
 
@@ -462,7 +527,9 @@ struct Editor: View {
                 replacing = document.project.input == nil
                 importing = true
             }.disabled(clipJob != nil)
-            Button("Build Features",systemImage:"square.stack.3d.up") { page = 2; refreshID += 1 }
+            Button("Export Clips…",systemImage:"square.and.arrow.up") { exportChoice = "Clips"; page = Workspace.names.count-1 }
+                .disabled(clipJob != nil)
+            Button("Continue to Match",systemImage:"scope") { page = 2; refreshID += 1 }
         }
         if page == 2 {
             Picker("Controller",selection:$mode) {
@@ -543,7 +610,12 @@ struct Editor: View {
         if let frame {
             if page == 0 {
                 HStack {
-                    Label(frame.clip,systemImage:"checkmark.circle")
+                    if document.project.input == nil {
+                        Label("Sample motion",systemImage:"figure.walk")
+                    } else {
+                        Label(frame.clip,systemImage:"checkmark.circle").lineLimit(1).truncationMode(.middle)
+                        Button("Review Clips",systemImage:"film") { page = 1 }
+                    }
                     Spacer()
                     Text("Drop BVH or glTF clips here").foregroundStyle(.secondary)
                 }.padding(12)
@@ -618,6 +690,7 @@ struct Editor: View {
                 frame = nil
                 output = nil
                 failure = nil
+                exportFailure = nil
                 status = nil
                 recoveryChoice = 0
                 time = position

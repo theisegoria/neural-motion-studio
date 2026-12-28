@@ -20,6 +20,7 @@ struct Controls: View {
     @Environment(\.undoManager) private var undo
     @Environment(\.colorScheme) private var appearance
     @State private var showingStanceStudy = false
+    @State private var confirmingReset = false
 
     func set(_ key:String,_ value:Double) {
         var next = document.project
@@ -58,17 +59,19 @@ struct Controls: View {
             }
             Divider()
             HStack {
-                Button("Reset") {
+                Button("Reset All Settings…") { confirmingReset = true }
+                    .disabled(run.running)
+                Spacer(minLength:0)
+            }.controlSize(.small).padding(Theme.Spacing.inspector)
+            .confirmationDialog("Reset the settings of every workspace?",isPresented:$confirmingReset) {
+                Button("Reset All Settings",role:.destructive) {
                     var p = document.project
                     p.values = Project().values
                     p.matchTag = nil
                     document.change(p,undo:undo,name:"Reset Controls")
                 }
-                Spacer()
-                if document.project.input != nil {
-                    Button("Use Sample") { document.change(Project(),undo:undo,name:"Use Sample") }
-                }
-            }.controlSize(.small).padding(Theme.Spacing.inspector)
+                Button("Cancel",role:.cancel) {}
+            } message: { Text("Import scale, contacts, matching, training and export settings return to their defaults. Clips and annotations stay. You can undo it.") }
         }.tint(appearance == .dark ? Theme.accentLight : Theme.accentDark)
     }
 
@@ -546,24 +549,36 @@ struct ContactTimeline: View {
                     .gesture(DragGesture(minimumDistance:0).onChanged { value in
                         time = min(1,max(0,value.location.x/max(1,width)))
                     }.onEnded { value in
-                        guard editable, abs(value.translation.width) < 2, abs(value.translation.height) < 2,
+                        // A plain click only seeks. Option-click edits the contact under the pointer.
+                        guard editable, NSEvent.modifierFlags.contains(.option), abs(value.translation.width) < 2, abs(value.translation.height) < 2,
                               value.location.y >= 0, (0...width).contains(value.location.x) else { return }
                         let row = Int(value.location.y/rowHeight)
-                        let f = ClipTimeline.frame(at: Double(value.location.x / max(1,width)), count: frame.count)
-                        guard frame.curves.indices.contains(row), frame.curves[row].indices.contains(f),
-                              document.project.marks.count < 2000 else { return }
-                        time = ClipTimeline.time(for: f, count: frame.count)
-                        let plant = frame.curves[row][f] < 0.5
-                        var p = document.project
-                        p.marks.append(Annotation(first:f,last:f,tag:"",left:row == 0 ? plant:nil,right:row == 1 ? plant:nil))
-                        document.change(p,undo:undo,name:"Toggle Foot Contact")
+                        toggle(row,ClipTimeline.frame(at: Double(value.location.x / max(1,width)), count: frame.count))
                     })
+                    .help(editable ? LocalizedStringKey("Click or drag to move the playhead. Option-click a contact lane to change that foot at that frame.")
+                                   : LocalizedStringKey("Click or drag to move the playhead."))
                 }.frame(height:rowHeight*3)
             }
         }.font(.caption).focusable()
             .onKeyPress(.leftArrow) { time = ClipTimeline.step(from: time, by: -1, count: frame.count); return .handled }
             .onKeyPress(.rightArrow) { time = ClipTimeline.step(from: time, by: 1, count: frame.count); return .handled }
             .accessibilityLabel("Clip timeline at frame \(cursor)")
+            .accessibilityActions {
+                if editable {
+                    Button("Change left contact at playhead") { toggle(0,cursor) }
+                    Button("Change right contact at playhead") { toggle(1,cursor) }
+                }
+            }
+    }
+
+    private func toggle(_ side: Int,_ f: Int) {
+        guard editable, frame.curves.indices.contains(side), side < 2, frame.curves[side].indices.contains(f),
+              document.project.marks.count < 2000 else { return }
+        time = ClipTimeline.time(for: f, count: frame.count)
+        let plant = frame.curves[side][f] < 0.5
+        var p = document.project
+        p.marks.append(Annotation(first:f,last:f,tag:"",left:side == 0 ? plant:nil,right:side == 1 ? plant:nil))
+        document.change(p,undo:undo,name:"Toggle Foot Contact")
     }
 }
 

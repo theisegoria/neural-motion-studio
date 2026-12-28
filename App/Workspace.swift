@@ -46,8 +46,9 @@ struct ExportList: View {
     @Binding var selection: String
     var body: some View {
         List(selection:$selection) {
-            Section("Choose an output") {
-                ForEach(Workspace.exports) { item in
+            ForEach(Workspace.exportGroups,id:\.title) { group in
+            Section(LocalizedStringKey(group.title)) {
+                ForEach(Workspace.exports.filter { group.ids.contains($0.id) }) { item in
                     HStack(spacing:12) {
                         Image(systemName:item.icon).font(.title2).frame(width:24)
                         VStack(alignment:.leading,spacing:4) {
@@ -59,6 +60,7 @@ struct ExportList: View {
                         if selection == item.id { Image(systemName:"checkmark.circle.fill") }
                     }.padding(.vertical,7).tag(item.id)
                 }
+            }
             }
         }.listStyle(.inset)
     }
@@ -340,6 +342,11 @@ enum Workspace {
     static let names = ["Import","Clips","Match","Train","Export"]
     static let icons = ["square.and.arrow.down","film","scope","chart.line.uptrend.xyaxis","square.and.arrow.up"]
     static let series = ["Decompressor","Stepper","Projector"]
+    static let exportGroups: [(title: String, ids: [String])] = [
+        ("Animation",["Clips","Biped","Cloth"]),
+        ("Controller",["Model","Database","StanceGuide","FootClock","Networks"]),
+        ("Code",["Runtime"])
+    ]
     static let exports = [
         OutputItem("Model","Motion controller",".nmotion","figure.walk","Database or learned weights for runtime evaluation."),
         OutputItem("Database","Feature database",".nmotiondb","square.stack.3d.up","All 27 features, contact labels and pose records."),
