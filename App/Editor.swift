@@ -139,7 +139,7 @@ struct Editor: View {
         }
         .onChange(of:mode == 2) { fitZoom() }
         .onChange(of:document.project.inputName) { _,_ in
-            run.cancel(); frame = nil; recoveryChoice = 0; fitZoom()
+            run.inputChanged(in:document); frame = nil; recoveryChoice = 0; fitZoom()
         }
         .onChange(of:document.project.demoGetups) { _,enabled in recoveryChoice = enabled ? 1:0; time = 0 }
         .onChange(of:document.project.annotations) { _,_ in recoveryChoice = 0 }
@@ -162,7 +162,10 @@ struct Editor: View {
         }
         .confirmationDialog("Replace your clips with the sample?",isPresented:$confirmingSample) {
             Button("Use Sample",role:.destructive) {
-                document.change(Project(),undo:undo,name:"Use Sample"); failure = nil; refreshID += 1
+                Task {
+                    guard await TrainingGuard.shared.allowsNewInput(in:document) else { return }
+                    document.change(Project(),undo:undo,name:"Use Sample"); failure = nil; refreshID += 1
+                }
             }
             Button("Cancel",role:.cancel) {}
         } message: { Text("This removes the clips, annotations and settings from the project. You can undo it. The original files stay on disk.") }
@@ -519,6 +522,7 @@ struct Editor: View {
                     }
                 }
                 finished(url)
+                if let results = TrainedResults.current { Task.detached { results.exported(source,choice:choice) } }
             } catch is CancellationError { status = "Cancelled" }
             catch { failed(error,movie:false) }
         }
@@ -683,11 +687,9 @@ struct Editor: View {
 
     private func submitEdit(title: String, makeEdit: @escaping @Sendable () throws -> (ClipEdit, [String])) {
         guard clipJob == nil else { return }
-        let source = document.project
-        let generation = document.restoreGeneration
         playing = false
         clipIssue = nil
-        let worker = Task.detached(priority:.userInitiated) {
+        func prepare(_ source: Project) -> Task<(Project,Double,[String]),any Error> { Task.detached(priority:.userInitiated) {
             let (edit, notes) = try makeEdit()
             let (next, spans) = try source.validatedEdit(edit)
             let focus: UUID?
@@ -699,14 +701,24 @@ struct Editor: View {
             let start = spans.first { $0.id == focus && $0.count > 0 }?.offset ?? 0
             let count = spans.last?.end ?? 1
             return (next, (Double(start) + 0.5) / Double(max(1,count)), notes)
-        }
+        } }
         clipJob = Task {
             defer { clipJob = nil }
             do {
-                let (next, position, notes) = try await withTaskCancellationHandler {
-                    try await worker.value
-                } onCancel: { worker.cancel() }
-                try Task.checkCancellation()
+                func result(_ worker: Task<(Project,Double,[String]),any Error>) async throws -> (Project,Double,[String]) {
+                    let value = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
+                    try Task.checkCancellation()
+                    return value
+                }
+                if TrainingGuard.shared.asks(in:document) {
+                    // An edit that fails or changes nothing is no reason to stop a training.
+                    let now = document.project
+                    guard try await result(prepare(now)).0 != now,
+                          await TrainingGuard.shared.allowsNewInput(in:document) else { return }
+                }
+                let source = document.project
+                let generation = document.restoreGeneration
+                let (next, position, notes) = try await result(prepare(source))
                 guard document.restoreGeneration == generation, document.project == source else {
                     throw StudioError("Project changed during import. Please retry.")
                 }

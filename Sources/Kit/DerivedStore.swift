@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 import simd
 
@@ -166,8 +167,8 @@ enum DerivedStore {
         return try encoder.encode(value)
     }
 
-    /// Write or refresh a store. Only files this store owns are replaced. The index goes
-    /// last, so an interrupted write leaves a directory that restores nothing.
+    /// Write or refresh a store. Only files this store owns are replaced, all at once when the new ones are complete.
+    /// A write that is cancelled or finds no space leaves the old store as it was.
     @discardableResult
     static func write(_ project: Project, to directory: URL) throws -> Index {
         guard project.cleanFeet || project.retarget != nil else {
@@ -178,23 +179,27 @@ enum DerivedStore {
 
     /// Store motion that was just prepared for `project`, without preparing it again.
     @discardableResult
-    static func write(_ project: Project, prepared: Database.Prepared, to directory: URL) throws -> Index {
+    static func write(_ project: Project, prepared: Database.Prepared, to destination: URL) throws -> Index {
         guard prepared.cleaned != nil || prepared.retargeted != nil else {
             throw StudioError("Nothing to derive. Enable cleanup or choose a target rig first.")
         }
         let manager = FileManager.default
+        // Follow a link, so the swap below replaces the folder and not the link to it.
+        let target = destination.resolvingSymlinksInPath()
         var isDirectory: ObjCBool = false
-        if manager.fileExists(atPath:directory.path,isDirectory:&isDirectory) {
+        let replaces = manager.fileExists(atPath:target.path,isDirectory:&isDirectory)
+        if replaces {
             // A directory that holds only store files is a store, with or without the
-            // index an interrupted write never reached.
-            let existing = try isDirectory.boolValue ? manager.contentsOfDirectory(atPath:directory.path) : []
+            // index an interrupted write of an earlier version never reached.
+            let existing = try isDirectory.boolValue ? manager.contentsOfDirectory(atPath:target.path) : []
             guard isDirectory.boolValue, existing.allSatisfy({ owns($0) || $0 == ".DS_Store" }) else {
                 throw StudioError("Choose a new directory, an empty one or an existing derived store.")
             }
-            for file in existing where owns(file) { try manager.removeItem(at:directory.appendingPathComponent(file)) }
-        } else {
-            try manager.createDirectory(at:directory,withIntermediateDirectories:false)
         }
+        removeLeftovers(beside:target)
+        let directory = staging(for:target)
+        try manager.createDirectory(at:directory,withIntermediateDirectories:false)
+        defer { discard(directory) }
         let key = try key(project)
         let steps = operations(project,prepared)
         var files = [File]()
@@ -238,7 +243,59 @@ enum DerivedStore {
                           joints:prepared.clip.names.count,stages:stages.map(\.0),cleanup:prepared.cleanup,
                           retarget:prepared.report,files:files)
         try encode(index).write(to:directory.appendingPathComponent(indexName),options:.atomic)
+        try Task.checkCancellation()
+        try publish(directory,as:target,replaces:replaces)
         return index
+    }
+
+    // MARK: Swapping a complete store in
+
+    private static func staging(for target: URL) -> URL {
+        target.deletingLastPathComponent()
+            .appendingPathComponent("." + target.lastPathComponent + "." + UUID().uuidString + ".writing",isDirectory:true)
+    }
+
+    /// Afterwards the old store, if there was one, is at `directory`.
+    private static func publish(_ directory: URL, as target: URL, replaces: Bool) throws {
+        if renamex_np(directory.path,target.path,UInt32(replaces ? RENAME_SWAP : RENAME_EXCL)) != 0 {
+            // Some network volumes can't do this in one step.
+            guard errno == ENOTSUP || errno == EINVAL else { throw POSIXError(POSIXErrorCode(rawValue:errno) ?? .EIO) }
+            let manager = FileManager.default
+            guard replaces else { return try manager.moveItem(at:directory,to:target) }
+            let old = staging(for:target)
+            try manager.moveItem(at:target,to:old)
+            do { try manager.moveItem(at:directory,to:target) }
+            catch {
+                try? manager.moveItem(at:old,to:target)
+                throw error
+            }
+            try? manager.moveItem(at:old,to:directory)
+        }
+        guard replaces, let files = try? FileManager.default.contentsOfDirectory(atPath:directory.path) else { return }
+        for file in files where !owns(file) {
+            try? FileManager.default.moveItem(at:directory.appendingPathComponent(file),to:target.appendingPathComponent(file))
+        }
+    }
+
+    /// Removes the files of a store and then its folder, unless something else is in it.
+    private static func discard(_ directory: URL) {
+        for file in (try? FileManager.default.contentsOfDirectory(atPath:directory.path)) ?? [] where owns(file) {
+            unlink(directory.appendingPathComponent(file).path)
+        }
+        rmdir(directory.path)
+    }
+
+    /// What a crash during a write left behind. A day is longer than any write takes.
+    private static func removeLeftovers(beside target: URL) {
+        let parent = target.deletingLastPathComponent()
+        for name in (try? FileManager.default.contentsOfDirectory(atPath:parent.path)) ?? []
+        where name.hasPrefix("." + target.lastPathComponent + ".") && name.hasSuffix(".writing") {
+            let folder = parent.appendingPathComponent(name,isDirectory:true)
+            var item = stat()
+            guard lstat(folder.path,&item) == 0, item.st_mode & S_IFMT == S_IFDIR,
+                  Date().timeIntervalSince1970-Double(item.st_mtimespec.tv_sec) > 86_400 else { continue }
+            discard(folder)
+        }
     }
 
     enum State: String { case current, stale, missing, damaged }

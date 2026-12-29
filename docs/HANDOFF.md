@@ -100,6 +100,8 @@ cc -std=c99 -O2 -IRuntime Examples/recovery.c -lm -o build/recovery
 build/recovery build/Walk.nmotion build/Prone/Input.nhof build/Host.nhof
 ```
 
+`train` keeps a model that already exists. Add `--force` to run it again.
+
 For imported takes, use `neural-motion tag-getup recorded.nmotionproject 360 455 --out tagged.nmotionproject` with the appropriate zero-based range. Export as above. Try `recover model.nmotion --row 0 --out replay` to seed from the first stored get-up. The search still considers all rows. A live capture uses `--state input.nhof`, optionally followed after the output path by `--floor 1.5` for a floor 1.5 m above world zero. Supply both pose and velocities. Use exactly the rig identifier from the exported model.
 
 The output directory holds the incoming single packet in `Input.nhof`, consecutive packets in `Frames.nhof` and a `report.json`. Start reading at byte zero and step by `packetBytes`. The first packet is the incoming state, followed by the remaining tagged ticks and 30 normal ticks. The CLI holds the training mean as its ordinary query. `normalAtTick` is a **relative** tick offset. The two absolute host tick values are decimal strings. `rigID` is hexadecimal. Old models play normally and refuse recovery with guidance about the required tag. The independent Core ML and ONNX directories carry ordinary networks only.

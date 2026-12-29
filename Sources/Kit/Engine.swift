@@ -24,8 +24,10 @@ public final class MotionCache: @unchecked Sendable {
     }
     private let lock = NSLock()
     private var saved: Entry?
+    private let results: @Sendable () -> TrainedResults?
 
-    public init() {}
+    public convenience init() { self.init { .current } }
+    init(results: @escaping @Sendable () -> TrainedResults?) { self.results = results }
 
 #if os(macOS)
     // The owner is the open document, not a path, project UUID or editor window.
@@ -43,15 +45,21 @@ public final class MotionCache: @unchecked Sendable {
     /// Only a completed, current fit is eligible for reuse.
     var hasCurrentFit: Bool { lock.withLock { saved?.model != nil } }
 
-    /// `derived` names a store directory. With `refresh` it is the store beside an open
-    /// project file: it is written after a computation and followed when the file moves.
-    func read(_ project: Project, train: Bool, progress: TrainingProgress? = nil, derived: URL? = nil,
-              refresh: Bool = false) throws -> (Database,MotionModel?) {
+    /// Without what only steers, weighs or shows the motion.
+    static func key(_ project: Project) -> Project {
         var key = project
         for option in ["speed","turn","interval","trajectory","blend","learned","footPosition","footVelocity","hipVelocity","facing"] { key[option] = 0 }
         key.lockControllerFeet = false
         key.guideStance = false
         key.values["recoveryPreview"] = nil
+        return key
+    }
+
+    /// `derived` names a store directory. With `refresh` it is the store beside an open
+    /// project file: it is written after a computation and followed when the file moves.
+    func read(_ project: Project, train: Bool, progress: TrainingProgress? = nil, derived: URL? = nil,
+              refresh: Bool = false) throws -> (Database,MotionModel?) {
+        let key = Self.key(project)
         let store = refresh && (project.cleanFeet || project.retarget != nil) ? derived?.standardizedFileURL.path : nil
 
         // Serialize preparation and sidecar replacement for this document.
@@ -69,7 +77,9 @@ public final class MotionCache: @unchecked Sendable {
         guard train else { return (entry.database, nil) }
         if let previous, progress == nil { return (entry.database, previous) }
         try Task.checkCancellation()
-        let model = try MotionModel(entry.database, conditioned: project.conditionedFit, progress: progress)
+        // A run with progress was asked for, so it always fits again.
+        let kept = progress == nil ? results()?.networks(for: project, on: entry.database) : nil
+        let model = try kept ?? MotionModel(entry.database, conditioned: project.conditionedFit, progress: progress)
         try Task.checkCancellation()
         lock.withLock {
             if saved === entry { entry.model = model }
@@ -118,7 +128,8 @@ public enum Engine {
     stance-guide project --out guide.nmguide
     foot-clock project --out timing.nmclock
     lock-feet project --out locked.nmotionproject
-    train project --out clip.nmotion [--conditioned]
+    train project --out clip.nmotion [--conditioned] [--force]
+      Keeps a model that already exists, unless --force replaces it.
     fit-mode project --conditioned|--original --out copy.nmotionproject
     getups project --out demo.nmotionproject
     tag-getup project first last --out tagged.nmotionproject
@@ -322,6 +333,11 @@ public enum Engine {
             try saveEdit(p, to: URL(fileURLWithPath:arguments[4]))
             return p.conditionedFit ? "Saved the conditioned fit.":"Saved the original fit."
         }
+        var replaces = false
+        if arguments[0] == "train", let i = arguments.lastIndex(of:"--force"), i > 3 {
+            arguments.remove(at:i)
+            replaces = true
+        }
         if ["train","networks","evaluate"].contains(arguments[0]), arguments.last == "--conditioned" {
             arguments.removeLast()
             p.conditionedFit = true
@@ -415,7 +431,18 @@ public enum Engine {
             try saveEdit(reflected, to: out())
             return "Saved reflected project."
         }
-        let (db,model) = try cache.read(p,train: ["train","evaluate","networks"].contains(arguments[0]),derived:derived)
+        if arguments[0] == "train" {
+            let destination = try out()
+            var report = ""
+            let name = try ModelOutput.write(to: destination, source: source, force: replaces) { file in
+                let (db,model) = try cache.read(p,train: true,derived: derived)
+                let packed = db.pack(model: model)
+                try packed.write(to: file)
+                report = "\(packed.count) bytes, \(db.features.count) frames"
+            }
+            return name == destination.lastPathComponent ? report : report + "\nSaved as " + name + "."
+        }
+        let (db,model) = try cache.read(p,train: ["evaluate","networks"].contains(arguments[0]),derived:derived)
         switch arguments[0] {
         case "foot-clock":
             let destination = try out()
@@ -441,7 +468,7 @@ public enum Engine {
         case "cloth":
             try db.cloth(out())
             return "Exported local rotations, local translations and root track."
-        case "features","train":
+        case "features":
             let packed = db.pack(model: model)
             try packed.write(to: out(),options: .atomic)
             return "\(packed.count) bytes, \(db.features.count) frames"

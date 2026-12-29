@@ -141,8 +141,18 @@ extension Engine {
     /// supplies cleaned and retargeted poses when current and is written after a computation.
     public static func train(_ p: Project, source: URL? = nil, session: MotionCache? = nil,
                              progress: @escaping TrainingProgress) throws -> [String:Double] {
-        let (db,model) = try (session ?? cache).read(p,train:true,progress:progress,derived:source.map(DerivedStore.directory),refresh:true)
+        try train(p,source:source,session:session ?? cache,results:.current,progress:progress)
+    }
+
+    static func train(_ p: Project, source: URL? = nil, session: MotionCache, results: TrainedResults?,
+                      progress: @escaping TrainingProgress) throws -> [String:Double] {
+        let start = ContinuousClock.now
+        let (db,model) = try session.read(p,train:true,progress:progress,derived:source.map(DerivedStore.directory),refresh:true)
         guard let model else { throw StudioError("No trained model.") }
+        // Before the comparison below, which can still be cancelled.
+        if let results {
+            try results.store(model.payload(),key:p.trainingKey(),name:p.name,seconds:(ContinuousClock.now-start) / .seconds(1))
+        }
         try progress(0.86,"Comparing steering and contacts",nil)
         let result = try db.compare(p,model)
         try progress(1,"Evaluation complete",nil)

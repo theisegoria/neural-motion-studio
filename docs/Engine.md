@@ -44,7 +44,7 @@ clang -std=c99 -O2 Runtime/example.c -o /tmp/nmotion-example
 /tmp/nmotion-example learned.nmotion
 ```
 
-Use `neural-motion import walk.bvh turn.bvh --out captured.nmotionproject` for recorded clips on the same rig. The existing `evaluate` command measures within-clip reconstruction on every seventh frame. Those frames still affect normalization and can contribute next-step targets and projector matches. Use [whole-take evaluation](#whole-take-evaluation) to measure generalization to other recordings.
+`train` refuses an output that already exists. Add `--force` to replace that model. Use `neural-motion import walk.bvh turn.bvh --out captured.nmotionproject` for recorded clips on the same rig. The existing `evaluate` command measures within-clip reconstruction on every seventh frame. Those frames still affect normalization and can contribute next-step targets and projector matches. Use [whole-take evaluation](#whole-take-evaluation) to measure generalization to other recordings.
 
 ## Runtime format
 
@@ -277,6 +277,14 @@ The project stores the twelve latest runs, including settings snapshots, chart p
 
 Pause and resume operate at computation boundaries. Cancellation wakes a paused worker. The app records progress in the document at intermediate stages, so a saved unfinished run appears as interrupted on reopening. **Restart run** restores its configuration and repeats the deterministic fit. It does not restore a process or optimizer state. Replacing the imported asset clears its history.
 
+### Finished models
+
+When a run started with **Start Run** has fitted its model, the app writes the model to `~/Library/Application Support/Neural Motion Studio/Trained Results` before it compares the controllers. The file name is a SHA-256 of what the fit used, so the model comes back when a project with the same inputs opens, also after a restart or in another window. The project file does not change. With other settings the model stays on disk, and **Train** says so. Restore the settings of that run to use it again.
+
+The folder holds 100 models or 1 GB. Exported models make room by themselves, the oldest first. For models that were never exported the app asks, and moves the oldest to the Trash only after a yes. If a model can't be written, it stays in memory, **Train** shows the reason, and quitting asks.
+
+While a run is active, the app asks before you close its window, quit, or replace the source. If an undo has already changed the source, the run can go on, and its model is kept with the source it started from. Models fitted for a preview or on the command line are not kept.
+
 ## Detecting contact on uneven ground
 
 In **Clips → Contacts**, compare the left and right tracks with **Prefer steady feet** off and on. Check the ankle assignments and the BVH scale first. Mark short landings, moving platforms, slides and deliberate kicks by hand as needed. The option estimates stationary support from motion alone. An actor holding a foot still in the air can still fool it.
@@ -490,9 +498,9 @@ The tests use the bounds of the reference-axis tests: 1e−5 m without constrain
 | `clip.<i>.retarget.rotations.f32`, `clip.<i>.retarget.root.f32` | Poses on the target rig, present with a target |
 | `retarget.json` | Target file name and SHA-256, plant and hand options, leg scale, the source and target joints of each chain, joints copied by name, dropped and resting joints |
 
-Arrays are little-endian Float32 in the layout of the `cloth` pose interchange: XYZW per joint per frame, and the root XYZ in metres per frame. Clips are numbered from zero in timeline order after trimming. Every operation is deterministic and records seed 0. Writing twice produces identical bytes. `--out` accepts a new directory, an empty one or an existing store. It replaces only the files listed above and refuses any other directory.
+Arrays are little-endian Float32 in the layout of the `cloth` pose interchange: XYZW per joint per frame, and the root XYZ in metres per frame. Clips are numbered from zero in timeline order after trimming. Every operation is deterministic and records seed 0. Writing twice produces identical bytes. `--out` accepts a new directory, an empty one or an existing store. It replaces only the files listed above and refuses any other directory. The new store is written beside the old one in a hidden `.writing` folder and takes its place in one step, so a cancelled write or a full disk leaves the old store as it was. Until then both need space.
 
-A directory named after the project file with `.derived` appended is picked up by `features`, `train`, `match`, `evaluate`, `networks`, `cloth` and `export`. It is used only while it is current. The key is a SHA-256 over the store revision and the project with its name, training history, controller settings and get-up tags removed. Any other edit, including contact ranges, trim, mirror, feet, cleanup and the target, makes the store stale. A stale store, a missing index, a wrong size or a changed byte is ignored and the motion is recomputed. `--check` prints `current`, `stale`, `missing` or `damaged`. On the command line only `derive` writes. A directory that holds nothing but store files counts as a store, so a write that was interrupted before its index can be repeated.
+A directory named after the project file with `.derived` appended is picked up by `features`, `train`, `match`, `evaluate`, `networks`, `cloth` and `export`. It is used only while it is current. The key is a SHA-256 over the store revision and the project with its name, training history, controller settings and get-up tags removed. Any other edit, including contact ranges, trim, mirror, feet, cleanup and the target, makes the store stale. A stale store, a missing index, a wrong size or a changed byte is ignored and the motion is recomputed. `--check` prints `current`, `stale`, `missing` or `damaged`. On the command line only `derive` writes. A directory that holds nothing but store files counts as a store, so one that an earlier version left without its index can be replaced.
 
 ### In the app
 

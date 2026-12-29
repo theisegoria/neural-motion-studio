@@ -252,3 +252,46 @@ private func json<T: Encodable>(_ value: T) throws -> Data {
     #expect(try Engine.run(["derive",source.path,"--check",long.path+".derived"]).contains("\"stale\""))
     #expect(throws:StudioError.self) { try Engine.run(["derive",long.path,"--out"]) }
 }
+
+@Test func cancelledWriteKeepsTheOldStore() async throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at:dir) }
+    let store = dir.appendingPathComponent("walk.derived"), old = twoClips()
+    try DerivedStore.write(old,to:store)
+    try Data("view".utf8).write(to:store.appendingPathComponent(".DS_Store"))
+    var project = old
+    project["contact"] = 0.09
+    let next = project, prepared = try Database.prepare(next)
+    let stopped = Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        try DerivedStore.write(next,prepared:prepared,to:store)
+    }
+    await #expect(throws:CancellationError.self) { try await stopped.value }
+    #expect(try DerivedStore.load(old,source:Clip.load(old),from:store).0 == .current)
+    #expect(try FileManager.default.contentsOfDirectory(atPath:dir.path) == ["walk.derived"])
+
+    // The complete one replaces it through a link too, and what isn't part of a store stays.
+    let link = dir.appendingPathComponent("link")
+    try FileManager.default.createSymbolicLink(at:link,withDestinationURL:store)
+    try DerivedStore.write(next,prepared:prepared,to:link)
+    #expect(try DerivedStore.load(next,source:Clip.load(next),from:store).0 == .current)
+    #expect(try Data(contentsOf:store.appendingPathComponent(".DS_Store")) == Data("view".utf8))
+    #expect(try FileManager.default.contentsOfDirectory(atPath:dir.path).sorted() == ["link","walk.derived"])
+}
+
+@Test func leftoversOfACrashedWriteGoAfterADay() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at:dir) }
+    let manager = FileManager.default, store = dir.appendingPathComponent("walk.derived")
+    func leftover(_ hours: Double,_ file: String) throws -> URL {
+        let folder = dir.appendingPathComponent(".walk.derived.\(UUID().uuidString).writing")
+        try manager.createDirectory(at:folder,withIntermediateDirectories:false)
+        try Data([1]).write(to:folder.appendingPathComponent(file))
+        try manager.setAttributes([.modificationDate:Date(timeIntervalSinceNow:-3600*hours)],ofItemAtPath:folder.path)
+        return folder
+    }
+    let old = try leftover(30,"clip.0.ops.json"), recent = try leftover(1,"clip.0.ops.json"), foreign = try leftover(30,"notes.txt")
+    try DerivedStore.write(twoClips(),to:store)
+    #expect(!manager.fileExists(atPath:old.path) && manager.fileExists(atPath:recent.path))
+    #expect(manager.fileExists(atPath:foreign.appendingPathComponent("notes.txt").path))
+}

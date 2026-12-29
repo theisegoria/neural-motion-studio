@@ -68,7 +68,7 @@ struct ExportList: View {
     }
 }
 
-@MainActor @Observable final class TrainingRun {
+@MainActor @Observable final class TrainingRun: RunningTraining {
     var status = "Ready"
     var fraction = 0.0
     var samples = [StudioKit.Measurement]()
@@ -92,6 +92,7 @@ struct ExportList: View {
         fraction = 0; samples = []; report = [:]; error = nil; paused = false
         selected = nil
         iteration = record.number; running = true; status = "Preparing run"
+        TrainingGuard.shared.began(self,in:document)
         let run = iteration
         let recordID = record.id
         // Save the intent to run before computing. Recovery restarts the deterministic
@@ -145,6 +146,8 @@ struct ExportList: View {
 
     func toggle() { paused.toggle(); gate.pause(paused) }
     func cancel() { gate.cancel(); operation?.cancel() }
+    var isTraining: Bool { running }
+    func stopTraining() { cancel() }
 }
 
 struct TrainingBoard: View {
@@ -210,6 +213,11 @@ struct TrainingBoard: View {
                     Text(LocalizedStringKey(record?.state.rawValue ?? (run.paused ? "Paused":run.status))).foregroundStyle(.secondary)
                 }
                 ProgressView(value:record?.fraction ?? run.fraction).accessibilityLabel("Training progress")
+                if !run.running {
+                    KeptModelNote(project:document.project.withoutHistory,shown:record?.id,settings:{ [record] project in
+                        record.flatMap { try? project.restoring($0) }
+                    })
+                }
                 if let error = run.error { Label(studioString(error),systemImage:"exclamationmark.triangle").foregroundStyle(.secondary) }
                 ForEach(Workspace.series,id:\.self) { key in
                     let series = measurements.filter { $0.name == key }
