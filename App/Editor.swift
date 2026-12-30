@@ -106,19 +106,22 @@ struct Editor: View {
                                  page = 1
                              })
                         .disabled(clipJob != nil)
-                        .inspectorColumnWidth(min:207,ideal:Theme.Size.inspector,max:350)
+                        .inspectorColumnWidth(min:250,ideal:250,max:350)
                 }
                 .toolbar {
-                    ToolbarItem { GameLinkButton(document:document) }
-                    ToolbarItem { StudioHistoryButton(document:document) }
                     ToolbarItemGroup(placement:.primaryAction) {
+                        modePicker
                         if page == 3 && run.running {
                             Button(run.paused ? "Resume":"Pause",systemImage:run.paused ? "play.fill":"pause.fill") { run.toggle() }
                         }
-                        secondaryActions
                         Button(LocalizedStringKey(primaryTitle),systemImage:primarySymbol,action:performPrimary)
+                            .labelStyle(.titleAndIcon)
                             .primaryStudioAction().keyboardShortcut(.return,modifiers:.command)
                             .disabled(exporting || clipJob != nil || (page == 3 && run.running))
+                        StudioHistoryButton(document:document)
+                        GameLinkButton(document:document)
+                        Menu("More",systemImage:"ellipsis.circle") { moreItems }
+                            .disabled(!((page == 0 && document.project.input != nil) || page == 1 || page == 2))
                         Button("Inspector",systemImage:"sidebar.right") { inspector.toggle() }
                             .keyboardShortcut("i",modifiers:[.command,.option])
                     }
@@ -547,7 +550,18 @@ struct Editor: View {
         default: playing.toggle()
         }
     }
-    @ViewBuilder private var secondaryActions: some View {
+    /// A menu, because three segments leave no room for the other buttons in a narrow window.
+    @ViewBuilder private var modePicker: some View {
+        if page == 2 {
+            Picker("Controller",selection:$mode) {
+                Text("Classical").tag(0)
+                Text("Learned").tag(1)
+                Text("Both").tag(2)
+            }.pickerStyle(.menu).labelsHidden().fixedSize()
+        }
+    }
+
+    @ViewBuilder private var moreItems: some View {
         if page == 0 && document.project.input != nil {
             Button("Replace Clips…", systemImage:"arrow.triangle.2.circlepath") {
                 replacing = true
@@ -559,21 +573,14 @@ struct Editor: View {
                 replacing = document.project.input == nil
                 importing = true
             }.disabled(clipJob != nil)
+            Button("Continue to Match",systemImage:"scope") { page = 2; refreshID += 1 }
             Button("Export Clips…",systemImage:"square.and.arrow.up") { exportChoice = "Clips"; page = Workspace.names.count-1 }
                 .disabled(clipJob != nil)
-            Button("Continue to Match",systemImage:"scope") { page = 2; refreshID += 1 }
         }
         if page == 2 {
-            Picker("Controller",selection:$mode) {
-                Text("Classical").tag(0)
-                Text("Learned").tag(1)
-                Text("Both").tag(2)
-            }.pickerStyle(.segmented).labelsHidden().frame(idealWidth:222)
-            if mode == 2 && recoveryChoice == 0 {
-                Button("Save Comparison Movie…", systemImage: "film.stack", action: saveComparison)
-                    .help("Save both controllers side by side at 60 fps using the current camera.")
-                    .disabled(exporting || clipJob != nil || run.running || frame?.panes.count != 2)
-            }
+            Button("Save Comparison Movie…", systemImage: "film.stack", action: saveComparison)
+                .help("Save both controllers side by side at 60 fps using the current camera.")
+                .disabled(mode != 2 || recoveryChoice != 0 || exporting || clipJob != nil || run.running || frame?.panes.count != 2)
         }
     }
 

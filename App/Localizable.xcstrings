@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "More": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"More"}},"ja":{"stringUnit":{"state":"needs_review","value":"その他"}}}},
     "Quit while training is running?": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Quit while training is running?"}},"ja":{"stringUnit":{"state":"needs_review","value":"学習の実行中に終了しますか？"}}}},
     "Change the source while training is running?": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Change the source while training is running?"}},"ja":{"stringUnit":{"state":"needs_review","value":"学習の実行中にソースを変更しますか？"}}}},
     "Stop the training that is running?": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Stop the training that is running?"}},"ja":{"stringUnit":{"state":"needs_review","value":"実行中の学習を停止しますか？"}}}},
